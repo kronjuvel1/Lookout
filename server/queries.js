@@ -1,0 +1,124 @@
+// IBM i SQL services used by the monitor. All of them are read-only.
+// Requires IBM i 7.4 or later with current Db2 PTF groups (7.3 works for most of them).
+// The user profile needs *JOBCTL special authority to see every job, and
+// read access to QSYSOPR to list operator messages.
+
+export const QUERIES = {
+  // RESET_STATISTICS => 'YES' makes the ELAPSED_* columns cover the time since this
+  // connection's previous call, which is what we want for a polling monitor.
+  system: `
+    SELECT HOST_NAME, ELAPSED_CPU_USED, TOTAL_JOBS_IN_SYSTEM, ACTIVE_JOBS_IN_SYSTEM,
+           INTERACTIVE_JOBS_IN_SYSTEM, BATCH_RUNNING, ACTIVE_THREADS_IN_SYSTEM,
+           SYSTEM_ASP_USED, SYSTEM_ASP_STORAGE, CURRENT_TEMPORARY_STORAGE,
+           CONFIGURED_CPUS, MAIN_STORAGE_SIZE
+      FROM TABLE(QSYS2.SYSTEM_STATUS(RESET_STATISTICS => 'YES', DETAILED_INFO => 'NONE')) X`,
+
+  release: `
+    SELECT OS_VERSION, OS_RELEASE, MACHINE_TYPE, MACHINE_MODEL
+      FROM SYSIBMADM.ENV_SYS_INFO`,
+
+  jobs: `
+    SELECT JOB_NAME, AUTHORIZATION_NAME, SUBSYSTEM, JOB_TYPE, FUNCTION_TYPE, FUNCTION,
+           JOB_STATUS, ELAPSED_CPU_PERCENTAGE, CPU_TIME, TOTAL_DISK_IO_COUNT,
+           THREAD_COUNT, TEMPORARY_STORAGE
+      FROM TABLE(QSYS2.ACTIVE_JOB_INFO(RESET_STATISTICS => 'YES', DETAILED_INFO => 'NONE')) X
+     ORDER BY ELAPSED_CPU_PERCENTAGE DESC
+     FETCH FIRST 300 ROWS ONLY`,
+
+  // Inquiry messages that have no reply row yet are the ones a person must answer.
+  messages: `
+    SELECT M.MESSAGE_KEY, M.MESSAGE_ID, M.MESSAGE_TYPE, M.SEVERITY, M.MESSAGE_TEXT,
+           M.MESSAGE_TIMESTAMP, M.FROM_USER, M.FROM_JOB,
+           CASE WHEN M.MESSAGE_TYPE = 'INQUIRY' AND NOT EXISTS (
+                  SELECT 1 FROM QSYS2.MESSAGE_QUEUE_INFO R
+                   WHERE R.MESSAGE_QUEUE_LIBRARY = 'QSYS' AND R.MESSAGE_QUEUE_NAME = 'QSYSOPR'
+                     AND R.MESSAGE_TYPE = 'REPLY' AND R.ASSOCIATED_MESSAGE_KEY = M.MESSAGE_KEY)
+                THEN 1 ELSE 0 END AS NEEDS_REPLY
+      FROM QSYS2.MESSAGE_QUEUE_INFO M
+     WHERE M.MESSAGE_QUEUE_LIBRARY = 'QSYS' AND M.MESSAGE_QUEUE_NAME = 'QSYSOPR'
+       AND M.MESSAGE_TYPE <> 'REPLY'
+     ORDER BY M.MESSAGE_TIMESTAMP DESC
+     FETCH FIRST 60 ROWS ONLY`,
+
+  disks: `
+    SELECT ASP_NUMBER, UNIT_NUMBER, UNIT_TYPE, RESOURCE_NAME, PERCENT_USED,
+           UNIT_STORAGE_CAPACITY, ELAPSED_PERCENT_BUSY
+      FROM QSYS2.SYSDISKSTAT
+     ORDER BY ASP_NUMBER, UNIT_NUMBER`,
+
+  subsystems: `
+    SELECT SUBSYSTEM_DESCRIPTION, SUBSYSTEM_DESCRIPTION_LIBRARY, STATUS,
+           CURRENT_ACTIVE_JOBS, MAXIMUM_ACTIVE_JOBS
+      FROM QSYS2.SUBSYSTEM_INFO
+     ORDER BY STATUS, SUBSYSTEM_DESCRIPTION`,
+
+  jobQueues: `
+    SELECT JOB_QUEUE_NAME, JOB_QUEUE_LIBRARY, JOB_QUEUE_STATUS, SUBSYSTEM_NAME, NUMBER_OF_JOBS
+      FROM QSYS2.JOB_QUEUE_INFO
+     WHERE NUMBER_OF_JOBS > 0 OR SUBSYSTEM_NAME IS NOT NULL
+     ORDER BY NUMBER_OF_JOBS DESC
+     FETCH FIRST 40 ROWS ONLY`,
+};
+
+const num = (v) => (v == null ? 0 : Number(v));
+const str = (v) => (v == null ? '' : String(v).trim());
+
+// Map raw rows into the same shape demo.js produces.
+export function mapSnapshot(r, cpuHistory) {
+  const sys = r.system[0] || {};
+  const rel = r.release[0] || {};
+  const cpus = num(sys.CONFIGURED_CPUS) || 1;
+  return {
+    source: 'live',
+    timestamp: Date.now(),
+    system: {
+      name: str(sys.HOST_NAME) || 'IBM i',
+      model: rel.MACHINE_TYPE ? `${str(rel.MACHINE_TYPE)}-${str(rel.MACHINE_MODEL)}` : 'IBM Power',
+      release: rel.OS_VERSION ? `V${str(rel.OS_VERSION)}R${str(rel.OS_RELEASE)}` : '',
+      cpus,
+      mainStorageGB: Math.round(num(sys.MAIN_STORAGE_SIZE) / 1024 / 1024), // reported in KB
+    },
+    status: {
+      cpuPct: +num(sys.ELAPSED_CPU_USED).toFixed(1),
+      totalJobs: num(sys.TOTAL_JOBS_IN_SYSTEM),
+      activeJobs: num(sys.ACTIVE_JOBS_IN_SYSTEM),
+      interactiveJobs: num(sys.INTERACTIVE_JOBS_IN_SYSTEM),
+      batchRunning: num(sys.BATCH_RUNNING),
+      activeThreads: num(sys.ACTIVE_THREADS_IN_SYSTEM),
+      aspUsedPct: +num(sys.SYSTEM_ASP_USED).toFixed(2),
+      aspTotalGB: Math.round(num(sys.SYSTEM_ASP_STORAGE) / 1024), // reported in MB
+      tempStorageMB: num(sys.CURRENT_TEMPORARY_STORAGE),
+    },
+    cpuHistory,
+    jobs: r.jobs.map((j) => {
+      const [number, user, name] = str(j.JOB_NAME).split('/');
+      return {
+        name: name || str(j.JOB_NAME), user: user || str(j.AUTHORIZATION_NAME), number: number || '',
+        subsystem: str(j.SUBSYSTEM), type: str(j.JOB_TYPE),
+        function: j.FUNCTION ? `${str(j.FUNCTION_TYPE)}-${str(j.FUNCTION)}` : '',
+        status: str(j.JOB_STATUS), cpuPct: +num(j.ELAPSED_CPU_PERCENTAGE).toFixed(2),
+        cpuTimeMs: num(j.CPU_TIME), diskIO: num(j.TOTAL_DISK_IO_COUNT),
+        threads: num(j.THREAD_COUNT), tempMB: num(j.TEMPORARY_STORAGE),
+      };
+    }),
+    messages: r.messages.map((m) => ({
+      key: str(m.MESSAGE_KEY), id: str(m.MESSAGE_ID) || 'IMPROMPTU', type: str(m.MESSAGE_TYPE),
+      severity: num(m.SEVERITY), text: str(m.MESSAGE_TEXT),
+      time: new Date(str(m.MESSAGE_TIMESTAMP).replace(/^(\d{4}-\d{2}-\d{2})[- ](\d{2})\.(\d{2})\.(\d{2})/, '$1T$2:$3:$4')).getTime() || Date.now(),
+      fromUser: str(m.FROM_USER), fromJob: str(m.FROM_JOB), needsReply: num(m.NEEDS_REPLY) === 1,
+    })),
+    disks: r.disks.map((d) => ({
+      asp: num(d.ASP_NUMBER), unit: num(d.UNIT_NUMBER), type: str(d.UNIT_TYPE), resource: str(d.RESOURCE_NAME),
+      capacityGB: Math.round(num(d.UNIT_STORAGE_CAPACITY) / 1e9), pctUsed: num(d.PERCENT_USED), busyPct: num(d.ELAPSED_PERCENT_BUSY),
+    })),
+    subsystems: r.subsystems.map((s) => ({
+      name: str(s.SUBSYSTEM_DESCRIPTION), library: str(s.SUBSYSTEM_DESCRIPTION_LIBRARY), status: str(s.STATUS),
+      active: num(s.CURRENT_ACTIVE_JOBS),
+      max: s.MAXIMUM_ACTIVE_JOBS == null || num(s.MAXIMUM_ACTIVE_JOBS) <= 0 ? null : num(s.MAXIMUM_ACTIVE_JOBS),
+    })),
+    jobQueues: r.jobQueues.map((q) => ({
+      name: str(q.JOB_QUEUE_NAME), library: str(q.JOB_QUEUE_LIBRARY), status: str(q.JOB_QUEUE_STATUS),
+      subsystem: str(q.SUBSYSTEM_NAME), waiting: num(q.NUMBER_OF_JOBS),
+    })),
+  };
+}

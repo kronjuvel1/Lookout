@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lookout</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="rail" aria-label="System and navigation">
+      <div class="sys">
+        <p class="sys-name" id="sys-name">Connecting…</p>
+        <p class="sys-meta" id="sys-meta"></p>
+      </div>
+      <nav class="nav" aria-label="Views">
+        <a href="#overview" data-view="overview">Overview</a>
+        <a href="#jobs" data-view="jobs">Active jobs <span class="count" id="count-jobs"></span></a>
+        <a href="#messages" data-view="messages">Operator messages <span class="count" id="count-messages"></span></a>
+        <a href="#storage" data-view="storage">Storage</a>
+        <a href="#work" data-view="work">Subsystems and queues <span class="count" id="count-work"></span></a>
+      </nav>
+      <div class="source" id="source" role="status"></div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <h1 id="view-title">Overview</h1>
+        <div class="controls">
+          <span class="updated" id="updated" aria-live="polite"></span>
+          <label class="select">
+            <span class="sr">Refresh every</span>
+            <select id="interval">
+              <option value="2000">Every 2 s</option>
+              <option value="5000" selected>Every 5 s</option>
+              <option value="15000">Every 15 s</option>
+              <option value="60000">Every minute</option>
+            </select>
+          </label>
+          <button class="btn" id="pause" type="button" aria-pressed="false">Pause</button>
+        </div>
+      </header>
+
+      <div class="banner" id="banner" role="alert" hidden></div>
+
+      <section class="view" data-view="overview" id="view-overview"></section>
+      <section class="view" data-view="jobs" hidden>
+        <div class="toolbar">
+          <label class="search">
+            <span class="sr">Search jobs</span>
+            <input id="job-search" type="search" placeholder="Search job, user, subsystem or program" autocomplete="off">
+          </label>
+          <div class="chips" id="job-types" role="group" aria-label="Job type"></div>
+        </div>
+        <div id="view-jobs"></div>
+      </section>
+      <section class="view" data-view="messages" id="view-messages" hidden></section>
+      <section class="view" data-view="storage" id="view-storage" hidden></section>
+      <section class="view" data-view="work" id="view-work" hidden></section>
+    </main>
+  </div>
+  <div class="tip" id="tip" hidden></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

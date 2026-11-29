@@ -1,0 +1,15 @@
+{
+  "name": "lookout",
+  "version": "1.0.0",
+  "description": "Lookout: a browser dashboard for IBM i: CPU, active jobs, QSYSOPR messages, storage, subsystems and job queues, read from IBM i SQL services.",
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": ">=20.6" },
+  "scripts": {
+    "start": "node server/server.js",
+    "live": "node --env-file=.env server/server.js"
+  },
+  "optionalDependencies": {
+    "odbc": "^2.4.9"
+  }
+}
