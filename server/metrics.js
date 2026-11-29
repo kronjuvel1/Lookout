@@ -70,6 +70,7 @@ export function renderMetrics(engine, { system = 'ibmi' } = {}) {
   out.push(`lookout_collection_duration_seconds_bucket{le="+Inf"} ${c.ok + c.error}`);
   out.push(`lookout_collection_duration_seconds_sum ${c.sumSeconds.toFixed(6)}`, `lookout_collection_duration_seconds_count ${c.ok + c.error}`);
   family('lookout_query_duration_seconds', 'gauge', 'Duration of each SQL query in the last successful collection.', Object.entries(st.queryMs).map(([query, ms]) => [{ query }, +(ms / 1000).toFixed(6)]));
+  family('lookout_query_errors', 'gauge', 'Queries that failed in the last collection (1) and were left out.', Object.keys(st.queryErrors || {}).map((query) => [{ query }, 1]));
   family('lookout_last_success_timestamp_seconds', 'gauge', 'Unix time of the last successful collection.', [[{}, st.lastSuccess ? st.lastSuccess / 1000 : 0]]);
   const counts = {};
   for (const a of [...st.alerts.firing, ...st.alerts.pending]) {

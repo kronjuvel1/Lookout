@@ -85,6 +85,19 @@ Every port is bound to `127.0.0.1`. Put a reverse proxy with sign-in in front be
 2. `npm install odbc`
 3. Fill in `.env`, then `npm run live`.
 
+### Test the connection first
+
+```bash
+npm install odbc
+npm run check-ibmi
+```
+
+This connects with the details in `.env`, runs every query Lookout uses and reports which ones work. If the profile is not authorized for some of them (QSYSOPR, SYSDISKSTAT), Lookout still runs and leaves those parts empty, and the dashboard and Collector health say why.
+
+### Trying it on PUB400
+
+[PUB400](https://pub400.com) is a free public IBM i for learning. Put `IBMI_HOST=pub400.com`, your PUB400 user and password in `.env`, and set `COLLECT_INTERVAL_MS=60000` so you poll gently, since connections per IP are limited. A normal PUB400 profile has no `*JOBCTL`, so you will see your own jobs only, and QSYSOPR is probably not readable. Follow PUB400's rules: it is for learning, not for anything commercial.
+
 ### IBM i user profile
 
 Create a profile just for Lookout. It needs:

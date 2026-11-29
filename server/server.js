@@ -8,7 +8,7 @@ import { extname, join, normalize, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createEngine, RANGES } from '../public/js/engine.js';
 import { createDemo } from '../public/js/demo.js';
-import { QUERIES, mapSnapshot } from './queries.js';
+import { QUERIES, OPTIONAL, SYSTEM_FALLBACK, mapSnapshot } from './queries.js';
 import { renderMetrics } from './metrics.js';
 import { log } from './log.js';
 
@@ -36,7 +36,7 @@ const LIVE = Boolean(connectionString) && env.DEMO !== '1';
 // ---------- data source ----------
 const withTimeout = (p, ms, what) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(`${what} timed out after ${ms} ms`)), ms))]);
 
-let source, conn = null, odbc = null, demo = null;
+let source, conn = null, odbc = null, demo = null, lastFailed = '';
 if (LIVE) {
   try { odbc = (await import('odbc')).default; } catch {
     log.error('odbc package missing', { hint: 'Run npm install odbc and install the IBM i Access ODBC driver.' });
@@ -45,13 +45,32 @@ if (LIVE) {
   source = async () => {
     try {
       conn ??= await withTimeout(odbc.connect(connectionString), QUERY_TIMEOUT, 'Connecting');
-      const rows = {}, timings = {};
+      const rows = {}, timings = {}, queryErrors = {};
+      const run = (name, sql) => withTimeout(conn.query(sql), QUERY_TIMEOUT, `Query ${name}`);
       for (const [name, sql] of Object.entries(QUERIES)) {
         const t0 = performance.now();
-        rows[name] = await withTimeout(conn.query(sql), QUERY_TIMEOUT, `Query ${name}`);
+        try {
+          rows[name] = await run(name, sql);
+        } catch (e) {
+          const msg = e.odbcErrors?.[0]?.message || e.message;
+          if (name === 'system') {
+            // Older releases, or profiles without authority to the table function.
+            rows.system = await run('system', SYSTEM_FALLBACK);
+            queryErrors.system = `Using QSYS2.SYSTEM_STATUS_INFO instead: ${msg}`;
+          } else if (OPTIONAL.has(name)) {
+            rows[name] = [];
+            queryErrors[name] = msg;
+          } else throw e;
+        }
         timings[name] = +(performance.now() - t0).toFixed(1);
       }
-      return { snapshot: mapSnapshot(rows), timings };
+      const failed = Object.keys(queryErrors).sort().join(',');
+      if (failed !== lastFailed) {
+        if (failed) log.warn('some queries failed; showing the rest', { queryErrors });
+        else if (lastFailed) log.info('all queries succeeding again');
+        lastFailed = failed;
+      }
+      return { snapshot: mapSnapshot(rows), timings, queryErrors };
     } catch (e) {
       const c = conn; conn = null; // reconnect next time
       try { await c?.close(); } catch {}

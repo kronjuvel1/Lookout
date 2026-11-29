@@ -56,3 +56,12 @@ test('SQL rows map to the snapshot shape', () => {
   assert.equal(s.messages[0].needsReply, true);
   assert.equal(new Date(s.messages[0].time).getFullYear(), 2026);
 });
+
+test('optional query failures are kept and exported, not fatal', async () => {
+  const d = createDemo();
+  const e = createEngine({ source: async () => ({ ...(await d.source()), queryErrors: { messages: 'SQL0551 not authorized' } }) });
+  await e.collect();
+  assert.equal(e.health().queryErrors.messages, 'SQL0551 not authorized');
+  assert.equal(e.snapshot().stale, false);
+  assert.match(renderMetrics(e), /^lookout_query_errors\{query="messages"\} 1$/m);
+});

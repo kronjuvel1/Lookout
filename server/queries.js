@@ -3,6 +3,18 @@
 // The user profile needs *JOBCTL special authority to see every job, and
 // read access to QSYSOPR to list operator messages.
 
+// Queries Lookout can run without. If the profile is not authorized for one of these
+// (common on shared systems such as PUB400), Lookout shows the rest and reports which failed.
+export const OPTIONAL = new Set(['release', 'jobs', 'messages', 'disks', 'subsystems', 'jobQueues']);
+
+// Used when the SYSTEM_STATUS table function is not available or not authorized.
+export const SYSTEM_FALLBACK = `
+    SELECT HOST_NAME, AVERAGE_CPU_UTILIZATION AS ELAPSED_CPU_USED, TOTAL_JOBS_IN_SYSTEM, ACTIVE_JOBS_IN_SYSTEM,
+           INTERACTIVE_JOBS_IN_SYSTEM, BATCH_RUNNING, ACTIVE_THREADS_IN_SYSTEM,
+           SYSTEM_ASP_USED, SYSTEM_ASP_STORAGE, CURRENT_TEMPORARY_STORAGE,
+           CONFIGURED_CPUS, MAIN_STORAGE_SIZE
+      FROM QSYS2.SYSTEM_STATUS_INFO`;
+
 export const QUERIES = {
   // RESET_STATISTICS => 'YES' makes the ELAPSED_* columns cover the time since this
   // connection's previous call, which is what we want for a polling monitor.

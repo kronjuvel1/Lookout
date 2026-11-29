@@ -437,7 +437,10 @@ const VIEWS = {
       }
       const q = Object.entries(h.queryMs || {}).sort((a, b) => b[1] - a[1]);
       const qmax = Math.max(1, ...q.map(([, v]) => v));
-      $('#hl-q').innerHTML = q.length ? `<ul class="list">${q.map(([k, v]) => `<li><span class="mono" style="width:92px">${esc(k)}</span><div class="grow">${meter((v / qmax) * 100)}</div><span class="end">${esc(ms(v))}</span></li>`).join('')}</ul>` : empty('info', 'No timings yet', 'Timings appear after the first collection.');
+      const qe = h.queryErrors || {};
+      $('#hl-q').innerHTML = q.length ? `<ul class="list">${q.map(([k, v]) => (qe[k]
+        ? `<li>${glyph('warning')}<div class="grow"><p class="title mono">${esc(k)}</p><p class="sub">${esc(qe[k])}</p></div><span class="end">${esc(ms(v))}</span></li>`
+        : `<li><span class="mono" style="width:92px">${esc(k)}</span><div class="grow">${meter((v / qmax) * 100)}</div><span class="end">${esc(ms(v))}</span></li>`)).join('')}</ul>` : empty('info', 'No timings yet', 'Timings appear after the first collection.');
       const it = d.integrations || {};
       $('#hl-svc').innerHTML = [
         ['Version', h.version], ['Mode', d.source === 'live' ? 'Live IBM i' : 'Demo data'],
@@ -514,8 +517,11 @@ function render() {
   const banner = $('#banner');
   const d = S.data;
   const msg = S.error || (d?.stale ? `Lookout can’t reach ${d.system.name}. ${d.health.lastError?.message || ''}` : '');
-  banner.hidden = !msg;
+  const partial = d && !msg ? Object.keys(d.health?.queryErrors || {}).filter((k) => k !== 'system') : [];
+  banner.hidden = !msg && !partial.length;
+  banner.classList.toggle('info', !msg && partial.length > 0);
   if (msg) banner.innerHTML = `${glyph('critical')}<span>${esc(msg)} Retrying every ${esc(span(S.interval))}.</span>`;
+  else if (partial.length) banner.innerHTML = `${glyph('info')}<span>This profile can’t read ${esc(partial.join(', '))}, so those parts are empty. <a href="#health">See Collector health</a> for the reasons.</span>`;
   if (!d) return;
   renderChrome(d);
   const v = VIEWS[S.view];

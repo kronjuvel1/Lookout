@@ -1,0 +1,67 @@
+// Checks the IBM i connection and every query Lookout uses, then exits.
+//   npm run check-ibmi
+// Reads IBMI_HOST, IBMI_USER and IBMI_PASSWORD (or IBMI_CONNECTION_STRING) from .env.
+import { QUERIES, OPTIONAL, SYSTEM_FALLBACK } from '../server/queries.js';
+
+const env = process.env;
+const cs = env.IBMI_CONNECTION_STRING || (env.IBMI_HOST
+  ? `DRIVER=IBM i Access ODBC Driver;SYSTEM=${env.IBMI_HOST};UID=${env.IBMI_USER || ''};PWD=${env.IBMI_PASSWORD || ''};NAM=1;CCSID=1208;TRANSLATE=1`
+  : null);
+
+const ok = (s) => console.log(`  ✓ ${s}`);
+const bad = (s) => console.log(`  ✗ ${s}`);
+const warn = (s) => console.log(`  ! ${s}`);
+const why = (e) => e.odbcErrors?.[0]?.message || e.message;
+
+if (!cs) {
+  console.log('No IBM i settings found. Copy .env.example to .env and fill in IBMI_HOST, IBMI_USER and IBMI_PASSWORD.');
+  process.exit(1);
+}
+
+let odbc;
+try { odbc = (await import('odbc')).default; } catch {
+  bad('The odbc package is not installed. Run: npm install odbc');
+  process.exit(1);
+}
+
+console.log(`Connecting to ${env.IBMI_HOST || 'the connection string'} as ${env.IBMI_USER || '(from connection string)'}...`);
+let conn;
+const t0 = performance.now();
+try {
+  conn = await odbc.connect(cs);
+  ok(`Connected in ${Math.round(performance.now() - t0)} ms`);
+} catch (e) {
+  bad(`Could not connect: ${why(e)}`);
+  console.log('\nCheck that the IBM i Access ODBC driver is installed (odbcinst -q -d should list it),');
+  console.log('that ports 449, 8470, 8471 and 8476 are reachable, and that the user and password are right.');
+  process.exit(1);
+}
+
+let required = 0, optional = 0;
+console.log('\nQueries:');
+for (const [name, sql] of Object.entries(QUERIES)) {
+  const t = performance.now();
+  try {
+    const rows = await conn.query(sql);
+    ok(`${name.padEnd(11)} ${String(rows.length).padStart(4)} rows  ${Math.round(performance.now() - t)} ms`);
+  } catch (e) {
+    if (name === 'system') {
+      try {
+        await conn.query(SYSTEM_FALLBACK);
+        warn(`${name.padEnd(11)} using QSYS2.SYSTEM_STATUS_INFO instead (${why(e)})`);
+        continue;
+      } catch (e2) { bad(`${name.padEnd(11)} ${why(e2)}`); required++; continue; }
+    }
+    if (OPTIONAL.has(name)) { warn(`${name.padEnd(11)} ${why(e)}`); optional++; } else { bad(`${name.padEnd(11)} ${why(e)}`); required++; }
+  }
+}
+await conn.close();
+
+console.log('');
+if (required) {
+  console.log('Lookout cannot run against this system until the failed system query works.');
+  process.exit(1);
+}
+console.log(optional
+  ? `Ready. ${optional} optional ${optional === 1 ? 'query' : 'queries'} failed, so those parts of the dashboard will be empty.`
+  : 'Ready. Every query works. Start Lookout with npm run live.');
