@@ -107,6 +107,38 @@ Create a profile just for Lookout. It needs:
 
 It does not need `*ALLOBJ` and should not have it.
 
+## Office deployment
+
+Run Lookout on one always-on machine (a small Linux VM, or a RHEL LPAR) so your team opens a web page instead of a 5250 session. `compose.office.yml` sets this up:
+
+- **HTTPS** through Caddy, at the name you choose (`LOOKOUT_HOSTNAME`)
+- **Sign-in required** for Lookout. Grafana at `/grafana` has its own sign-in, with anonymous access off
+- **Prometheus and Alertmanager** reachable only on the server itself. `/metrics` is blocked at the proxy
+- **Alerts** to Teams or email: uncomment an example in `ops/alertmanager/alertmanager.yml`
+
+```bash
+cp .env.example .env
+# Fill in IBMI_HOST, IBMI_USER, IBMI_PASSWORD, LOOKOUT_HOSTNAME, GRAFANA_ADMIN_PASSWORD
+# and SESSION_SECRET (openssl rand -hex 32)
+
+docker compose -f compose.office.yml run --rm lookout node scripts/add-user.js roberto
+# paste the printed line into LOOKOUT_USERS (separate users with commas)
+
+docker compose -f compose.office.yml up -d --build
+```
+
+Ask IT to point `LOOKOUT_HOSTNAME` at the server in DNS. With `LOOKOUT_TLS=internal` (the default), Caddy issues its own certificate. Install its root on office PCs so browsers trust it:
+
+```bash
+docker compose -f compose.office.yml cp caddy:/data/caddy/pki/authorities/local/root.crt ./lookout-root.crt
+```
+
+To use a company certificate instead, put `cert.pem` and `key.pem` in `ops/caddy/certs/` and set `LOOKOUT_TLS=/certs/cert.pem /certs/key.pem`.
+
+**How sign-in works.** Passwords are stored only as scrypt hashes in `LOOKOUT_USERS`. Sessions are HMAC-signed, HttpOnly, SameSite=Lax cookies, Secure over HTTPS, and last 12 hours (`SESSION_HOURS`). After 10 failed attempts from one address in 15 minutes, sign-in is refused for that address. Every sign-in, and every failed attempt, is logged with the user name and client address, never the password. To remove someone, delete their entry from `LOOKOUT_USERS` and restart: their session stops working at once.
+
+Lookout reads only. To act on what it shows (reply to a message, end or hold a job), use 5250 or ACS.
+
 ## Settings
 
 | Variable | Default | Meaning |
@@ -119,6 +151,12 @@ It does not need `*ALLOBJ` and should not have it.
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
 | `ALERTMANAGER_URL` | | Show Alertmanager's firing alerts in the dashboard |
 | `GRAFANA_URL` | | Link to the Grafana dashboard from Collector health |
+| `LOOKOUT_USERS` | | Users allowed to sign in, `name=s1.<salt>.<hash>`, comma separated. Empty means no sign-in |
+| `SESSION_SECRET` | random at start | Signs session cookies. Set it, or everyone is signed out on restart |
+| `SESSION_HOURS` | `12` | How long a sign-in lasts |
+| `AUTH_REQUIRED` | | `true` refuses to start without users (the office deployment sets it) |
+| `TRUST_PROXY`, `COOKIE_SECURE` | | Set behind an HTTPS proxy (the office deployment sets both) |
+| `LOOKOUT_HOSTNAME`, `LOOKOUT_TLS` | `lookout.local`, `internal` | Office deployment: site name and certificate |
 | `DEMO` | | `1` forces demo data |
 
 ## Endpoints

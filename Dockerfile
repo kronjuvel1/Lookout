@@ -32,6 +32,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY package.json ./
 COPY server ./server
 COPY public ./public
+COPY scripts ./scripts
 
 ENV BIND=0.0.0.0 PORT=8080
 EXPOSE 8080

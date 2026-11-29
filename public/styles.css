@@ -79,7 +79,16 @@ a:hover { text-decoration: underline; }
 .nav .count.critical { color: var(--red); }
 .nav .count.warning { color: var(--orange); }
 .nav a[aria-current=page] .count { color: rgb(255 255 255 / .9); }
-.source { margin-top: auto; padding: 10px 12px; border-radius: 12px; background: var(--fill-2); font-size: 12px; color: var(--label-2); line-height: 1.45; }
+.sidebar-foot { margin-top: auto; display: grid; gap: 8px; }
+.account { display: flex; align-items: center; gap: 10px; padding: 8px 10px; }
+.account .avatar { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; flex: none; background: linear-gradient(180deg, #3b82f6, #5856d6); color: #fff; font-weight: 600; font-size: 13px; }
+.account .grow { flex: 1; }
+.account p { margin: 0; line-height: 1.25; }
+.account .who { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account .role { font-size: 11px; color: var(--label-2); }
+.signout { border: 0; background: var(--fill); border-radius: 7px; height: 28px; padding: 0 10px; font-size: 12px; font-weight: 500; color: var(--label); cursor: pointer; flex: none; }
+.signout:hover { background: var(--fill-2); }
+.source { padding: 10px 12px; border-radius: 12px; background: var(--fill-2); font-size: 12px; color: var(--label-2); line-height: 1.45; }
 .source b { display: flex; align-items: center; gap: 7px; color: var(--label); font-size: 13px; font-weight: 600; margin-bottom: 2px; }
 .source i { width: 8px; height: 8px; border-radius: 50%; background: var(--green); flex: none; }
 .source i.demo { background: var(--blue); }
@@ -291,7 +300,9 @@ tr.msgw td { background: var(--tint-orange); }
   .nav-group p { display: none; }
   .nav a { flex: none; min-height: 34px; padding: 0 12px; }
   .nav a .ic { display: none; }
-  .source { display: none; }
+  .sidebar-foot { margin: 0; flex: none; }
+  .sidebar-foot .source, .account .grow { display: none; }
+  .account { padding: 0; }
   .toolbar { position: static; height: auto; padding-top: 10px; padding-bottom: 4px; }
   .toolbar-title { display: none; }
   .titlebar h1 { font-size: 30px; }

@@ -11,6 +11,8 @@ import { createDemo } from '../public/js/demo.js';
 import { QUERIES, OPTIONAL, SYSTEM_FALLBACK, mapSnapshot } from './queries.js';
 import { renderMetrics } from './metrics.js';
 import { log } from './log.js';
+import { createAuth, parseUsers, readCookie } from './auth.js';
+import { randomBytes } from 'node:crypto';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(here, '..', 'public');
@@ -23,6 +25,30 @@ const INTERVAL = Number(env.COLLECT_INTERVAL_MS || 15000);
 const QUERY_TIMEOUT = Number(env.QUERY_TIMEOUT_MS || 10000);
 const ALERTMANAGER_URL = env.ALERTMANAGER_URL?.replace(/\/$/, '');
 const GRAFANA_URL = env.GRAFANA_URL || null;
+const TRUST_PROXY = env.TRUST_PROXY === '1' || env.TRUST_PROXY === 'true';
+const COOKIE_SECURE = env.COOKIE_SECURE === '1' || env.COOKIE_SECURE === 'true';
+const SESSION_COOKIE = 'lookout_session';
+
+// ---------- sign-in ----------
+let auth = null;
+try {
+  const users = parseUsers(env.LOOKOUT_USERS || '');
+  if (users.size) {
+    let secret = env.SESSION_SECRET;
+    if (!secret || secret.length < 32) {
+      secret = randomBytes(32).toString('hex');
+      log.warn('SESSION_SECRET is not set (or shorter than 32 characters); everyone is signed out when Lookout restarts');
+    }
+    auth = createAuth({ users, secret, ttlMs: Number(env.SESSION_HOURS || 12) * 3600e3 });
+  }
+  if (!auth && (env.AUTH_REQUIRED === '1' || env.AUTH_REQUIRED === 'true')) {
+    log.error('AUTH_REQUIRED is set but LOOKOUT_USERS is empty', { hint: 'Create a user with npm run add-user -- <name>' });
+    process.exit(1);
+  }
+} catch (e) {
+  log.error('could not read LOOKOUT_USERS', { error: e.message });
+  process.exit(1);
+}
 
 const connectionString = env.IBMI_CONNECTION_STRING || (env.IBMI_HOST
   ? [
@@ -143,6 +169,28 @@ const send = (res, code, body, type, extra = {}) => {
   res.end(body);
 };
 const json = (res, code, obj) => send(res, code, JSON.stringify(obj), 'application/json');
+const clientOf = (req) => (TRUST_PROXY && req.headers['x-forwarded-for']?.split(',')[0].trim()) || req.socket.remoteAddress || 'unknown';
+const secureReq = (req) => COOKIE_SECURE || (TRUST_PROXY && req.headers['x-forwarded-proto'] === 'https');
+const sessionCookie = (req, value, maxAgeS) => [
+  `${SESSION_COOKIE}=${value}`, 'Path=/', 'HttpOnly', 'SameSite=Lax', `Max-Age=${maxAgeS}`, secureReq(req) ? 'Secure' : '',
+].filter(Boolean).join('; ');
+function readJson(req, limit = 4096) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    req.on('data', (c) => { size += c.length; if (size > limit) { reject(new Error('too large')); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); } catch { reject(new Error('bad json')); } });
+    req.on('error', reject);
+  });
+}
+// Pages and endpoints anyone may reach. /metrics, /healthz and /readyz stay open for Prometheus
+// and probes; the office deployment keeps /metrics off the network at the proxy.
+const OPEN = new Set(['/login', '/login.html', '/auth/login', '/auth/me', '/healthz', '/readyz', '/metrics']);
+// Browsers send Origin on POST; refuse a sign-in posted from another site.
+const sameOrigin = (req) => {
+  const o = req.headers.origin;
+  if (!o) return true;
+  try { return new URL(o).host === (TRUST_PROXY && req.headers['x-forwarded-host'] || req.headers.host); } catch { return false; }
+};
 
 const server = createServer(async (req, res) => {
   const t0 = performance.now();
@@ -152,7 +200,39 @@ const server = createServer(async (req, res) => {
     if (url.pathname.startsWith('/api/') || url.pathname === '/metrics' || res.statusCode >= 400) log.info('request', fields);
     else log.debug('request', fields);
   });
-  if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Method not allowed', 'text/plain', { allow: 'GET, HEAD' });
+  const isPost = req.method === 'POST';
+  if (!['GET', 'HEAD'].includes(req.method) && !(isPost && url.pathname.startsWith('/auth/'))) return send(res, 405, 'Method not allowed', 'text/plain', { allow: 'GET, HEAD' });
+
+  // ---------- sign-in endpoints ----------
+  if (url.pathname === '/auth/login' && isPost) {
+    if (!auth) return json(res, 404, { error: 'Sign-in is not turned on.' });
+    if (!sameOrigin(req) || !(req.headers['content-type'] || '').startsWith('application/json')) return json(res, 403, { error: 'Refused.' });
+    let body;
+    try { body = await readJson(req); } catch { return json(res, 400, { error: 'Send a user name and password.' }); }
+    const client = clientOf(req);
+    const r = await auth.login(body.username, body.password, client);
+    if (!r.ok) {
+      log.warn('sign-in failed', { user: String(body.username || '').slice(0, 32), client, status: r.status });
+      return json(res, r.status, { error: r.error });
+    }
+    log.info('signed in', { user: r.user, client });
+    return send(res, 200, JSON.stringify({ ok: true, user: r.user }), 'application/json', { 'set-cookie': sessionCookie(req, r.token, Math.floor(auth.ttlMs / 1000)) });
+  }
+  if (url.pathname === '/auth/logout' && isPost) {
+    if (!sameOrigin(req)) return json(res, 403, { error: 'Refused.' });
+    return send(res, 204, '', 'text/plain', { 'set-cookie': sessionCookie(req, '', 0) });
+  }
+  const user = auth ? auth.check(readCookie(req.headers.cookie, SESSION_COOKIE)) : null;
+  if (url.pathname === '/auth/me') return json(res, 200, { auth: Boolean(auth), user });
+  if (url.pathname === '/login' || url.pathname === '/login.html') {
+    if (!auth || user) return send(res, 302, '', 'text/plain', { location: '/' });
+    return send(res, 200, await readFile(join(ROOT, 'login.html')), TYPES['.html']);
+  }
+  if (auth && !user && !OPEN.has(url.pathname)) {
+    if (url.pathname.startsWith('/api/')) return json(res, 401, { error: 'Sign in required.', signIn: '/login' });
+    const next = url.pathname + url.search;
+    return send(res, 302, '', 'text/plain', { location: `/login?next=${encodeURIComponent(next)}` });
+  }
 
   switch (url.pathname) {
     case '/metrics':
@@ -188,7 +268,7 @@ const server = createServer(async (req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  log.info('lookout started', { version, url: `http://${HOST}:${PORT}`, mode: LIVE ? 'live' : 'demo', host: LIVE ? env.IBMI_HOST || 'connection string' : null, intervalMs: INTERVAL, alertmanager: ALERTMANAGER_URL || null });
+  log.info('lookout started', { version, url: `http://${HOST}:${PORT}`, signIn: auth ? 'on' : 'off', mode: LIVE ? 'live' : 'demo', host: LIVE ? env.IBMI_HOST || 'connection string' : null, intervalMs: INTERVAL, alertmanager: ALERTMANAGER_URL || null });
   cycle();
 });
 

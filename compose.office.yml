@@ -1,0 +1,84 @@
+# Lookout for the office: one always-on server, HTTPS, sign-in required.
+#
+#   1. cp .env.example .env   then fill in: IBM i details, LOOKOUT_USERS, SESSION_SECRET,
+#                             LOOKOUT_HOSTNAME and GRAFANA_ADMIN_PASSWORD
+#   2. docker compose -f compose.office.yml up -d --build
+#
+# Open to the office network:  https://LOOKOUT_HOSTNAME  (Lookout)
+#                              https://LOOKOUT_HOSTNAME/grafana  (Grafana, own sign-in)
+# On the server only:          Prometheus 127.0.0.1:9090, Alertmanager 127.0.0.1:9093
+name: lookout-office
+
+services:
+  caddy:
+    image: caddy:2.8
+    ports: ["80:80", "443:443"]
+    environment:
+      LOOKOUT_HOSTNAME: ${LOOKOUT_HOSTNAME:?Set LOOKOUT_HOSTNAME in .env}
+      LOOKOUT_TLS: ${LOOKOUT_TLS:-internal}
+    volumes:
+      - ./ops/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./ops/caddy/certs:/certs:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on: [lookout, grafana]
+    restart: unless-stopped
+
+  lookout:
+    build: .
+    image: ghcr.io/kronjuvel1/lookout:latest
+    env_file:
+      - path: .env
+        required: true
+    environment:
+      AUTH_REQUIRED: "true"
+      TRUST_PROXY: "true"
+      COOKIE_SECURE: "true"
+      ALERTMANAGER_URL: http://alertmanager:9093
+      GRAFANA_URL: https://${LOOKOUT_HOSTNAME}/grafana/d/lookout-ibmi
+    expose: ["8080"]
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=30d
+    volumes:
+      - ./ops/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./ops/prometheus/rules:/etc/prometheus/rules:ro
+      - prometheus-data:/prometheus
+    ports: ["127.0.0.1:9090:9090"]
+    depends_on: [lookout, alertmanager]
+    restart: unless-stopped
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    command: [--config.file=/etc/alertmanager/alertmanager.yml]
+    volumes:
+      - ./ops/alertmanager:/etc/alertmanager:ro
+    ports: ["127.0.0.1:9093:9093"]
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:11.2.2
+    environment:
+      GF_SERVER_ROOT_URL: https://${LOOKOUT_HOSTNAME}/grafana/
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in .env}
+      GF_SECURITY_COOKIE_SECURE: "true"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/lookout-ibmi.json
+    volumes:
+      - ./ops/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./ops/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on: [prometheus]
+    restart: unless-stopped
+
+volumes:
+  caddy-data:
+  caddy-config:
+  prometheus-data:
+  grafana-data:

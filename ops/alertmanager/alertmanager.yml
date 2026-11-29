@@ -24,6 +24,18 @@ inhibit_rules:
 
 receivers:
   - name: operations
+    # Example: Microsoft Teams (an incoming webhook or Workflows URL for the channel)
+    # msteams_configs:
+    #   - webhook_url_file: /etc/alertmanager/teams_webhook_url
+    #     send_resolved: true
+    # Example: email through the office mail server
+    # email_configs:
+    #   - to: ibmi-ops@example.com
+    #     from: lookout@example.com
+    #     smarthost: mail.example.com:587
+    #     auth_username: lookout@example.com
+    #     auth_password_file: /etc/alertmanager/smtp_password
+    #     send_resolved: true
     # Example: any HTTP endpoint (Teams via a connector, n8n, a ticketing system)
     # webhook_configs:
     #   - url: https://hooks.example.com/lookout

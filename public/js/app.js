@@ -50,9 +50,11 @@ function liveProvider() {
     let res;
     try { res = await fetch(path, { cache: 'no-store', headers: { accept: 'application/json' } }); } catch { throw new Error('The Lookout server is not responding. Check that it is still running.'); }
     const body = await res.json().catch(() => ({}));
+    if (res.status === 401) { location.href = `/login?next=${encodeURIComponent(`/${location.hash}`)}`; throw new Error('Signing you in again.'); }
     if (!res.ok) throw new Error(typeof body.error === 'string' ? body.error : `The Lookout server answered ${res.status}.`);
     return body;
   };
+  fetch('auth/me', { cache: 'no-store' }).then((r) => r.json()).then((me) => { S.me = me; renderAccount(); }).catch(() => {});
   return { kind: 'live', snapshot: () => get('api/snapshot'), history: (r) => get(`api/history?range=${r}`) };
 }
 
@@ -481,6 +483,18 @@ function forecast(asp) {
 }
 
 // ---------- chrome ----------
+function renderAccount() {
+  const el = $('#account');
+  const me = S.me;
+  if (!me?.auth || !me.user) { el.hidden = true; return; }
+  el.hidden = false;
+  el.innerHTML = `<span class="avatar" aria-hidden="true">${esc(me.user.slice(0, 1).toUpperCase())}</span><div class="grow"><p class="who">${esc(me.user)}</p><p class="role">Signed in</p></div><button type="button" class="signout" id="signout">Sign out</button>`;
+  $('#signout').addEventListener('click', async () => {
+    try { await fetch('auth/logout', { method: 'POST' }); } catch {}
+    location.href = '/login';
+  });
+}
+
 function renderNav(d) {
   const counts = d ? {
     alerts: [d.alerts.firing.length, d.alerts.firing.some((a) => a.severity === 'critical') ? 'critical' : 'warning'],
@@ -500,7 +514,8 @@ function renderChrome(d) {
   const src = $('#source');
   if (S.error || d.stale) src.innerHTML = `<b><i class="down"></i>Connection lost</b>Showing data from ${esc(clock(d.timestamp))}.`;
   else if (d.source === 'live') src.innerHTML = `<b><i></i>Live</b>Reading IBM i SQL services every ${esc(span(d.integrations?.intervalMs || 15000))}.`;
-  else src.innerHTML = '<b><i class="demo"></i>Demo data</b>Simulated in your browser. Run Lookout with your IBM i details for live data.';
+  else if (d.integrations?.simulated) src.innerHTML = '<b><i class="demo"></i>Demo data</b>Simulated in your browser. Run Lookout with your IBM i details for live data.';
+  else src.innerHTML = '<b><i class="demo"></i>Demo data</b>The Lookout server has no IBM i details yet. Add them to .env to see live data.';
   $('#updated').textContent = S.paused ? `Paused at ${clock(d.timestamp)}` : `Updated ${clock(d.timestamp)}`;
   const firing = d.alerts.firing.length;
   document.title = firing ? `(${firing}) ${d.system.name} – Lookout` : `${d.system.name} – Lookout`;

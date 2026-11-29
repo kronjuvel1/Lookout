@@ -46,8 +46,13 @@ jobs:
           curl -fsS http://127.0.0.1:8080/readyz
       - name: Grafana dashboard JSON
         run: python3 -m json.tool ops/grafana/dashboards/lookout-ibmi.json > /dev/null
-      - name: Compose file
-        run: docker compose config --quiet
+      - name: Compose files
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+          LOOKOUT_HOSTNAME=lookout.local GRAFANA_ADMIN_PASSWORD=ci docker compose -f compose.office.yml config --quiet
+      - name: Caddy config
+        run: docker run --rm -e LOOKOUT_HOSTNAME=lookout.local -v "$PWD/ops/caddy:/etc/caddy:ro" caddy:2.8 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 
   image:
     name: Build container image

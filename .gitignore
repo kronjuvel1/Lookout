@@ -1,2 +1,6 @@
 node_modules/
 .env
+ops/caddy/certs/*
+!ops/caddy/certs/.gitkeep
+ops/alertmanager/*_url
+ops/alertmanager/*_password

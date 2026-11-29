@@ -12,7 +12,8 @@
     "live": "node --env-file=.env server/server.js",
     "test": "node --test test/*.test.js",
     "check": "for f in server/*.js public/js/*.js test/*.js scripts/*.js; do node --check \"$f\" || exit 1; done",
-    "check-ibmi": "node --env-file=.env scripts/check-ibmi.js"
+    "check-ibmi": "node --env-file=.env scripts/check-ibmi.js",
+    "add-user": "node scripts/add-user.js"
   },
   "optionalDependencies": {
     "odbc": "^2.4.9"
