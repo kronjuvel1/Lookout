@@ -1,0 +1,78 @@
+// Small shared helpers: DOM, formatting and icons.
+export const $ = (s, el = document) => el.querySelector(s);
+export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+export const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const n0f = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
+const n1f = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const n2f = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export const n0 = (v) => n0f.format(v ?? 0);
+export const n1 = (v) => n1f.format(v ?? 0);
+export const pct = (v) => `${n1f.format(v ?? 0)}%`;
+export const pct2 = (ratio) => `${n2f.format((ratio ?? 0) * 100)}%`;
+export const mb = (v) => (v >= 1024 ? `${n1f.format(v / 1024)} GB` : `${n0f.format(v)} MB`);
+export const gb = (v) => (v >= 1024 ? `${n1f.format(v / 1024)} TB` : `${n0f.format(v)} GB`);
+export const ms = (v) => (v >= 1000 ? `${n2f.format(v / 1000)} s` : `${n0f.format(v)} ms`);
+export const clock = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+export const hm = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+export const dayTime = (t) => new Date(t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+
+export const span = (msv) => {
+  const s = Math.max(0, Math.round(msv / 1000));
+  if (s < 60) return `${s} s`;
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60), d = Math.floor(h / 24);
+  if (d) return `${d} d ${h % 24} h`;
+  return m % 60 ? `${h} h ${m % 60} min` : `${h} h`;
+};
+export const ago = (t) => (Date.now() - t < 5000 ? 'just now' : `${span(Date.now() - t)} ago`);
+export const cpuTime = (msv) => {
+  const s = Math.floor(msv / 1000);
+  if (s < 60) return `${n1f.format(msv / 1000)} s`;
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  return h ? `${h} h ${String(m).padStart(2, '0')} min` : `${m} min ${String(s % 60).padStart(2, '0')} s`;
+};
+
+export const THRESHOLDS = { cpu: [70, 85], asp: [80, 90], disk: [85, 92] };
+export const level = (v, [w, c]) => (v >= c ? 'critical' : v >= w ? 'warning' : 'ok');
+
+// Line icons drawn for Lookout. 20x20 grid, stroked with currentColor.
+const P = {
+  overview: '<rect x="3" y="3" width="6" height="6" rx="1.6"/><rect x="11" y="3" width="6" height="6" rx="1.6"/><rect x="3" y="11" width="6" height="6" rx="1.6"/><rect x="11" y="11" width="6" height="6" rx="1.6"/>',
+  alerts: '<path d="M10 3.2a4.6 4.6 0 0 0-4.6 4.6v2.7L4 13.4h12l-1.4-2.9V7.8A4.6 4.6 0 0 0 10 3.2Z"/><path d="M8.2 15.6a1.9 1.9 0 0 0 3.6 0"/>',
+  trends: '<path d="M3.5 15.5 8 10.5l3 3 5.5-7"/><path d="M13 6.5h3.5V10"/>',
+  jobs: '<path d="M7.5 5.5h9M7.5 10h9M7.5 14.5h9"/><circle cx="4" cy="5.5" r=".9"/><circle cx="4" cy="10" r=".9"/><circle cx="4" cy="14.5" r=".9"/>',
+  messages: '<path d="M4 4.5h12a1 1 0 0 1 1 1v7.5a1 1 0 0 1-1 1H9l-3.5 2.5V14H4a1 1 0 0 1-1-1V5.5a1 1 0 0 1 1-1Z"/>',
+  storage: '<ellipse cx="10" cy="5.2" rx="6" ry="2.2"/><path d="M4 5.2v9.6c0 1.2 2.7 2.2 6 2.2s6-1 6-2.2V5.2"/><path d="M4 10c0 1.2 2.7 2.2 6 2.2s6-1 6-2.2"/>',
+  work: '<path d="m10 3 7 3.6-7 3.6-7-3.6L10 3Z"/><path d="m3 10.2 7 3.6 7-3.6"/><path d="m3 13.6 7 3.6 7-3.6"/>',
+  health: '<path d="M2.5 10h3l2-4.5 3.2 9 2.3-6 1.2 1.5h3.3"/>',
+  pause: '<path d="M7 4.5v11M13 4.5v11"/>',
+  play: '<path d="M6.5 4.3v11.4L16 10 6.5 4.3Z"/>',
+  external: '<path d="M8 4.5H5a1 1 0 0 0-1 1V15a1 1 0 0 0 1 1h9.5a1 1 0 0 0 1-1v-3"/><path d="M11 4h5v5M16 4l-7 7"/>',
+  copy: '<rect x="7" y="7" width="9" height="9" rx="1.8"/><path d="M13 7V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h2"/>',
+  chevron: '<path d="m7.5 4.5 5.5 5.5-5.5 5.5"/>',
+  search: '<circle cx="8.8" cy="8.8" r="5.2"/><path d="m12.8 12.8 3.7 3.7"/>',
+};
+export const icon = (name, size = 20) => `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name]}</svg>`;
+
+// Filled status glyphs. Shape differs by state so colour is never the only cue.
+export const glyph = (state, size = 18) => {
+  const c = { ok: 'var(--green)', warning: 'var(--orange)', critical: 'var(--red)', pending: 'var(--gray)', resolved: 'var(--green)', info: 'var(--blue)' }[state] || 'var(--gray)';
+  const inner = {
+    ok: '<path d="m6 10.2 2.6 2.6L14 7.4" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+    resolved: '<path d="m6 10.2 2.6 2.6L14 7.4" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+    warning: '<path d="M10 5.6v5" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="10" cy="14" r="1.2" fill="#fff"/>',
+    critical: '<path d="M10 5.6v5" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="10" cy="14" r="1.2" fill="#fff"/>',
+    pending: '<path d="M10 6v4.2l2.6 1.6" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round"/>',
+    info: '<circle cx="10" cy="6.3" r="1.2" fill="#fff"/><path d="M10 9v5" stroke="#fff" stroke-width="2" stroke-linecap="round"/>',
+  }[state] || '';
+  const shape = state === 'critical'
+    ? `<path d="M7 1.8h6l5.2 5.2v6L13 18.2H7L1.8 13V7Z" fill="${c}"/>`
+    : state === 'warning'
+      ? `<path d="M10 1.8 18.6 17H1.4Z" fill="${c}"/>`
+      : `<circle cx="10" cy="10" r="8.4" fill="${c}"/>`;
+  return `<svg class="glyph" width="${size}" height="${size}" viewBox="0 0 20 20" aria-hidden="true">${shape}${inner}</svg>`;
+};
+export const STATE_WORD = { ok: 'Normal', warning: 'Warning', critical: 'Critical', pending: 'Pending', resolved: 'Resolved' };
+export const badge = (state, text) => `<span class="badge ${state}">${glyph(state, 14)}<span>${esc(text ?? STATE_WORD[state])}</span></span>`;

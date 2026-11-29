@@ -1,0 +1,166 @@
+// The monitoring engine. It runs a collection, keeps history, evaluates alert rules and
+// tracks its own service level. The Node server runs it against a real IBM i; the browser
+// runs the same code against demo data, so both behave the same way.
+import { RULES } from './rules.js';
+
+const MIN = 60e3, HOUR = 60 * MIN;
+export const RANGES = { '1h': HOUR, '6h': 6 * HOUR, '24h': 24 * HOUR };
+export const SLO = {
+  windowMs: 24 * HOUR,
+  availabilityTarget: 0.99, // 99% of collections succeed
+  latencyMs: 2000,
+  latencyTarget: 0.95, // 95% of collections finish within 2 s
+};
+export const DURATION_BUCKETS = [0.1, 0.25, 0.5, 1, 2, 5, 10]; // seconds, for the Prometheus histogram
+
+const perf = () => (globalThis.performance ? performance.now() : Date.now());
+
+export function createEngine({ source, now = () => Date.now(), version = 'dev', historyMs = 24 * HOUR } = {}) {
+  const startedAt = now();
+  const history = []; // { t, cpu, asp, active, msgw, replies }
+  const runs = []; // { t, ok, ms }
+  const active = new Map(); // alert key -> alert
+  let resolved = [];
+  let latest = null, up = false, lastSuccess = null, lastError = null, queryMs = {};
+  // Cumulative counters for /metrics. These only ever go up, as Prometheus expects.
+  const counters = { ok: 0, error: 0, sumSeconds: 0, buckets: DURATION_BUCKETS.map(() => 0) };
+
+  const prune = (arr, keepMs) => { const cut = now() - keepMs; while (arr.length && arr[0].t < cut) arr.shift(); };
+
+  function record(s, t) {
+    history.push({
+      t, cpu: s.status.cpuPct, asp: s.status.aspUsedPct, active: s.status.activeJobs,
+      msgw: s.jobs.filter((j) => j.status === 'MSGW').length, replies: s.messages.filter((m) => m.needsReply).length,
+    });
+    prune(history, historyMs);
+  }
+
+  function evaluate(ctx, t, onlyDown = false) {
+    const rules = RULES.filter((r) => (onlyDown ? r.when === 'down' : true));
+    const evaluated = new Set(rules.map((r) => r.name));
+    const seen = new Set();
+    for (const rule of rules) {
+      for (const m of rule.match(ctx)) {
+        const key = `${rule.name}|${m.id}`;
+        seen.add(key);
+        let a = active.get(key);
+        if (!a) {
+          a = { key, name: rule.name, severity: rule.severity, expr: rule.expr, forMs: rule.forMs, labels: m.labels || {}, since: t, state: 'pending' };
+          active.set(key, a);
+        }
+        a.summary = m.summary; a.value = m.value;
+        if (a.state === 'pending' && t - a.since >= rule.forMs) { a.state = 'firing'; a.startsAt = t; }
+      }
+    }
+    for (const [key, a] of active) {
+      if (!evaluated.has(a.name) || seen.has(key)) continue;
+      active.delete(key);
+      if (a.state === 'firing') resolved.unshift({ ...a, state: 'resolved', endsAt: t });
+    }
+    resolved = resolved.filter((a) => a.endsAt > t - 24 * HOUR).slice(0, 100);
+  }
+
+  function countRun(ok, ms) {
+    if (ok) counters.ok++; else counters.error++;
+    const s = ms / 1000;
+    counters.sumSeconds += s;
+    DURATION_BUCKETS.forEach((b, i) => { if (s <= b) counters.buckets[i]++; });
+  }
+
+  async function collect() {
+    const t = now();
+    const start = perf();
+    try {
+      const r = await source();
+      const ms = r.durationMs ?? perf() - start;
+      latest = r.snapshot; up = true; lastSuccess = t; queryMs = r.timings || {};
+      runs.push({ t, ok: true, ms });
+      countRun(true, ms);
+      record(latest, t);
+      evaluate({ s: latest, up: true }, t);
+    } catch (e) {
+      const ms = perf() - start;
+      up = false; lastError = { t, message: e.message };
+      runs.push({ t, ok: false, ms });
+      countRun(false, ms);
+      evaluate({ s: latest, up: false }, t, true);
+      throw e;
+    } finally {
+      prune(runs, SLO.windowMs);
+    }
+  }
+
+  function alerts() {
+    const list = [...active.values()];
+    const bySeverity = (a, b) => (a.severity === b.severity ? a.since - b.since : a.severity === 'critical' ? -1 : 1);
+    return {
+      source: 'built-in',
+      firing: list.filter((a) => a.state === 'firing').sort(bySeverity),
+      pending: list.filter((a) => a.state === 'pending').sort(bySeverity),
+      resolved,
+    };
+  }
+
+  function health() {
+    const total = runs.length;
+    const ok = runs.filter((r) => r.ok).length;
+    const fast = runs.filter((r) => r.ok && r.ms <= SLO.latencyMs).length;
+    const availability = total ? ok / total : 1;
+    const latency = total ? fast / total : 1;
+    // Share of the error budget still left: 1 = untouched, 0 = spent.
+    const budget = (actual, target) => Math.max(0, Math.min(1, 1 - (1 - actual) / (1 - target)));
+    const sorted = runs.filter((r) => r.ok).map((r) => r.ms).sort((a, b) => a - b);
+    const q = (p) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))] : 0);
+    return {
+      version, startedAt, up, lastSuccess, lastError, queryMs,
+      collections: total, failures: total - ok,
+      availability, latency,
+      availabilityBudget: budget(availability, SLO.availabilityTarget),
+      latencyBudget: budget(latency, SLO.latencyTarget),
+      p50: q(0.5), p95: q(0.95), p99: q(0.99),
+      slo: SLO,
+    };
+  }
+
+  // Averages (or maxima) per time bucket, for charts.
+  function series(rangeMs, buckets = 120) {
+    const end = now(), start = end - rangeMs, step = rangeMs / buckets;
+    const b = Array.from({ length: buckets }, (_, i) => ({ t: start + (i + 1) * step, n: 0, cpu: 0, cpuMax: 0, asp: 0, active: 0, msgw: 0, replies: 0 }));
+    for (const p of history) {
+      if (p.t < start) continue;
+      const x = b[Math.min(buckets - 1, Math.floor((p.t - start) / step))];
+      x.n++; x.cpu += p.cpu; x.cpuMax = Math.max(x.cpuMax, p.cpu); x.asp += p.asp; x.active += p.active;
+      x.msgw = Math.max(x.msgw, p.msgw); x.replies = Math.max(x.replies, p.replies);
+    }
+    const r = Array.from({ length: buckets }, (_, i) => ({ t: start + (i + 1) * step, n: 0, worst: 0, fails: 0, slow: 0 }));
+    for (const run of runs) {
+      if (run.t < start) continue;
+      const x = r[Math.min(buckets - 1, Math.floor((run.t - start) / step))];
+      x.n++; if (!run.ok) x.fails++; else { x.worst = Math.max(x.worst, run.ms); if (run.ms > SLO.latencyMs) x.slow++; }
+    }
+    return {
+      range: rangeMs,
+      points: b.filter((x) => x.n).map((x) => ({ t: x.t, cpu: x.cpu / x.n, cpuMax: x.cpuMax, asp: x.asp / x.n, active: Math.round(x.active / x.n), msgw: x.msgw, replies: x.replies })),
+      collector: r.filter((x) => x.n).map((x) => ({ t: x.t, worstMs: x.worst, fails: x.fails, slow: x.slow, n: x.n })),
+    };
+  }
+
+  function snapshot() {
+    if (!latest) return null;
+    const recent = history.filter((p) => p.t >= now() - 10 * MIN).map((p) => ({ t: p.t, v: p.cpu }));
+    return { ...latest, stale: !up, cpuHistory: recent, alerts: alerts(), health: health() };
+  }
+
+  // Demo only: start with a day of believable history instead of an empty screen.
+  function seed({ points = [], runs: seededRuns = [], alerts: seededAlerts = [], resolved: seededResolved = [] }) {
+    history.push(...points);
+    runs.push(...seededRuns);
+    for (const r of seededRuns) countRun(r.ok, r.ms);
+    for (const a of seededAlerts) active.set(a.key, a);
+    resolved = [...seededResolved];
+  }
+
+  const state = () => ({ latest, up, lastSuccess, lastError, queryMs, counters, startedAt, version, alerts: alerts() });
+
+  return { collect, snapshot, series, health, alerts, seed, state };
+}

@@ -1,7 +1,7 @@
-// Demo data generator.
-// Produces snapshots in exactly the same shape as the server's /api/snapshot,
-// so the dashboard works on static hosting (e.g. GitHub Pages) with no IBM i attached.
-// The server also imports this file when it runs in demo mode.
+// Demo data source.
+// Produces snapshots in exactly the same shape as a live IBM i collection, plus a day of
+// back-filled history, so Lookout works on static hosting with no IBM i attached.
+// The server uses it too when no IBM i is configured.
 
 const rand = (min, max) => min + Math.random() * (max - min);
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -61,6 +61,11 @@ const JOB_QUEUES = [
   { name: 'QSPL', library: 'QSYS', status: 'RELEASED', subsystem: 'QSPL' },
 ];
 
+
+const MIN = 60e3, HOUR = 60 * MIN;
+const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+const QUERY_SHARE = { system: 0.12, release: 0.03, jobs: 0.42, messages: 0.16, disks: 0.08, subsystems: 0.1, jobQueues: 0.09 };
+
 export function createDemo() {
   let jobNumber = 418200;
   const nextNumber = () => String(jobNumber += Math.floor(rand(1, 40))).padStart(6, '0');
@@ -80,27 +85,28 @@ export function createDemo() {
   }
   const msgwJob = jobs.find((j) => j.name === 'INVSYNC');
   const writerJob = jobs.find((j) => j.name === 'QPRTJOB');
+  writerJob.status = 'RUN';
 
   const now = Date.now();
   const messages = [
     { key: 'A1', id: 'CPA5305', type: 'INQUIRY', severity: 99, needsReply: true,
       text: 'Record not added. Member INVTRN is full. (C I)',
-      time: now - 23 * 60e3, fromUser: msgwJob.user, fromJob: `${msgwJob.number}/${msgwJob.user}/${msgwJob.name}` },
+      time: now - 23 * MIN, fromUser: msgwJob.user, fromJob: `${msgwJob.number}/${msgwJob.user}/${msgwJob.name}` },
     { key: 'A2', id: 'CPA3394', type: 'INQUIRY', severity: 99, needsReply: true,
       text: 'Load form type *STD device PRT01 writer PRT01. (H I G C)',
-      time: now - 7 * 60e3, fromUser: 'MSANTOS', fromJob: `${writerJob.number}/QSPLJOB/PRT01` },
+      time: now - 7 * MIN, fromUser: 'MSANTOS', fromJob: `${writerJob.number}/QSPLJOB/PRT01` },
     { key: 'A3', id: 'CPI0953', type: 'INFORMATIONAL', severity: 80, needsReply: false,
       text: 'ASP storage threshold reached. ASP 1 is 80% full.',
-      time: now - 64 * 60e3, fromUser: 'QSYS', fromJob: '000000/QSYS/QSYSARB' },
+      time: now - 64 * MIN, fromUser: 'QSYS', fromJob: '000000/QSYS/QSYSARB' },
     { key: 'A4', id: 'CPF1124', type: 'INFORMATIONAL', severity: 0, needsReply: false,
       text: 'Job ORDIMPORT started in subsystem ORDERS in APPLIB.',
-      time: now - 41 * 60e3, fromUser: 'BATCHUSR', fromJob: 'ORDERS' },
+      time: now - 41 * MIN, fromUser: 'BATCHUSR', fromJob: 'ORDERS' },
     { key: 'A5', id: 'CPF1164', type: 'COMPLETION', severity: 0, needsReply: false,
       text: 'Job PURGEHIST completed normally.',
-      time: now - 95 * 60e3, fromUser: 'FINOPS', fromJob: 'QBATCH' },
+      time: now - 95 * MIN, fromUser: 'FINOPS', fromJob: 'QBATCH' },
     { key: 'A6', id: 'TCP2617', type: 'INFORMATIONAL', severity: 10, needsReply: false,
       text: 'TCP/IP connection to remote system 10.20.4.18 closed, reason code 2.',
-      time: now - 12 * 60e3, fromUser: 'QTCP', fromJob: 'QSYSWRK' },
+      time: now - 12 * MIN, fromUser: 'QTCP', fromJob: 'QSYSWRK' },
   ];
 
   const disks = Array.from({ length: 8 }, (_, i) => ({
@@ -109,8 +115,7 @@ export function createDemo() {
   }));
 
   // CPU walks around a slowly moving baseline with occasional bursts.
-  let cpu = 38, base = 38, burst = 0;
-  const history = [];
+  let cpu = 40, base = 40, burst = 0;
   const stepCpu = () => {
     base = clamp(base + rand(-1.2, 1.2), 22, 62);
     if (burst <= 0 && Math.random() < 0.03) burst = Math.floor(rand(4, 10));
@@ -119,41 +124,31 @@ export function createDemo() {
     cpu = clamp(cpu + (target - cpu) * 0.45 + rand(-3, 3), 3, 99);
     return cpu;
   };
-  // Pre-fill ten minutes of history at 5-second spacing so the chart opens mid-use.
-  for (let i = 120; i > 0; i--) history.push({ t: now - i * 5000, v: stepCpu() });
-
   let aspUsed = 80.6;
 
-  function snapshot() {
-    const t = Date.now();
-    const v = stepCpu();
-    history.push({ t, v });
-    while (history.length > 180) history.shift();
-
-    // Move jobs between statuses and spread system CPU across them.
+  function build(t, v) {
     for (const j of jobs) {
-      if (Math.random() < 0.15) j.status = pick(j._t.status);
+      if (j !== msgwJob && Math.random() < 0.15) j.status = pick(j._t.status);
       j._w = j.status === 'RUN' || j._t.weight[1] === 0 ? rand(...j._t.weight) : rand(0, j._t.weight[0] * 0.2 + 0.05);
     }
+    // The writer is stopped while its forms message is unanswered.
+    writerJob.status = 'MSGW';
     const totalW = jobs.reduce((s, j) => s + j._w, 0) || 1;
     for (const j of jobs) {
       j.cpuPct = +(v * 0.94 * (j._w / totalW)).toFixed(2);
       j.cpuTimeMs += Math.floor(j.cpuPct * 50 * SYSTEM.cpus);
       j.diskIO += Math.floor(j.cpuPct * rand(5, 40));
     }
-    msgwJob.status = 'MSGW'; msgwJob.cpuPct = 0;
+    msgwJob.status = 'MSGW'; msgwJob.cpuPct = 0; writerJob.cpuPct = 0;
 
-    aspUsed = clamp(aspUsed + rand(-0.01, 0.025), 60, 98);
+    aspUsed = clamp(aspUsed + rand(-0.0004, 0.0006), 60, 98);
     for (const d of disks) {
       d.pctUsed = clamp(d.pctUsed + rand(-0.02, 0.03), 40, 99);
-      d.busyPct = clamp(d.busyPct + rand(-3, 3) + (v > 70 ? 2 : 0), 0.5, 60);
+      d.busyPct = clamp(d.busyPct + rand(-3, 3) + (v > 70 ? 2 : 0), 0.5, 55);
     }
-
     const activeBySbs = {};
     for (const j of jobs) if (j.subsystem && j.type !== 'SBS') activeBySbs[j.subsystem] = (activeBySbs[j.subsystem] || 0) + 1;
-
     const waitingJobs = { ORDERSJQ: 3, QBATCH: Math.random() < 0.3 ? 1 : 0 };
-    const interactive = jobs.filter((j) => j.type === 'INT').length;
 
     return {
       source: 'demo',
@@ -163,14 +158,13 @@ export function createDemo() {
         cpuPct: +v.toFixed(1),
         totalJobs: 2184 + Math.floor(rand(-6, 6)),
         activeJobs: jobs.length + 214,
-        interactiveJobs: interactive,
+        interactiveJobs: jobs.filter((j) => j.type === 'INT').length,
         batchRunning: jobs.filter((j) => j.type === 'BCH' && j.status === 'RUN').length,
         activeThreads: 1890 + Math.floor(rand(-20, 20)),
         aspUsedPct: +aspUsed.toFixed(2),
         aspTotalGB: disks.reduce((s, d) => s + d.capacityGB, 0),
         tempStorageMB: Math.round(jobs.reduce((s, j) => s + j.tempMB, 0) + 14_200),
       },
-      cpuHistory: history.map((p) => ({ t: p.t, v: +p.v.toFixed(1) })),
       jobs: jobs.map(({ _t, _w, ...j }) => ({ ...j })),
       messages: messages.map((m) => ({ ...m })),
       disks: disks.map((d) => ({ ...d, pctUsed: +d.pctUsed.toFixed(2), busyPct: +d.busyPct.toFixed(1) })),
@@ -179,5 +173,83 @@ export function createDemo() {
     };
   }
 
-  return { snapshot };
+  // One collection, as the engine expects it: a snapshot plus how long the queries took.
+  async function source() {
+    const v = stepCpu();
+    const durationMs = 360 * Math.exp(gauss() * 0.3) + (v > 70 ? 400 : 0);
+    const timings = Object.fromEntries(Object.entries(QUERY_SHARE).map(([k, f]) => [k, +(durationMs * f).toFixed(1)]));
+    return { snapshot: build(Date.now(), v), durationMs, timings };
+  }
+
+  // A day of history so charts, SLOs and resolved alerts have something to show on first load.
+  function backfill() {
+    const end = Date.now(), start = end - 24 * HOUR;
+    const points = [], runs = [];
+    const hourOf = (t) => { const d = new Date(t); return d.getHours() + d.getMinutes() / 60; };
+    const outageAt = end - 15 * HOUR, msgwFrom = end - 9 * HOUR, msgwTo = msgwFrom + 35 * MIN;
+    let walk = 0;
+    const cpuAt = (t) => {
+      const h = hourOf(t);
+      walk = clamp(walk + gauss() * 1.2, -8, 8);
+      let v = 30 + walk;
+      if (h >= 8 && h < 18) v += 12 + 6 * Math.sin(((h - 8) / 10) * Math.PI);
+      if (h >= 1 && h < 2.4) v = 91 + gauss() * 1.6; // nightly batch window
+      if (h >= 11.5 && h < 11.8) v += 28;
+      return clamp(v, 4, 99);
+    };
+    const total = 24 * 60;
+    for (let i = 0; i < total; i++) {
+      const t = start + i * MIN;
+      if (t > end - 10 * MIN) break;
+      const h = hourOf(t);
+      points.push({
+        t, cpu: +cpuAt(t).toFixed(1),
+        asp: +(79.75 + 0.15 * (i / total) + 0.68 * Math.max(0, (t - (end - 80 * MIN)) / (80 * MIN)) + gauss() * 0.01).toFixed(2),
+        active: Math.round(236 + (h >= 8 && h < 18 ? 22 : 0) + (h >= 1 && h < 2.4 ? 9 : 0) + gauss() * 3),
+        msgw: t >= msgwFrom && t < msgwTo ? 1 : 0, replies: t >= msgwFrom && t < msgwTo ? 1 : 0,
+      });
+    }
+    // Last ten minutes at the live refresh rate, easing into the live CPU walk.
+    const join = points.at(-1).cpu;
+    for (let t = end - 10 * MIN; t < end; t += 5000) {
+      const f = (t - (end - 10 * MIN)) / (10 * MIN);
+      const msgw = t >= end - 24 * MIN ? 1 : 0;
+      points.push({ t, cpu: +clamp(join + (cpu - join) * f + gauss() * 3, 3, 99).toFixed(1), asp: +(79.9 + 0.68 * ((t - (end - 80 * MIN)) / (80 * MIN))).toFixed(2), active: 251, msgw: msgw + (t >= end - 7 * MIN ? 1 : 0), replies: (t >= end - 23 * MIN ? 1 : 0) + (t >= end - 7 * MIN ? 1 : 0) });
+    }
+    for (let t = start; t < end; t += 30e3) {
+      const outage = t >= outageAt && t < outageAt + 3 * MIN;
+      const batch = (() => { const h = hourOf(t); return h >= 1 && h < 2.4; })();
+      runs.push({ t, ok: !outage, ms: outage ? 10_000 : 400 * Math.exp(gauss() * 0.38) * (batch ? 2.6 : 1) });
+    }
+
+    // Resolved alerts that match the history above.
+    const resolved = [];
+    let hiStart = null;
+    for (const p of points) {
+      if (p.cpu > 85) hiStart ??= p.t;
+      else if (hiStart) {
+        if (p.t - hiStart >= 10 * MIN) resolved.push({ key: `IBMiHighCPU|${hiStart}`, name: 'IBMiHighCPU', severity: 'warning', labels: {}, summary: 'CPU stayed above 85% during the nightly batch window.', since: hiStart, startsAt: hiStart + 10 * MIN, endsAt: p.t, state: 'resolved' });
+        hiStart = null;
+      }
+    }
+    resolved.push({ key: 'IBMiDown|o', name: 'IBMiDown', severity: 'critical', labels: {}, summary: 'Lookout could not read from the IBM i for 3 minutes.', since: outageAt, startsAt: outageAt + 30e3, endsAt: outageAt + 3 * MIN, state: 'resolved' });
+    resolved.push({ key: 'IBMiJobInMSGW|r', name: 'IBMiJobInMSGW', severity: 'warning', labels: { job: '417903/FINOPS/APCHECKS', subsystem: 'QBATCH' }, summary: 'APCHECKS was stopped and waiting on a message.', since: msgwFrom, startsAt: msgwFrom + 5 * MIN, endsAt: msgwTo, state: 'resolved' });
+    resolved.sort((a, b) => b.endsAt - a.endsAt);
+
+    const firing = (name, severity, id, labels, summary, since, forMs) => ({ key: `${name}|${id}`, name, severity, labels, summary, since, startsAt: since + forMs, state: 'firing', forMs });
+    const mj = `${msgwJob.number}/${msgwJob.user}/${msgwJob.name}`;
+    const wj = `${writerJob.number}/${writerJob.user}/${writerJob.name}`;
+    const aspCross = points.find((p) => p.asp > 80)?.t ?? end - 64 * MIN;
+    const alerts = [
+      firing('IBMiInquiryWaiting', 'critical', 'A1', { msgid: 'CPA5305', job: mj }, `CPA5305: ${messages[0].text}`, end - 23 * MIN, 2 * MIN),
+      firing('IBMiInquiryWaiting', 'critical', 'A2', { msgid: 'CPA3394', job: messages[1].fromJob }, `CPA3394: ${messages[1].text}`, end - 7 * MIN, 2 * MIN),
+      firing('IBMiJobInMSGW', 'warning', mj, { job: mj, subsystem: 'ORDERS' }, `${msgwJob.name} is stopped and waiting on a message.`, end - 24 * MIN, 5 * MIN),
+      firing('IBMiJobInMSGW', 'warning', wj, { job: wj, subsystem: 'QSPL' }, `${writerJob.name} is stopped and waiting on a message.`, end - 7 * MIN, 5 * MIN),
+      firing('IBMiASPWarning', 'warning', '', {}, 'System ASP is 80.6% full, over the 80% threshold.', aspCross, 15 * MIN),
+      firing('IBMiJobQueueHeld', 'warning', 'APPLIB/ORDERSJQ', { queue: 'APPLIB/ORDERSJQ' }, 'APPLIB/ORDERSJQ is held with 3 jobs waiting.', end - 2 * HOUR, 15 * MIN),
+    ];
+    return { points, runs, alerts, resolved };
+  }
+
+  return { source, backfill };
 }

@@ -1,0 +1,92 @@
+// Alert rules. The same rules exist as Prometheus rules in ops/prometheus/rules/lookout.rules.yml,
+// so Lookout can alert on its own (standalone or demo) and Prometheus can alert in the full stack.
+// Each rule returns zero or more matches; a match that holds for `forMs` starts firing.
+
+const MIN = 60e3;
+const one = (cond, m) => (cond ? [{ id: '', ...m }] : []);
+const jobId = (j) => `${j.number}/${j.user}/${j.name}`;
+
+export const CRITICAL_SUBSYSTEMS = ['QBATCH', 'QINTER', 'QUSRWRK', 'QSYSWRK', 'QSERVER'];
+
+export const RULES = [
+  {
+    name: 'IBMiDown', severity: 'critical', forMs: 30e3, when: 'down',
+    expr: 'ibmi_up == 0',
+    match: ({ up }) => one(!up, { summary: 'Lookout cannot read from the IBM i. Everything on screen is the last good data.' }),
+  },
+  {
+    name: 'IBMiInquiryWaiting', severity: 'critical', forMs: 2 * MIN,
+    expr: 'ibmi_message_waiting_reply > 0',
+    match: ({ s }) => s.messages.filter((m) => m.needsReply).map((m) => ({
+      id: m.key, labels: { msgid: m.id, job: m.fromJob }, value: 1, summary: `${m.id}: ${m.text}`,
+    })),
+  },
+  {
+    name: 'IBMiJobInMSGW', severity: 'warning', forMs: 5 * MIN,
+    expr: 'ibmi_job_msgw > 0',
+    match: ({ s }) => s.jobs.filter((j) => j.status === 'MSGW').map((j) => ({
+      id: jobId(j), labels: { job: jobId(j), subsystem: j.subsystem || 'none' }, value: 1,
+      summary: `${j.name} is stopped and waiting on a message.`,
+    })),
+  },
+  {
+    name: 'IBMiHighCPU', severity: 'warning', forMs: 10 * MIN,
+    expr: 'ibmi_cpu_utilization_percent > 85',
+    match: ({ s }) => one(s.status.cpuPct > 85, { value: s.status.cpuPct, summary: `CPU has been above 85% (now ${s.status.cpuPct.toFixed(1)}%).` }),
+  },
+  {
+    name: 'IBMiASPWarning', severity: 'warning', forMs: 15 * MIN,
+    expr: 'ibmi_system_asp_used_percent > 80',
+    match: ({ s }) => one(s.status.aspUsedPct > 80 && s.status.aspUsedPct <= 90, { value: s.status.aspUsedPct, summary: `System ASP is ${s.status.aspUsedPct.toFixed(1)}% full, over the 80% threshold.` }),
+  },
+  {
+    name: 'IBMiASPCritical', severity: 'critical', forMs: 5 * MIN,
+    expr: 'ibmi_system_asp_used_percent > 90',
+    match: ({ s }) => one(s.status.aspUsedPct > 90, { value: s.status.aspUsedPct, summary: `System ASP is ${s.status.aspUsedPct.toFixed(1)}% full.` }),
+  },
+  {
+    name: 'IBMiDiskUnitFull', severity: 'warning', forMs: 15 * MIN,
+    expr: 'ibmi_disk_used_percent > 85',
+    match: ({ s }) => s.disks.filter((d) => d.pctUsed > 85).map((d) => ({
+      id: `${d.asp}/${d.unit}`, labels: { asp: String(d.asp), unit: String(d.unit), resource: d.resource }, value: d.pctUsed,
+      summary: `Disk unit ${d.unit} (${d.resource}) is ${d.pctUsed.toFixed(1)}% full.`,
+    })),
+  },
+  {
+    name: 'IBMiDiskUnitBusy', severity: 'warning', forMs: 15 * MIN,
+    expr: 'ibmi_disk_busy_percent > 60',
+    match: ({ s }) => s.disks.filter((d) => d.busyPct > 60).map((d) => ({
+      id: `${d.asp}/${d.unit}`, labels: { asp: String(d.asp), unit: String(d.unit), resource: d.resource }, value: d.busyPct,
+      summary: `Disk unit ${d.unit} (${d.resource}) is ${d.busyPct.toFixed(0)}% busy.`,
+    })),
+  },
+  {
+    name: 'IBMiJobQueueHeld', severity: 'warning', forMs: 15 * MIN,
+    expr: 'ibmi_job_queue_held == 1 and ibmi_job_queue_waiting > 0',
+    match: ({ s }) => s.jobQueues.filter((q) => q.status === 'HELD' && q.waiting > 0).map((q) => ({
+      id: `${q.library}/${q.name}`, labels: { queue: `${q.library}/${q.name}` }, value: q.waiting,
+      summary: `${q.library}/${q.name} is held with ${q.waiting} ${q.waiting === 1 ? 'job' : 'jobs'} waiting.`,
+    })),
+  },
+  {
+    name: 'IBMiSubsystemDown', severity: 'critical', forMs: 2 * MIN,
+    expr: `ibmi_subsystem_active{subsystem=~"${CRITICAL_SUBSYSTEMS.join('|')}"} == 0`,
+    match: ({ s }) => s.subsystems.filter((x) => CRITICAL_SUBSYSTEMS.includes(x.name) && x.status !== 'ACTIVE').map((x) => ({
+      id: x.name, labels: { subsystem: `${x.library}/${x.name}` }, value: 0, summary: `Subsystem ${x.library}/${x.name} is not active.`,
+    })),
+  },
+];
+
+// Short runbooks shown when an alert is opened. The README has the long versions.
+export const RUNBOOKS = {
+  IBMiDown: ['Check that the IBM i is up and reachable from the Lookout host (ping, port 8471).', 'Check the monitor user profile is enabled and its password has not expired.', 'Read the Lookout log for the ODBC error text.'],
+  IBMiInquiryWaiting: ['Open the message with WRKMSG QSYSOPR, or in Navigator for i.', 'Read the second-level help (F1) before you answer.', 'If the reply is routine, consider a reply list entry (WRKRPYLE).'],
+  IBMiJobInMSGW: ['Find the job with WRKACTJOB and press 7 to see the message.', 'Answer the message, or end the job if it cannot recover.', 'Fix the cause in the program so the next run does not stop.'],
+  IBMiHighCPU: ['Sort Active jobs by CPU and find the jobs at the top.', 'Check whether a batch window or a runaway query explains it.', 'Lower the job priority (CHGJOB RUNPTY) or hold the job if it is hurting users.'],
+  IBMiASPWarning: ['Look at Trends to see how fast the ASP is filling.', 'Clean up with GO CLEANUP, old spooled files, journal receivers and save files.', 'Plan more disk if growth is steady.'],
+  IBMiASPCritical: ['Act now: at 100% the system stops.', 'Delete or save off the largest unneeded objects (RTVDSKINF, PRTDSKINF).', 'Detach and delete old journal receivers.'],
+  IBMiDiskUnitFull: ['Check whether the ASP is unbalanced (STRASPBAL).', 'Plan to add or replace units in that ASP.'],
+  IBMiDiskUnitBusy: ['Find the jobs doing the most disk I/O in Active jobs.', 'Check for missing indexes behind heavy SQL.'],
+  IBMiJobQueueHeld: ['Check why the queue was held (DSPLOG, ask the team).', 'Release it with RLSJOBQ when it is safe.'],
+  IBMiSubsystemDown: ['Start it with STRSBS.', 'Check QSYSOPR and QHST for the reason it ended.'],
+};

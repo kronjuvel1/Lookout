@@ -1,98 +1,187 @@
-// Lookout server: serves the dashboard and a read-only /api/snapshot endpoint.
+// Lookout server.
+// - Collects from IBM i on a fixed interval, whether or not anyone is watching.
+// - Serves the dashboard, a JSON API, Prometheus metrics and Kubernetes-style health probes.
 // No framework. The only optional dependency is the `odbc` package (live mode).
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createDemo } from '../public/demo.js';
+import { createEngine, RANGES } from '../public/js/engine.js';
+import { createDemo } from '../public/js/demo.js';
 import { QUERIES, mapSnapshot } from './queries.js';
+import { renderMetrics } from './metrics.js';
+import { log } from './log.js';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', 'public');
-const PORT = Number(process.env.PORT || 8080);
-const HOST = process.env.BIND || '127.0.0.1';
-const MIN_INTERVAL_MS = Number(process.env.MIN_INTERVAL_MS || 2000);
-const HISTORY_POINTS = 180;
+const here = dirname(fileURLToPath(import.meta.url));
+const ROOT = join(here, '..', 'public');
+const { version } = JSON.parse(await readFile(join(here, '..', 'package.json'), 'utf8'));
 
-const connectionString = process.env.IBMI_CONNECTION_STRING || (process.env.IBMI_HOST
+const env = process.env;
+const PORT = Number(env.PORT || 8080);
+const HOST = env.BIND || '127.0.0.1';
+const INTERVAL = Number(env.COLLECT_INTERVAL_MS || 15000);
+const QUERY_TIMEOUT = Number(env.QUERY_TIMEOUT_MS || 10000);
+const ALERTMANAGER_URL = env.ALERTMANAGER_URL?.replace(/\/$/, '');
+const GRAFANA_URL = env.GRAFANA_URL || null;
+
+const connectionString = env.IBMI_CONNECTION_STRING || (env.IBMI_HOST
   ? [
-      'DRIVER=IBM i Access ODBC Driver',
-      `SYSTEM=${process.env.IBMI_HOST}`,
-      `UID=${process.env.IBMI_USER || ''}`,
-      `PWD=${process.env.IBMI_PASSWORD || ''}`,
+      'DRIVER=IBM i Access ODBC Driver', `SYSTEM=${env.IBMI_HOST}`,
+      `UID=${env.IBMI_USER || ''}`, `PWD=${env.IBMI_PASSWORD || ''}`,
       'NAM=1', 'CCSID=1208', 'TRANSLATE=1',
     ].join(';')
   : null);
-const LIVE = Boolean(connectionString) && process.env.DEMO !== '1';
+const LIVE = Boolean(connectionString) && env.DEMO !== '1';
 
-// ---------- data sources ----------
-let source;
+// ---------- data source ----------
+const withTimeout = (p, ms, what) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(`${what} timed out after ${ms} ms`)), ms))]);
+
+let source, conn = null, odbc = null, demo = null;
 if (LIVE) {
-  let odbc;
   try { odbc = (await import('odbc')).default; } catch {
-    console.error('Live mode needs the odbc package and the IBM i Access ODBC driver. Run: npm install odbc');
+    log.error('odbc package missing', { hint: 'Run npm install odbc and install the IBM i Access ODBC driver.' });
     process.exit(1);
   }
-  let conn = null;
-  const history = [];
-  const run = async (sql) => conn.query(sql);
   source = async () => {
-    if (!conn) conn = await odbc.connect(connectionString);
     try {
-      const rows = {};
-      for (const [k, sql] of Object.entries(QUERIES)) rows[k] = await run(sql);
-      const snap = mapSnapshot(rows, history);
-      history.push({ t: snap.timestamp, v: snap.status.cpuPct });
-      while (history.length > HISTORY_POINTS) history.shift();
-      snap.cpuHistory = [...history];
-      return snap;
+      conn ??= await withTimeout(odbc.connect(connectionString), QUERY_TIMEOUT, 'Connecting');
+      const rows = {}, timings = {};
+      for (const [name, sql] of Object.entries(QUERIES)) {
+        const t0 = performance.now();
+        rows[name] = await withTimeout(conn.query(sql), QUERY_TIMEOUT, `Query ${name}`);
+        timings[name] = +(performance.now() - t0).toFixed(1);
+      }
+      return { snapshot: mapSnapshot(rows), timings };
     } catch (e) {
-      try { await conn.close(); } catch {}
-      conn = null; // reconnect on the next request
-      throw e;
+      const c = conn; conn = null; // reconnect next time
+      try { await c?.close(); } catch {}
+      throw new Error(e.odbcErrors?.[0]?.message || e.message);
     }
   };
 } else {
-  const demo = createDemo();
-  source = async () => demo.snapshot();
+  demo = createDemo();
+  source = demo.source;
 }
 
-// Many browser tabs share one IBM i query cycle.
-let cached = null, cachedAt = 0, inFlight = null;
-async function snapshot() {
-  if (cached && Date.now() - cachedAt < MIN_INTERVAL_MS) return cached;
-  inFlight ??= source().then((s) => { cached = s; cachedAt = Date.now(); return s; }).finally(() => { inFlight = null; });
-  return inFlight;
+const engine = createEngine({ source, version });
+if (demo) engine.seed(demo.backfill());
+
+// ---------- Alertmanager (optional) ----------
+let am = { configured: Boolean(ALERTMANAGER_URL), ok: null, error: null, alerts: [] };
+async function pollAlertmanager() {
+  if (!ALERTMANAGER_URL) return;
+  try {
+    const res = await withTimeout(fetch(`${ALERTMANAGER_URL}/api/v2/alerts?active=true&silenced=false&inhibited=false`), 5000, 'Alertmanager');
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const list = await res.json();
+    am = {
+      ...am, ok: true, error: null,
+      alerts: list.map((a) => ({
+        key: a.fingerprint, name: a.labels.alertname, severity: a.labels.severity || 'warning', state: 'firing',
+        labels: Object.fromEntries(Object.entries(a.labels).filter(([k]) => !['alertname', 'severity'].includes(k))),
+        summary: a.annotations?.summary || a.annotations?.description || '', since: Date.parse(a.startsAt), startsAt: Date.parse(a.startsAt),
+      })),
+    };
+  } catch (e) {
+    am = { ...am, ok: false, error: e.message };
+    log.warn('alertmanager poll failed', { error: e.message });
+  }
+}
+
+// ---------- collection loop ----------
+let lastScrape = null, timer = null, stopping = false;
+async function cycle() {
+  const t0 = performance.now();
+  try {
+    await engine.collect();
+    log.debug('collection ok', { ms: Math.round(performance.now() - t0) });
+  } catch (e) {
+    log.error('collection failed', { error: e.message, ms: Math.round(performance.now() - t0) });
+  }
+  await pollAlertmanager();
+  if (!stopping) timer = setTimeout(cycle, INTERVAL);
+}
+
+function snapshotPayload() {
+  const s = engine.snapshot();
+  if (!s) return null;
+  if (am.configured && am.ok) s.alerts = { ...s.alerts, source: 'alertmanager', firing: am.alerts };
+  s.source = LIVE ? 'live' : 'demo';
+  s.integrations = {
+    prometheus: { lastScrape },
+    alertmanager: { configured: am.configured, ok: am.ok, error: am.error },
+    grafana: { url: GRAFANA_URL },
+    intervalMs: INTERVAL,
+  };
+  return s;
 }
 
 // ---------- http ----------
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
-const send = (res, code, body, type) => {
-  res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json' };
+const SECURITY = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY' };
+const send = (res, code, body, type, extra = {}) => {
+  res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', ...SECURITY, ...extra });
   res.end(body);
 };
+const json = (res, code, obj) => send(res, code, JSON.stringify(obj), 'application/json');
 
-createServer(async (req, res) => {
+const server = createServer(async (req, res) => {
+  const t0 = performance.now();
   const url = new URL(req.url, 'http://localhost');
-  if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Method not allowed', 'text/plain');
+  res.on('finish', () => {
+    const fields = { method: req.method, path: url.pathname, status: res.statusCode, ms: +(performance.now() - t0).toFixed(1) };
+    if (url.pathname.startsWith('/api/') || url.pathname === '/metrics' || res.statusCode >= 400) log.info('request', fields);
+    else log.debug('request', fields);
+  });
+  if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Method not allowed', 'text/plain', { allow: 'GET, HEAD' });
 
-  if (url.pathname === '/api/snapshot') {
-    try {
-      return send(res, 200, JSON.stringify(await snapshot()), 'application/json');
-    } catch (e) {
-      console.error(new Date().toISOString(), 'IBM i query failed:', e.odbcErrors?.[0]?.message || e.message);
-      return send(res, 502, JSON.stringify({ error: `Could not read from IBM i: ${e.odbcErrors?.[0]?.message || e.message}.` }), 'application/json');
+  switch (url.pathname) {
+    case '/metrics':
+      lastScrape = Date.now();
+      return send(res, 200, renderMetrics(engine), 'text/plain; version=0.0.4; charset=utf-8');
+    case '/healthz':
+      return json(res, 200, { status: 'ok', version });
+    case '/readyz': {
+      const h = engine.health();
+      const fresh = h.lastSuccess && Date.now() - h.lastSuccess < INTERVAL * 3;
+      return json(res, fresh ? 200 : 503, { status: fresh ? 'ready' : 'not ready', lastSuccess: h.lastSuccess ? new Date(h.lastSuccess).toISOString() : null, lastError: h.lastError?.message || null });
+    }
+    case '/api/snapshot': {
+      const s = snapshotPayload();
+      if (s) return json(res, 200, s);
+      const h = engine.health();
+      return json(res, h.lastError ? 502 : 503, { error: h.lastError ? `Could not read from IBM i: ${h.lastError.message}` : 'The first collection has not finished yet.' });
+    }
+    case '/api/history': {
+      const range = RANGES[url.searchParams.get('range')] ? url.searchParams.get('range') : '1h';
+      return json(res, 200, engine.series(RANGES[range]));
     }
   }
-  if (url.pathname === '/api/health') return send(res, 200, JSON.stringify({ ok: true, mode: LIVE ? 'live' : 'demo' }), 'application/json');
 
   const rel = normalize(decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname)).replace(/^([/\\])+/, '');
   const file = join(ROOT, rel);
   if (!file.startsWith(ROOT)) return send(res, 403, 'Forbidden', 'text/plain');
   try {
-    send(res, 200, await readFile(file), TYPES[extname(file)] || 'application/octet-stream');
+    send(res, 200, await readFile(file), TYPES[extname(file)] || 'application/octet-stream', { 'cache-control': 'no-cache' });
   } catch {
     send(res, 404, 'Not found', 'text/plain');
   }
-}).listen(PORT, HOST, () => {
-  console.log(`Lookout on http://${HOST}:${PORT} (${LIVE ? `live: ${process.env.IBMI_HOST || 'connection string'}` : 'demo data'})`);
 });
+
+server.listen(PORT, HOST, () => {
+  log.info('lookout started', { version, url: `http://${HOST}:${PORT}`, mode: LIVE ? 'live' : 'demo', host: LIVE ? env.IBMI_HOST || 'connection string' : null, intervalMs: INTERVAL, alertmanager: ALERTMANAGER_URL || null });
+  cycle();
+});
+
+// Graceful shutdown for docker stop and Kubernetes.
+for (const sig of ['SIGTERM', 'SIGINT']) {
+  process.on(sig, async () => {
+    if (stopping) return;
+    stopping = true;
+    log.info('shutting down', { signal: sig });
+    clearTimeout(timer);
+    server.close();
+    try { await conn?.close(); } catch {}
+    setTimeout(() => process.exit(0), 200).unref();
+  });
+}

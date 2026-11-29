@@ -1,13 +1,15 @@
 {
   "name": "lookout",
-  "version": "1.0.0",
-  "description": "Lookout: a browser dashboard for IBM i: CPU, active jobs, QSYSOPR messages, storage, subsystems and job queues, read from IBM i SQL services.",
+  "version": "2.0.0",
+  "description": "Lookout: IBM i monitoring and observability. A browser dashboard, Prometheus metrics, alert rules and Grafana dashboards, fed by IBM i SQL services.",
   "type": "module",
   "license": "MIT",
   "engines": { "node": ">=20.6" },
   "scripts": {
     "start": "node server/server.js",
-    "live": "node --env-file=.env server/server.js"
+    "live": "node --env-file=.env server/server.js",
+    "test": "node --test test/*.test.js",
+    "check": "for f in server/*.js public/js/*.js test/*.js; do node --check \"$f\" || exit 1; done"
   },
   "optionalDependencies": {
     "odbc": "^2.4.9"

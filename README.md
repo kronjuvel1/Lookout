@@ -1,95 +1,232 @@
 # Lookout
 
-Lookout is a browser dashboard for IBM i. It shows the system the way an operator thinks about it: CPU, the jobs using it, messages waiting for a reply in QSYSOPR, storage, and subsystems and job queues.
+Lookout is an open-source monitoring and observability stack for IBM i (AS/400).
 
-It reads everything from **IBM i SQL services** (`QSYS2.*`) over ODBC. It only reads data and never changes anything on the system.
+It reads the system through IBM i SQL services and does three things with what it reads:
 
-## What it shows
+1. **Shows it** in a browser dashboard designed for operators: CPU, active jobs, QSYSOPR messages, storage, subsystems, job queues, alerts and trends.
+2. **Exports it** as Prometheus metrics, with alert rules, Alertmanager routing and a Grafana dashboard ready to run.
+3. **Watches itself.** Lookout measures its own collections against service level objectives (SLOs) and exposes its health to Prometheus and Kubernetes-style probes.
 
-| View | What you see | IBM i source |
-|---|---|---|
-| Overview | Live CPU trace, things that need attention, job counts, system ASP, subsystems | `QSYS2.SYSTEM_STATUS` and all of the below |
-| Active jobs | Sortable, searchable job list (WRKACTJOB in a browser). Jobs in MSGW are highlighted | `QSYS2.ACTIVE_JOB_INFO` |
-| Operator messages | Inquiry messages with no reply yet, then recent QSYSOPR messages | `QSYS2.MESSAGE_QUEUE_INFO` |
-| Storage | System ASP use against thresholds, plus every disk unit's fill and busy % | `QSYS2.SYSDISKSTAT` |
-| Subsystems and queues | Subsystem status and job counts, held job queues with waiting jobs | `QSYS2.SUBSYSTEM_INFO`, `QSYS2.JOB_QUEUE_INFO` |
+**Live demo:** https://lookout-one-pi.vercel.app (simulated data, runs entirely in your browser)
 
-**Needs attention** brings the problems an operator would otherwise find with several 5250 commands into one list: unanswered inquiry messages, jobs stuck in MSGW, CPU or ASP over a threshold, full disk units, and held job queues that have jobs waiting.
+Lookout only reads from IBM i. It never changes anything on the system.
 
-## Run it
+---
 
-You need Node.js 20.6 or later.
+## Architecture
 
-### Demo mode (no IBM i needed)
+```mermaid
+flowchart LR
+  subgraph IBMi["IBM i partition"]
+    SQL["SQL services<br/>QSYS2.SYSTEM_STATUS<br/>ACTIVE_JOB_INFO<br/>MESSAGE_QUEUE_INFO<br/>SYSDISKSTAT ..."]
+  end
+  subgraph Lookout["Lookout (Node.js)"]
+    C["Collector<br/>every 15 s"] --> E["Engine<br/>history, alert rules, SLOs"]
+    E --> UI["Dashboard + JSON API"]
+    E --> M["/metrics"]
+    E --> H["/healthz /readyz"]
+  end
+  SQL -- ODBC --> C
+  M --> P["Prometheus<br/>30 days of history"]
+  P --> AM["Alertmanager<br/>routing, grouping, inhibition"]
+  P --> G["Grafana<br/>provisioned dashboard"]
+  AM -. firing alerts .-> UI
+  AM --> N["Slack, Teams, email,<br/>webhooks"]
+```
+
+The same engine (`public/js/engine.js`) runs in the server against a real IBM i and in the browser against demo data. The demo behaves exactly like the real thing.
+
+## What's in the box
+
+| Area | What you get |
+|---|---|
+| Dashboard | Overview with system status and SLO rings, Alerts with runbooks, Trends (1 h, 6 h, 24 h) with a storage forecast, Active jobs, Operator messages, Storage, Subsystems and queues, Collector health |
+| Metrics | 30+ Prometheus metric families for IBM i and for Lookout itself, written to the text exposition format with no dependencies |
+| Alerting | 10 IBM i rules built in, mirrored as Prometheus rules, plus SLO burn-rate alerts. Alertmanager config with severity routing and inhibition |
+| Dashboards | A Grafana dashboard provisioned automatically, including a 3-day forecast of the system ASP |
+| Reliability | Background collector, query timeouts, reconnect on failure, graceful shutdown, liveness and readiness probes |
+| Logging | Structured JSON logs, one object per line, with request timing |
+| Delivery | Multi-stage Dockerfile with the IBM i Access ODBC driver, Docker Compose stack, GitHub Actions CI, image published to GHCR, demo deployed to Vercel, Dependabot |
+| Tests | Unit tests for alert state changes, SLO maths, metrics format and SQL mapping (`node --test`) |
+
+## Quick start
+
+### 1. Demo on your machine (no IBM i)
 
 ```bash
 npm start
 # open http://127.0.0.1:8080
 ```
 
-With no IBM i settings, the server makes realistic demo data. You can also host just the `public/` folder on any static host, such as GitHub Pages: the page finds no API and creates the demo data in the browser.
+### 2. The full stack with Docker Compose
 
-### Live mode
+```bash
+cp .env.example .env      # add your IBM i details, or leave them out for demo data
+docker compose up -d
+```
 
-1. Install the **IBM i Access ODBC driver** on the machine that runs the server. It is part of IBM i Access Client Solutions, and packages exist for Linux, Windows and macOS.
-2. Install the Node ODBC binding: `npm install odbc`
-3. Copy `.env.example` to `.env` and fill in your host, user and password.
-4. Start it: `npm run live`
+| Service | URL |
+|---|---|
+| Lookout | http://localhost:8080 |
+| Grafana (dashboard opens on the home page) | http://localhost:3000 |
+| Prometheus | http://localhost:9090 |
+| Alertmanager | http://localhost:9093 |
 
-#### User profile
+Every port is bound to `127.0.0.1`. Put a reverse proxy with sign-in in front before you expose anything.
 
-Create a profile just for the monitor. It needs:
+### 3. Live IBM i without Docker
 
-- `*JOBCTL` special authority, so it can see every active job
+1. Install the IBM i Access ODBC driver. On Debian or Ubuntu:
+   ```bash
+   curl https://public.dhe.ibm.com/software/ibmi/products/odbc/debs/dists/1.1.0/ibmi-acs-1.1.0.list | sudo tee /etc/apt/sources.list.d/ibmi-acs-1.1.0.list
+   sudo apt update && sudo apt install ibm-iaccess
+   ```
+2. `npm install odbc`
+3. Fill in `.env`, then `npm run live`.
+
+### IBM i user profile
+
+Create a profile just for Lookout. It needs:
+
+- `*JOBCTL` special authority, to see every active job
 - `*USE` on the `QSYSOPR` message queue
+
+It does not need `*ALLOBJ` and should not have it.
 
 ## Settings
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `IBMI_HOST` | | Host name or IP address of the IBM i |
-| `IBMI_USER`, `IBMI_PASSWORD` | | Monitor user profile |
-| `IBMI_CONNECTION_STRING` | | Use instead of the three above, for example `DSN=PROD01;UID=...;PWD=...` |
-| `PORT` | `8080` | HTTP port |
-| `BIND` | `127.0.0.1` | Set to `0.0.0.0` to allow other machines to connect |
-| `MIN_INTERVAL_MS` | `2000` | Shortest gap between IBM i queries, however many browsers are open |
-| `DEMO` | | Set to `1` to force demo data |
+| `IBMI_HOST`, `IBMI_USER`, `IBMI_PASSWORD` | | IBM i connection. Leave out for demo data |
+| `IBMI_CONNECTION_STRING` | | Full ODBC connection string, instead of the three above |
+| `COLLECT_INTERVAL_MS` | `15000` | How often Lookout collects |
+| `QUERY_TIMEOUT_MS` | `10000` | Give up on a connection or query after this long |
+| `PORT`, `BIND` | `8080`, `127.0.0.1` | Where the server listens |
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
+| `ALERTMANAGER_URL` | | Show Alertmanager's firing alerts in the dashboard |
+| `GRAFANA_URL` | | Link to the Grafana dashboard from Collector health |
+| `DEMO` | | `1` forces demo data |
 
-Thresholds for CPU, ASP and disk units are at the top of `public/app.js` (`THRESHOLDS`).
+## Endpoints
 
-## How it works
+| Path | Purpose |
+|---|---|
+| `/` | Dashboard |
+| `/metrics` | Prometheus metrics |
+| `/healthz` | Liveness: the process is up |
+| `/readyz` | Readiness: 200 when the last successful collection is less than three intervals old, 503 otherwise |
+| `/api/snapshot` | Current state, alerts and health as JSON |
+| `/api/history?range=1h\|6h\|24h` | Bucketed history for charts |
+
+## Metrics
+
+All IBM i series carry a `system` label.
+
+| Metric | Type | Description |
+|---|---|---|
+| `ibmi_up` | gauge | 1 if the last collection succeeded |
+| `ibmi_cpu_utilization_percent` | gauge | CPU used since the previous collection |
+| `ibmi_jobs_in_system`, `ibmi_active_jobs`, `ibmi_interactive_jobs`, `ibmi_batch_jobs_running`, `ibmi_active_threads` | gauge | Job counts |
+| `ibmi_jobs_by_status{status}` | gauge | Active jobs by status (RUN, MSGW, LCKW ...) |
+| `ibmi_job_cpu_percent{job,subsystem,type}` | gauge | CPU of the 20 busiest jobs (bounded to keep cardinality low) |
+| `ibmi_job_msgw{job,subsystem}`, `ibmi_jobs_msgw` | gauge | Jobs stopped in message wait |
+| `ibmi_message_waiting_reply{msgid,job}`, `ibmi_messages_waiting_reply` | gauge | QSYSOPR inquiry messages with no reply |
+| `ibmi_system_asp_used_percent`, `ibmi_system_asp_capacity_bytes`, `ibmi_temporary_storage_bytes` | gauge | Storage |
+| `ibmi_disk_used_percent`, `ibmi_disk_busy_percent`, `ibmi_disk_capacity_bytes` `{asp,unit,resource}` | gauge | Disk units |
+| `ibmi_subsystem_active`, `ibmi_subsystem_jobs` `{subsystem,library}` | gauge | Subsystems |
+| `ibmi_job_queue_waiting`, `ibmi_job_queue_held` `{queue,library}` | gauge | Job queues |
+| `lookout_collections_total{result}` | counter | Collections by result |
+| `lookout_collection_duration_seconds` | histogram | Time per collection |
+| `lookout_query_duration_seconds{query}` | gauge | Time per SQL query, last collection |
+| `lookout_last_success_timestamp_seconds` | gauge | Time of the last successful collection |
+| `lookout_alerts{alertname,severity,state}` | gauge | Built-in alerts that are pending or firing |
+| `lookout_build_info`, `process_*` | gauge | Version and process stats |
+
+## Service level objectives
+
+Lookout holds itself to two objectives over a rolling 24 hours:
+
+| SLO | Objective | Measured by |
+|---|---|---|
+| Availability | 99% of collections succeed | `lookout_collections_total` |
+| Speed | 95% of collections finish within 2 s | `lookout_collection_duration_seconds` |
+
+Collector health shows how much of each error budget is left. Prometheus pages on budget burn: `LookoutErrorBudgetFastBurn` (14.4× burn over 5 min and 1 h) and `LookoutErrorBudgetSlowBurn` (6× over 1 h).
+
+## Alerts and runbooks
+
+The dashboard evaluates these rules itself, so alerts work without Prometheus. The same rules are in `ops/prometheus/rules/lookout.rules.yml`. Each rule has to hold for its duration before it fires.
+
+| Alert | Severity | Fires when | For |
+|---|---|---|---|
+| IBMiDown | critical | Lookout cannot read from IBM i | 30 s |
+| IBMiInquiryWaiting | critical | An inquiry message in QSYSOPR has no reply | 2 min |
+| IBMiJobInMSGW | warning | A job is in message wait | 5 min |
+| IBMiHighCPU | warning | CPU above 85% | 10 min |
+| IBMiASPWarning | warning | System ASP above 80% | 15 min |
+| IBMiASPCritical | critical | System ASP above 90% | 5 min |
+| IBMiASPFillingFast | warning | Linear forecast passes 95% within 3 days (Prometheus only) | 1 h |
+| IBMiDiskUnitFull | warning | A disk unit above 85% | 15 min |
+| IBMiDiskUnitBusy | warning | A disk unit above 60% busy | 15 min |
+| IBMiJobQueueHeld | warning | A held job queue has jobs waiting | 15 min |
+| IBMiSubsystemDown | critical | QBATCH, QINTER, QUSRWRK, QSYSWRK or QSERVER is not active | 2 min |
+
+Alertmanager inhibits every other IBM i alert while `IBMiDown` fires, because their data is stale.
+
+### IBMiDown
+Check that the IBM i is reachable from the Lookout host (ping, port 8471). Check that the monitor profile is enabled and its password has not expired. Read the Lookout log for the ODBC error.
+
+### IBMiInquiryWaiting
+Open the message with `WRKMSG QSYSOPR` or in Navigator for i. Read the second-level help (F1) before you answer. If the reply is routine, consider a reply list entry (`WRKRPYLE`).
+
+### IBMiJobInMSGW
+Find the job in `WRKACTJOB` and use option 7 to see the message. Answer it, or end the job if it cannot recover. Then fix the cause so the next run does not stop.
+
+### IBMiHighCPU
+Sort Active jobs by CPU. Check whether a batch window or a runaway query explains it. Lower the job's priority (`CHGJOB RUNPTY`) or hold it if it is hurting users.
+
+### IBMiASPWarning
+Check Trends to see how fast the ASP is filling. Clean up with `GO CLEANUP`, old spooled files, journal receivers and save files. Plan more disk if growth is steady.
+
+### IBMiASPCritical
+Act now: at 100% the system stops. Find and remove the largest unneeded objects (`RTVDSKINF`, `PRTDSKINF`), and detach and delete old journal receivers.
+
+### IBMiJobQueueHeld
+Find out why the queue was held, then release it with `RLSJOBQ` when it is safe.
+
+### IBMiSubsystemDown
+Start it with `STRSBS`. Check QSYSOPR and QHST for the reason it ended.
+
+## CI/CD
+
+`.github/workflows/ci.yml` runs on every push and pull request:
+
+1. **Lint and test:** syntax check and `node --test`.
+2. **Validate monitoring config:** `promtool check rules` and `check config`, `amtool check-config`, `promtool check metrics` against a running server, the Grafana JSON and `docker compose config`.
+3. **Build container image:** multi-stage build with layer caching. Pushes `ghcr.io/kronjuvel1/lookout:latest` and `:sha-…` from `main`.
+4. **Deploy demo:** deploys `public/` to Vercel from `main` when the `VERCEL_TOKEN` secret is set.
+
+## Project layout
 
 ```
-browser (public/)  ── GET /api/snapshot every 2–60 s ──▶  server/server.js
-                                                          │  caches for MIN_INTERVAL_MS
-                                                          ▼
-                                                 server/queries.js ── ODBC ──▶ IBM i SQL services
+public/            dashboard (no build step)
+  js/engine.js     collector engine: history, alert rules, SLOs (shared with the server)
+  js/rules.js      alert rules and runbooks
+  js/demo.js       demo data and a day of back-filled history
+  js/app.js        views
+server/
+  server.js        HTTP server, collection loop, probes, Alertmanager client
+  queries.js       IBM i SQL and row mapping
+  metrics.js       Prometheus exposition
+  log.js           structured JSON logging
+ops/               Prometheus, Alertmanager and Grafana configuration
+test/              unit tests
 ```
-
-- `server/server.js` uses only Node's built-in `http` module. It serves the page and one JSON endpoint, `/api/snapshot`, and keeps the CPU history for the chart.
-- `server/queries.js` holds the SQL and maps the rows into the JSON shape the page uses.
-- `public/demo.js` makes demo data in exactly the same shape.
-- `public/app.js` draws the page. The charts are plain SVG, with no chart library and no build step.
-
-The CPU and per-job CPU figures use `RESET_STATISTICS => 'YES'`. Each figure covers the time since the previous refresh, as in WRKSYSSTS and WRKACTJOB after F10.
-
-## Security notes
-
-- By default the server listens on `127.0.0.1` only. If you open it up with `BIND=0.0.0.0`, put it behind a reverse proxy that requires a sign-in. The page itself has no login.
-- Keep `.env` out of Git (it is in `.gitignore`).
-- The monitor profile needs no `*ALLOBJ` and should not have it.
 
 ## Compatibility
 
-Written for IBM i 7.4 and 7.5 with current Db2 PTF groups. Most services also exist on 7.3. If a column is missing on your release, the error appears in the dashboard banner and in the server log.
-
-## Ideas for next steps
-
-- Reply to inquiry messages from the browser
-- Hold, release or end jobs, with a confirmation step
-- Watch more than one partition
-- Alerts sent to email, Teams or Slack
-- Keep history in a database for trend charts
+Written for IBM i 7.4 and 7.5 with current Db2 PTF groups. Most services also exist on 7.3. If a column is missing on your release, the error appears in the dashboard and in the log.
 
 ## License
 

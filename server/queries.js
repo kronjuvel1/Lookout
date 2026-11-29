@@ -64,7 +64,7 @@ const num = (v) => (v == null ? 0 : Number(v));
 const str = (v) => (v == null ? '' : String(v).trim());
 
 // Map raw rows into the same shape demo.js produces.
-export function mapSnapshot(r, cpuHistory) {
+export function mapSnapshot(r) {
   const sys = r.system[0] || {};
   const rel = r.release[0] || {};
   const cpus = num(sys.CONFIGURED_CPUS) || 1;
@@ -89,7 +89,6 @@ export function mapSnapshot(r, cpuHistory) {
       aspTotalGB: Math.round(num(sys.SYSTEM_ASP_STORAGE) / 1024), // reported in MB
       tempStorageMB: num(sys.CURRENT_TEMPORARY_STORAGE),
     },
-    cpuHistory,
     jobs: r.jobs.map((j) => {
       const [number, user, name] = str(j.JOB_NAME).split('/');
       return {

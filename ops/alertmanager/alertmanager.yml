@@ -1,0 +1,37 @@
+# Alertmanager routing for Lookout.
+# Alerts show in the Alertmanager UI (port 9093) out of the box.
+# To be notified, uncomment one of the examples under `receivers` (Slack, webhook, email ...).
+global:
+  resolve_timeout: 5m
+
+route:
+  receiver: operations
+  group_by: [alertname, system]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    # Critical alerts repeat more often so they are not missed.
+    - matchers: [severity="critical"]
+      receiver: operations
+      repeat_interval: 1h
+
+# While the IBM i is unreachable every other IBM i alert is stale, so silence them.
+inhibit_rules:
+  - source_matchers: [alertname="IBMiDown"]
+    target_matchers: [alertname=~"IBMi.+"]
+    equal: [system]
+
+receivers:
+  - name: operations
+    # Example: any HTTP endpoint (Teams via a connector, n8n, a ticketing system)
+    # webhook_configs:
+    #   - url: https://hooks.example.com/lookout
+    #     send_resolved: true
+    # Example: Slack
+    # slack_configs:
+    #   - api_url_file: /etc/alertmanager/slack_webhook_url
+    #     channel: "#ibmi-ops"
+    #     send_resolved: true
+    #     title: '{{ .Status | toUpper }}: {{ .CommonLabels.alertname }}'
+    #     text: '{{ range .Alerts }}{{ .Annotations.summary }}{{ "\n" }}{{ end }}'
