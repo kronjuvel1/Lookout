@@ -73,11 +73,12 @@ async function getSnapshot() {
     let res = null;
     try { res = await fetch('api/snapshot', { cache: 'no-store', headers: { accept: 'application/json' } }); } catch { res = null; }
     const isJson = res && (res.headers.get('content-type') || '').includes('application/json');
-    if (isJson) {
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error || `The monitor server answered ${res.status}.`);
-      S.everLive = true;
-      return body;
+    // A 404 means there is no Lookout server here (static hosting), even if the host answers in JSON.
+    if (isJson && res.status !== 404) {
+      const body = await res.json().catch(() => ({}));
+      if (res.ok) { S.everLive = true; return body; }
+      if (typeof body.error === 'string') throw new Error(body.error);
+      if (S.everLive) throw new Error(`The monitor server answered ${res.status}.`);
     }
     if (S.everLive) throw new Error('The monitor server is not responding. Check that it is still running.');
     S.liveAvailable = false; // static hosting: no API, fall back to demo data
