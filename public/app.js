@@ -432,6 +432,15 @@ function render() {
   if (!d) return;
   renderChrome(d);
   ({ overview: renderOverview, jobs: renderJobs, messages: renderMessages, storage: renderStorage, work: renderWork })[S.view](d);
+  labelStacks();
+}
+
+// On phones, stacked tables show each cell with its column name beside it.
+function labelStacks() {
+  for (const t of $$('table.stack')) {
+    const heads = [...t.tHead.rows[0].cells].map((c) => c.textContent.replace(/[↑↓]/g, '').trim());
+    for (const r of t.tBodies[0].rows) [...r.cells].forEach((c, i) => { c.dataset.l = heads[i] || ''; });
+  }
 }
 
 // ---------- routing & controls ----------
