@@ -1,7 +1,7 @@
 {
   "name": "lookout",
-  "version": "2.0.0",
-  "description": "Lookout: IBM i monitoring and observability. A browser dashboard, Prometheus metrics, alert rules and Grafana dashboards, fed by IBM i SQL services.",
+  "version": "2.1.0",
+  "description": "Lookout: observability for IBM i. A dashboard, Prometheus metrics, alert rules, Grafana dashboards and Excel reports, fed by IBM i SQL services.",
   "type": "module",
   "license": "MIT",
   "engines": {
@@ -11,9 +11,10 @@
     "start": "node server/server.js",
     "live": "node --env-file=.env server/server.js",
     "test": "node --test test/*.test.js",
-    "check": "for f in server/*.js public/js/*.js test/*.js scripts/*.js; do node --check \"$f\" || exit 1; done",
+    "check": "for f in server/*.js public/js/*.js public/js/report/*.js test/*.js scripts/*.js; do node --check \"$f\" || exit 1; done",
     "check-ibmi": "node --env-file=.env scripts/check-ibmi.js",
-    "add-user": "node scripts/add-user.js"
+    "add-user": "node scripts/add-user.js",
+    "sample-report": "node scripts/sample-report.js"
   },
   "optionalDependencies": {
     "odbc": "^2.4.9"

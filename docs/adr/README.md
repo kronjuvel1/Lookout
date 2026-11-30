@@ -13,3 +13,4 @@ Each record explains one decision: the problem, the options weighed, what was ch
 | [0007](0007-github-oidc.md) | GitHub Actions reaches AWS through OIDC and can only plan | Accepted |
 | [0008](0008-office-and-cloud.md) | Keep the Compose office deployment next to Kubernetes | Accepted |
 | [0009](0009-lite-environment.md) | A single-node k3s "lite" environment for the free public demo | Accepted |
+| [0010](0010-reports.md) | Reports: one dependency-free workbook writer, history from Prometheus | Accepted |

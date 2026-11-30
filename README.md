@@ -1,12 +1,19 @@
-# Lookout
+<p align="center"><img src="public/img/logo.svg" width="96" height="96" alt=""></p>
 
-Lookout is an open-source monitoring and observability stack for IBM i (AS/400).
+<h1 align="center">Lookout</h1>
+<p align="center"><b>Observability for IBM i.</b><br>Know what your IBM i is doing before your users do.</p>
 
-It reads the system through IBM i SQL services and does three things with what it reads:
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/dashboard-dark.png">
+  <img src="docs/img/dashboard-light.png" alt="The Lookout dashboard: a status sentence, activity rings for CPU, system ASP and error budget, tiles for jobs and operator messages, and a CPU chart.">
+</picture>
 
-1. **Shows it** in a browser dashboard designed for operators: CPU, active jobs, QSYSOPR messages, storage, subsystems, job queues, alerts and trends.
-2. **Exports it** as Prometheus metrics, with alert rules, Alertmanager routing and a Grafana dashboard ready to run.
-3. **Watches itself.** Lookout measures its own collections against service level objectives (SLOs) and exposes its health to Prometheus and Kubernetes-style probes.
+Lookout is an open-source monitoring and observability stack for IBM i (AS/400). It reads the system through IBM i SQL services and does four things with what it reads:
+
+1. **Shows it** in a browser dashboard designed for operators: CPU, active jobs, QSYSOPR messages, storage, subsystems, job queues, alerts and trends, in light or dark appearance.
+2. **Reports it** as an Excel workbook (an overview, one sheet per day with its own charts, and all the data) or as CSV, for any period and interval.
+3. **Exports it** as Prometheus metrics, with alert rules, Alertmanager routing and a Grafana dashboard ready to run.
+4. **Watches itself.** Lookout measures its own collections against service level objectives (SLOs) and exposes its health to Prometheus and Kubernetes-style probes.
 
 **Live demo:** https://lookout-one-pi.vercel.app (simulated data, runs entirely in your browser)
 
@@ -43,14 +50,16 @@ The same engine (`public/js/engine.js`) runs in the server against a real IBM i 
 
 | Area | What you get |
 |---|---|
-| Dashboard | Overview with system status and SLO rings, Alerts with runbooks, Trends (1 h, 6 h, 24 h) with a storage forecast, Active jobs, Operator messages, Storage, Subsystems and queues, Collector health |
+| Landing page | `/` introduces Lookout with a live preview; `/app` is the dashboard |
+| Dashboard | Light, dark or automatic appearance, a collapsible sidebar (icon rail on desktop, drawer on phones). Overview with system status and activity rings, Alerts with runbooks, Trends (1 h, 6 h, 24 h) with a storage forecast, Active jobs, Operator messages, Storage, Subsystems and queues, Collector health |
+| Reports | Excel workbooks with native charts and live formulas, or CSV, for any period from one day to three months, at 5 minutes to 6 hours per row. Built in the browser on the demo, and by the server at `/api/report` |
 | Metrics | 30+ Prometheus metric families for IBM i and for Lookout itself, written to the text exposition format with no dependencies |
 | Alerting | 10 IBM i rules built in, mirrored as Prometheus rules, plus SLO burn-rate alerts. Alertmanager config with severity routing and inhibition |
 | Dashboards | A Grafana dashboard provisioned automatically, including a 3-day forecast of the system ASP |
 | Reliability | Background collector, query timeouts, reconnect on failure, graceful shutdown, liveness and readiness probes |
 | Logging | Structured JSON logs, one object per line, with request timing |
 | Delivery | Multi-stage Dockerfile with the IBM i Access ODBC driver, Docker Compose stack, GitHub Actions CI, image published to GHCR, demo deployed to Vercel, Dependabot |
-| Tests | Unit tests for alert state changes, SLO maths, metrics format and SQL mapping (`node --test`) |
+| Tests | Unit tests for alert state changes, SLO maths, metrics format, SQL mapping and reports (`node --test`); generated workbooks are opened and checked with openpyxl in CI |
 
 ## Quick start
 
@@ -169,6 +178,41 @@ kubectl -n lookout port-forward svc/lookout 8080:8080
 - [Security controls](docs/security-controls.md), mapped to SOC 2 criteria (design only, not audited)
 - [Failure tests](docs/gameday.md) and the [postmortem template](docs/postmortems/TEMPLATE.md)
 
+## Reports
+
+The **Export data** page in the dashboard builds a performance report for any period and interval:
+
+| | |
+|---|---|
+| Period | Today, yesterday, the last 7 or 30 days, this or last month, or any dates (whole days in your time zone, up to 92) |
+| Interval | 5, 15 or 30 minutes, 1, 3 or 6 hours. Each row holds the average of every collection in the interval and the highest CPU |
+| Excel workbook | **Overview**: report details, a daily summary written as formulas over the day sheets (click a date to open it), and four charts by day. **One sheet per day**: the interval table on the left with average and peak rows, and charts for CPU, system ASP, jobs and work waiting on the operator on the right. **All data**: every interval in one filterable table, with whole-period charts. Cells over Lookout's alert thresholds are highlighted |
+| CSV | One table, with local and UTC times, starting with a byte order mark so Excel reads it as UTF-8 |
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/reports-dark.png">
+  <img src="docs/img/reports-light.png" alt="The Export data page: period, interval, format and time zone, a list of the sheets in the workbook, and a preview chart and daily table.">
+</picture>
+
+<img src="docs/img/report-day-sheet.png" alt="A day sheet in Excel: the hourly table on the left, four charts on the right.">
+
+Where the history comes from:
+
+| Lookout is running | Reports read |
+|---|---|
+| On demo data (and on the static demo) | Generated history, the same for the same period every time |
+| With `PROMETHEUS_URL` set (Docker Compose and the Helm environments set it) | Prometheus, at exactly the report interval (`avg_over_time`, `max_over_time`), so weeks of history |
+| Without Prometheus | The last 24 hours Lookout keeps in memory; older intervals stay empty and the page says so |
+
+The same files come from the server, for scripts and schedules:
+
+```bash
+curl -OJ 'http://lookout:8080/api/report?period=7d&interval=60&tz=Asia/Manila'               # Excel
+curl -OJ 'http://lookout:8080/api/report?period=custom&from=2026-11-01&to=2026-11-30&format=csv'  # CSV
+```
+
+To try it without a server: `npm run sample-report` writes a week of demo data as Excel and CSV to `reports/`. The workbook is written by `public/js/report/` with no dependencies (ZIP, spreadsheet XML and DrawingML charts), so the browser and the server share it. See [ADR 0010](docs/adr/0010-reports.md).
+
 ## Settings
 
 | Variable | Default | Meaning |
@@ -180,6 +224,7 @@ kubectl -n lookout port-forward svc/lookout 8080:8080
 | `PORT`, `BIND` | `8080`, `127.0.0.1` | Where the server listens |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
 | `ALERTMANAGER_URL` | | Show Alertmanager's firing alerts in the dashboard |
+| `PROMETHEUS_URL` | | Where reports read history. Without it, reports cover only the last 24 hours that Lookout keeps in memory. Docker Compose and the Helm environments set it |
 | `GRAFANA_URL` | | Link to the Grafana dashboard from Collector health |
 | `LOOKOUT_USERS` | | Users allowed to sign in, `name=s1.<salt>.<hash>`, comma separated. Empty means no sign-in |
 | `SESSION_SECRET` | random at start | Signs session cookies. Set it, or everyone is signed out on restart |
@@ -194,12 +239,15 @@ kubectl -n lookout port-forward svc/lookout 8080:8080
 
 | Path | Purpose |
 |---|---|
-| `/` | Dashboard |
+| `/` | Landing page |
+| `/app` | Dashboard |
 | `/metrics` | Prometheus metrics |
 | `/healthz` | Liveness: the process is up |
 | `/readyz` | Readiness: 200 when the last successful collection is less than three intervals old, 503 otherwise |
 | `/api/snapshot` | Current state, alerts and health as JSON |
 | `/api/history?range=1h\|6h\|24h` | Bucketed history for charts |
+| `/api/report?period=7d&interval=60&format=xlsx&tz=…` | A report file. `period`: today, yesterday, 7d, 30d, month, lastMonth or custom with `from` and `to` (YYYY-MM-DD). `interval` in minutes: 5, 15, 30, 60, 180 or 360. `format`: xlsx or csv |
+| `/api/report/data?…` | The raw samples behind a report, as JSON (the dashboard builds the file from these) |
 
 ## Metrics
 
@@ -292,17 +340,23 @@ Start it with `STRSBS`. Check QSYSOPR and QHST for the reason it ended.
 ## Project layout
 
 ```
-public/            dashboard (no build step)
+public/            web pages, no build step
+  index.html       landing page;  app.html  dashboard;  login.html  sign-in
+  css/             base.css (design tokens, shared), app.css, landing.css
   js/engine.js     collector engine: history, alert rules, SLOs (shared with the server)
   js/rules.js      alert rules and runbooks
   js/demo.js       demo data and a day of back-filled history
-  js/app.js        views
+  js/app.js        dashboard views;  js/landing.js  landing page;  js/theme.js  appearance
+  js/report/       series.js (intervals, days, time zones), xlsx.js (workbook writer), build.js (report layout)
+  img/             logo, icons, social preview image
 server/
   server.js        HTTP server, collection loop, probes, Alertmanager client
   queries.js       IBM i SQL and row mapping
   metrics.js       Prometheus exposition
+  report.js        /api/report: history from Prometheus, memory or demo
   log.js           structured JSON logging
 ops/               Prometheus, Alertmanager and Grafana configuration
+scripts/           add-user, check-ibmi, sample-report, validate-report.py
 test/              unit tests
 deploy/
   helm/lookout/    Helm chart (files/ holds copies of the rules and dashboard; CI checks they match)
