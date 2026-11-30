@@ -51,10 +51,11 @@ The same engine (`public/js/engine.js`) runs in the server against a real IBM i 
 | Area | What you get |
 |---|---|
 | Landing page | `/` introduces Lookout with a live preview; `/app` is the dashboard |
-| Dashboard | Light, dark or automatic appearance, a collapsible sidebar (icon rail on desktop, drawer on phones). Overview with system status and activity rings, Alerts with runbooks, Trends (1 h, 6 h, 24 h) with a storage forecast, Active jobs, Operator messages, Storage, Subsystems and queues, Collector health |
+| Dashboard | Light, dark or automatic appearance, a collapsible sidebar (icon rail on desktop, drawer on phones). Overview with system status and activity rings, Alerts with runbooks, Incidents (acknowledge, assign, note, resolve, silence), Trends (1 h, 6 h, 24 h) with a storage forecast, Active jobs, Operator messages, Storage, Subsystems and queues, Collector health |
 | Reports | Excel workbooks with native charts and live formulas, or CSV, for any period from one day to three months, at 5 minutes to 6 hours per row. Built in the browser on the demo, and by the server at `/api/report` |
 | Metrics | 30+ Prometheus metric families for IBM i and for Lookout itself, written to the text exposition format with no dependencies |
 | Alerting | 10 IBM i rules built in, mirrored as Prometheus rules, plus SLO burn-rate alerts. Alertmanager config with severity routing and inhibition |
+| Incident management | Acknowledge, assign, annotate, resolve and silence alerts, with a searchable history across Critical, Warning and Informational. Kept entirely in Lookout — it never runs anything on the IBM i. Shared across users on the server, per-browser on the static demo |
 | Dashboards | A Grafana dashboard provisioned automatically, including a 3-day forecast of the system ASP |
 | Reliability | Background collector, query timeouts, reconnect on failure, graceful shutdown, liveness and readiness probes |
 | Logging | Structured JSON logs, one object per line, with request timing |
@@ -254,6 +255,7 @@ To try it without a server: `npm run sample-report` writes a week of demo data a
 | `LOOKOUT_HOSTNAME`, `LOOKOUT_TLS` | `lookout.local`, `internal` | Office deployment: site name and certificate |
 | `METRICS_DENY_PROXIED` | | `true` answers 404 to `/metrics` requests that carry `X-Forwarded-For` or `Forwarded`, so an ingress does not publish metrics (the Helm chart sets it) |
 | `DEMO` | | `1` forces demo data |
+| `LOOKOUT_INCIDENTS_FILE` | | Path where incident state (acknowledgements, notes, resolutions) is saved. Unset keeps it in memory for the life of the process. Set it to a writable/mounted path to persist across restarts (the production container runs read-only) |
 
 ## Endpoints
 
@@ -266,6 +268,7 @@ To try it without a server: `npm run sample-report` writes a week of demo data a
 | `/readyz` | Readiness: 200 when the last successful collection is less than three intervals old, 503 otherwise |
 | `/api/snapshot` | Current state, alerts and health as JSON |
 | `/api/history?range=1h\|6h\|24h` | Bucketed history for charts |
+| `/api/incidents` | Incident state as JSON (GET); POST the full state to save it. Lookout's own workflow data — never touches the IBM i |
 | `/api/report?period=7d&interval=60&format=xlsx&tz=…` | A report file. `period`: today, yesterday, 7d, 30d, month, lastMonth or custom with `from` and `to` (YYYY-MM-DD). `interval` in minutes: 5, 15, 30, 60, 180 or 360. `format`: xlsx or csv |
 | `/api/report/data?…` | The raw samples behind a report, as JSON (the dashboard builds the file from these) |
 

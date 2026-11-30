@@ -1,0 +1,145 @@
+// Incident management, kept entirely separate from the IBM i connection.
+//
+// Lookout's rule engine decides when a condition is *firing*; this layer tracks what a
+// person does about it — acknowledge, assign, add notes, resolve, or silence for a
+// maintenance window. None of it ever runs a command against the IBM i: acknowledging an
+// alert only writes to Lookout's own store.
+//
+// The firing/resolved facts come from each snapshot. The human state (the "overlay") and a
+// capped archive of past incidents are what we persist, so history survives a reload even
+// though the engine only keeps a rolling day. Two backends persist that state: the browser's
+// localStorage on the static demo, and the Lookout server's API in a real deployment.
+
+const ARCHIVE_CAP = 300;
+const now = () => Date.now();
+
+const ALERT_TITLES = {
+  IBMiDown: 'IBM i unreachable', IBMiInquiryWaiting: 'Inquiry message waiting',
+  IBMiJobInMSGW: 'Job stopped on a message', IBMiHighCPU: 'High CPU', IBMiASPWarning: 'System ASP over threshold',
+  IBMiASPCritical: 'System ASP critically full', IBMiDiskUnitFull: 'Disk unit filling up', IBMiDiskUnitBusy: 'Disk unit busy',
+  IBMiJobQueueHeld: 'Job queue held', IBMiSubsystemDown: 'Subsystem down',
+};
+export const incidentTitle = (name) => ALERT_TITLES[name] || name;
+
+// Informational operator messages become informational incidents, so the history shows all
+// three severities the way an operator would see them on QSYSOPR.
+const infoFromMessage = (m) => ({
+  key: `msg:${m.key || m.id}:${m.time}`,
+  name: m.id, title: `${m.id} message`, severity: 'informational',
+  summary: m.text, labels: { msgid: m.id, from: m.fromUser || '' },
+  firstSeen: m.time, startedFiring: m.time, endsAt: m.time, live: false, kind: 'message',
+});
+
+/** localStorage persistence for the static demo. One blob per browser. */
+function localBackend(storageKey = 'lookout:incidents') {
+  const read = () => { try { return JSON.parse(localStorage.getItem(storageKey)) || {}; } catch { return {}; } };
+  const write = (s) => { try { localStorage.setItem(storageKey, JSON.stringify(s)); } catch { /* private mode */ } };
+  return {
+    async load() { const s = read(); return { overlay: s.overlay || {}, archive: s.archive || [] }; },
+    async save(state) { write(state); },
+  };
+}
+
+/** Server persistence: the overlay and archive live in a file behind the Lookout API. */
+function apiBackend(get, post) {
+  return {
+    async load() { const r = await get('api/incidents').catch(() => null); return { overlay: r?.overlay || {}, archive: r?.archive || [] }; },
+    async save(state) { await post('api/incidents', state).catch(() => {}); },
+  };
+}
+
+export function createIncidentStore({ backend = 'local', get, post, storageKey, actor = () => 'operator' } = {}) {
+  const io = backend === 'api' ? apiBackend(get, post) : localBackend(storageKey);
+  let overlay = {};       // key -> { ack, assignee, notes[], resolution, silencedUntil }
+  let archive = [];       // resolved incidents we've seen, newest first
+  let loaded = false;
+
+  const meta = (key) => (overlay[key] ||= { notes: [] });
+  const persist = () => io.save({ overlay, archive });
+
+  async function load() {
+    if (loaded) return;
+    const s = await io.load();
+    overlay = s.overlay || {}; archive = s.archive || []; loaded = true;
+  }
+
+  // Fold the overlay onto one alert to produce a full incident record.
+  function hydrate(base) {
+    const m = overlay[base.key] || {};
+    const silenced = m.silencedUntil && m.silencedUntil > now();
+    let status = 'firing';
+    if (m.resolution || !base.live) status = 'resolved';
+    else if (m.ack) status = 'acknowledged';
+    return {
+      ...base,
+      status,
+      acknowledged: Boolean(m.ack),
+      ack: m.ack || null,
+      assignee: m.assignee || null,
+      notes: m.notes || [],
+      resolution: m.resolution || null,
+      silencedUntil: silenced ? m.silencedUntil : null,
+      silenced,
+    };
+  }
+
+  // Push a resolved incident into the archive (deduped by key, newest wins).
+  function archiveIncident(inc) {
+    const core = {
+      key: inc.key, name: inc.name, title: inc.title, severity: inc.severity, summary: inc.summary,
+      labels: inc.labels, firstSeen: inc.firstSeen, startedFiring: inc.startedFiring, endsAt: inc.endsAt || now(),
+      kind: inc.kind || 'alert',
+    };
+    archive = [core, ...archive.filter((a) => a.key !== inc.key)].slice(0, ARCHIVE_CAP);
+  }
+
+  /** Merge the current snapshot's alerts and messages into incident records. */
+  function sync(snapshot) {
+    const alerts = snapshot?.alerts || { firing: [], resolved: [] };
+    const base = (a, live) => ({
+      key: a.key, name: a.name, title: incidentTitle(a.name), severity: a.severity,
+      summary: a.summary, labels: a.labels || {}, forMs: a.forMs, expr: a.expr,
+      firstSeen: a.since, startedFiring: a.startsAt || null, endsAt: a.endsAt || null, live, kind: 'alert',
+    });
+    const firing = (alerts.firing || []).map((a) => base(a, true));
+    const resolved = (alerts.resolved || []).map((a) => base(a, false));
+    const infos = (snapshot?.messages || [])
+      .filter((m) => !m.needsReply && (m.type === 'INFORMATIONAL' || m.type === 'COMPLETION'))
+      .map(infoFromMessage);
+
+    // Anything no longer firing that we have a record of gets archived, so history persists.
+    for (const r of [...resolved, ...infos]) archiveIncident({ ...r, title: r.title || incidentTitle(r.name) });
+
+    // Current (firing) incidents, then the archive for everything else — firing wins on key.
+    const live = firing.map(hydrate);
+    const liveKeys = new Set(live.map((i) => i.key));
+    const past = archive.filter((a) => !liveKeys.has(a.key)).map((a) => hydrate({ ...a, live: false }));
+    return [...live, ...past].sort((a, b) => (b.startedFiring || b.firstSeen) - (a.startedFiring || a.firstSeen));
+  }
+
+  // ---- actions (each persists; none touches the IBM i) ----
+  async function act(fn) { await load(); fn(); await persist(); }
+  const note = (text, by) => ({ text, by: by || actor(), at: now() });
+
+  return {
+    load,
+    sync,
+    counts(incidents) {
+      const open = incidents.filter((i) => i.status === 'firing' && !i.silenced).length;
+      const crit = incidents.filter((i) => i.status === 'firing' && !i.silenced && i.severity === 'critical').length;
+      return { open, crit, acknowledged: incidents.filter((i) => i.status === 'acknowledged').length };
+    },
+    acknowledge: (key, by) => act(() => { const m = meta(key); m.ack = { by: by || actor(), at: now() }; }),
+    unacknowledge: (key) => act(() => { const m = meta(key); delete m.ack; }),
+    assign: (key, who, by) => act(() => { const m = meta(key); m.assignee = who || null; if (who) m.notes = [...(m.notes || []), note(`Assigned to ${who}`, by)]; }),
+    addNote: (key, text, by) => act(() => { const m = meta(key); m.notes = [...(m.notes || []), note(text, by)]; }),
+    resolve: (key, resolution, by) => act(() => {
+      const m = meta(key); m.resolution = { by: by || actor(), at: now(), note: resolution || '' };
+      if (resolution) m.notes = [...(m.notes || []), note(resolution, by)];
+    }),
+    reopen: (key) => act(() => { const m = meta(key); delete m.resolution; }),
+    silence: (key, untilMs, by) => act(() => { const m = meta(key); m.silencedUntil = untilMs; m.notes = [...(m.notes || []), note(`Silenced until ${new Date(untilMs).toLocaleString()}`, by)]; }),
+    unsilence: (key) => act(() => { const m = meta(key); delete m.silencedUntil; }),
+    clearArchive: () => act(() => { archive = []; }),
+  };
+}

@@ -62,6 +62,7 @@ const P = {
   reply: '<path d="M8.5 5 4 9.5 8.5 14"/><path d="M4 9.5h7.5a4.5 4.5 0 0 1 4.5 4.5v1.5"/>',
   temp: '<path d="M4 6.5h12M4 10h12M4 13.5h7"/><circle cx="15" cy="14.5" r="2"/>',
   bolt: '<path d="M11 2.8 4.5 11h5l-1 6.2L15.5 9h-5Z"/>',
+  incidents: '<path d="M10 2.6 4 5v4.4c0 3.7 2.5 6.3 6 7.5 3.5-1.2 6-3.8 6-7.5V5Z"/><path d="m7.6 9.4 1.8 1.8 3-3.3"/>',
 };
 export const icon = (name, size = 20) => `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name]}</svg>`;
 
