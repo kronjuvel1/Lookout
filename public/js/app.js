@@ -2,6 +2,7 @@ import { $, $$, esc, n0, n1, pct, pct2, mb, gb, ms, clock, hm, dayTime, span, ag
 import { lineChart, rings, setRings, sparkline, clearCharts } from './charts.js';
 import { RUNBOOKS } from './rules.js';
 import { themeMenu } from './theme.js';
+import { dateRangePicker } from './daterange.js';
 
 // ---------- state ----------
 const store = (() => { try { return window.localStorage; } catch { return null; } })();
@@ -16,7 +17,7 @@ const S = {
   sort: recall('sort', { key: 'cpuPct', dir: -1 }), q: '', type: recall('type', 'all'),
   charts: {}, ringsShown: false,
   sidebar: recall('sidebar', 'expanded'), ovHistory: null, ovHistoryAt: 0,
-  report: { period: recall('report.period', '7d'), interval: recall('report.interval', 60), format: recall('report.format', 'xlsx'), tz: recall('report.tz', Intl.DateTimeFormat().resolvedOptions().timeZone), fromDate: '', toDate: '' },
+  report: { period: recall('report.period', '7d'), interval: recall('report.interval', 60), format: recall('report.format', 'xlsx'), tz: recall('report.tz', Intl.DateTimeFormat().resolvedOptions().timeZone), fromDate: recall('report.from', ''), toDate: recall('report.to', '') },
 };
 
 const NAV = [
@@ -438,10 +439,8 @@ const VIEWS = {
         <section class="card s7">
           <div class="card-head"><h2><span class="kicker" style="background:var(--green)">${icon('report', 16)}</span>New report</h2></div>
           <form class="form" id="rp-form">
-            <div class="form-row"><label for="rp-period">Period</label><div class="field-row">
-              <select id="rp-period" class="popup">${REPORT.PERIODS.map((p) => `<option value="${p.key}" ${p.key === R.period ? 'selected' : ''}>${p.label}</option>`).join('')}</select>
-              <span class="field-row" id="rp-dates" ${R.period === 'custom' ? '' : 'hidden'}><input type="date" id="rp-from" class="field" aria-label="First day"><span class="muted">to</span><input type="date" id="rp-to" class="field" aria-label="Last day"></span>
-            </div></div>
+            <div class="form-row"><span class="label" id="rp-range-l">Dates</span><div class="range-wrap"><button id="rp-range" aria-describedby="rp-range-l"></button></div>
+              <p class="hint">Choose a quick range, or pick a first and a last day on the calendar.</p></div>
             <div class="form-row"><label for="rp-interval">Interval</label><div class="field-row">
               <select id="rp-interval" class="popup">${REPORT.INTERVALS.map((i) => `<option value="${i.ms / 60e3}" ${i.ms / 60e3 === R.interval ? 'selected' : ''}>${i.label}</option>`).join('')}</select>
             </div><p class="hint">Each row is one interval: the average of every collection in it, and the highest CPU.</p></div>
@@ -462,14 +461,28 @@ const VIEWS = {
       </div>`;
       S.charts.report = lineChart($('#rp-chart'), { series: [], yMax: 100, yFmt: (v, tip) => (tip ? pct(v) : `${Math.round(v)}%`), thresholds: [{ v: 85, label: '85%', color: 'var(--orange)' }], xFmt: (t) => fmtIn(t, S.report.tz, { month: 'short', day: 'numeric' }), tipTime: (t) => fmtIn(t, S.report.tz, { weekday: 'short', hour: '2-digit', minute: '2-digit' }) });
 
-      const today = new Date().toLocaleDateString('en-CA', { timeZone: R.tz });
-      $('#rp-from').value = R.fromDate || today; $('#rp-to').value = R.toDate || today;
-      $('#rp-from').max = $('#rp-to').max = today;
+      // Dates are calendar days in the report's time zone.
+      const dayIn = (t) => { const w = REPORT.series.wall(t, R.tz); return REPORT.series.dayKey(w); };
+      const resolve = (key) => { const { from, to } = REPORT.series.periodRange(key, { tz: R.tz }); return { from: dayIn(from), to: dayIn(to - 1) }; };
+      const start = R.period === 'custom' && R.fromDate && R.toDate ? { preset: 'custom', from: R.fromDate, to: R.toDate } : { preset: R.period === 'custom' ? '7d' : R.period, ...resolve(R.period === 'custom' ? '7d' : R.period) };
+      Object.assign(R, { period: start.preset, fromDate: start.from, toDate: start.to });
+      const picker = dateRangePicker($('#rp-range'), {
+        value: start, today: dayIn(Date.now()), maxDays: REPORT.series.LIMITS.maxDays,
+        presets: REPORT.PERIODS.filter((p) => p.key !== 'custom'), resolve,
+        onChange: (v) => {
+          Object.assign(R, { period: v.preset, fromDate: v.from, toDate: v.to });
+          remember('report.period', R.period); remember('report.from', R.fromDate); remember('report.to', R.toDate);
+          reportPreview();
+        },
+      });
       const changed = () => {
-        R.period = $('#rp-period').value; R.interval = +$('#rp-interval').value; R.tz = $('#rp-tz').value;
-        R.fromDate = $('#rp-from').value; R.toDate = $('#rp-to').value;
-        $('#rp-dates').hidden = R.period !== 'custom';
-        remember('report.period', R.period); remember('report.interval', R.interval); remember('report.tz', R.tz);
+        const tzChanged = R.tz !== $('#rp-tz').value;
+        R.interval = +$('#rp-interval').value; R.tz = $('#rp-tz').value;
+        if (tzChanged) {
+          picker.setToday(dayIn(Date.now()));
+          if (R.period !== 'custom') { const v = resolve(R.period); Object.assign(R, { fromDate: v.from, toDate: v.to }); picker.set(v); }
+        }
+        remember('report.interval', R.interval); remember('report.tz', R.tz);
         reportPreview();
       };
       el.addEventListener('change', (e) => { if (e.target.closest('#rp-form')) changed(); });
@@ -576,11 +589,11 @@ function forecast(asp) {
 }
 
 // ---------- reports ----------
-const REPORT = { PERIODS: [], INTERVALS: [] };
+const REPORT = { PERIODS: [], INTERVALS: [], series: null };
 let reportMods = null;
 async function reportModules() {
   reportMods ??= Promise.all([import('./report/series.js'), import('./report/build.js')]).then(([series, build]) => {
-    REPORT.PERIODS = series.PERIODS; REPORT.INTERVALS = series.INTERVALS;
+    REPORT.PERIODS = series.PERIODS; REPORT.INTERVALS = series.INTERVALS; REPORT.series = series;
     return { ...series, ...build };
   });
   return reportMods;
