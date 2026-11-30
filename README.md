@@ -10,6 +10,8 @@ It reads the system through IBM i SQL services and does three things with what i
 
 **Live demo:** https://lookout-one-pi.vercel.app (simulated data, runs entirely in your browser)
 
+Lookout runs three ways from the same container image: on a laptop, on one office server (Docker Compose, deployed by Ansible), or on Kubernetes (Helm chart, deployed to AWS EKS by Terraform and Argo CD). See [Deploying to Kubernetes and AWS](#deploying-to-kubernetes-and-aws).
+
 Lookout only reads from IBM i. It never changes anything on the system.
 
 ---
@@ -138,6 +140,32 @@ To use a company certificate instead, put `cert.pem` and `key.pem` in `ops/caddy
 **How sign-in works.** Passwords are stored only as scrypt hashes in `LOOKOUT_USERS`. Sessions are HMAC-signed, HttpOnly, SameSite=Lax cookies, Secure over HTTPS, and last 12 hours (`SESSION_HOURS`). After 10 failed attempts from one address in 15 minutes, sign-in is refused for that address. Every sign-in, and every failed attempt, is logged with the user name and client address, never the password. To remove someone, delete their entry from `LOOKOUT_USERS` and restart: their session stops working at once.
 
 Lookout reads only. To act on what it shows (reply to a message, end or hold a job), use 5250 or ACS.
+
+## Deploying to Kubernetes and AWS
+
+| Piece | Where | What it shows |
+|---|---|---|
+| Helm chart | [`deploy/helm/lookout`](deploy/helm/lookout) | Non-root, read-only root filesystem, NetworkPolicy, ServiceMonitor, PrometheusRule, Grafana dashboard, ExternalSecret, `helm test` |
+| AWS infrastructure | [`infra/terraform`](infra/terraform) | VPC across two AZs with flow logs; EKS with KMS-encrypted Secrets, audit logs and access entries; IRSA; Secrets Manager; GitHub OIDC; a budget |
+| GitOps | [`deploy/argocd`](deploy/argocd) | App of apps: External Secrets, kube-prometheus-stack, Lookout, ordered by sync waves |
+| Office server | [`ansible/`](ansible) | RHEL 9: Docker CE, systemd, SELinux labels, firewalld, secrets from Ansible Vault |
+| CI | [`.github/workflows/platform.yml`](.github/workflows/platform.yml) | Helm lint, kubeconform, Terraform validate/tflint/checkov, ansible-lint, Trivy, install on kind, OIDC plan, Infracost |
+
+Quick try on any cluster (kind, k3d, minikube), with demo data:
+
+```bash
+# The chart defaults to the image tagged with its appVersion (pushed when v2.0.0 is tagged);
+# until then, use latest from main.
+helm install lookout deploy/helm/lookout -n lookout --create-namespace --set image.tag=latest
+helm test lookout -n lookout
+kubectl -n lookout port-forward svc/lookout 8080:8080
+```
+
+- [Lookout on AWS](docs/cloud.md): architecture and the step-by-step walkthrough
+- [Architecture decisions](docs/adr/README.md): why one replica, why readiness ignores the IBM i, EKS vs ECS, GitOps, secrets, NAT, OIDC
+- [Cost](docs/cost.md) and how to tear it all down
+- [Security controls](docs/security-controls.md), mapped to SOC 2 criteria (design only, not audited)
+- [Failure tests](docs/gameday.md) and the [postmortem template](docs/postmortems/TEMPLATE.md)
 
 ## Settings
 
@@ -274,6 +302,13 @@ server/
   log.js           structured JSON logging
 ops/               Prometheus, Alertmanager and Grafana configuration
 test/              unit tests
+deploy/
+  helm/lookout/    Helm chart (files/ holds copies of the rules and dashboard; CI checks they match)
+  argocd/          Argo CD app of apps
+  environments/    per-environment values and manifests
+infra/terraform/   AWS: bootstrap (state), modules, envs/demo
+ansible/           office server playbook
+docs/              cloud walkthrough, ADRs, cost, security controls, game day
 ```
 
 ## Compatibility
