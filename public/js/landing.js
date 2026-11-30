@@ -237,7 +237,7 @@ function liveChart(el) {
   };
 }
 const live = liveChart($('#mini-cpu'));
-live.seed((engine.snapshot()?.cpuHistory || []).filter((_, k, a) => k % Math.max(1, Math.floor(a.length / 48)) === 0).map((p) => p.v));
+live.seed(engine.series(4 * MIN * 48, 48).points.map((p) => p.cpu));
 
 async function tick() {
   await engine.collect();
@@ -261,6 +261,7 @@ async function tick() {
 tick();
 
 // ---------- a day on PROD01 ----------
+const narrow = () => matchMedia('(max-width: 960px)').matches;
 const fmtTime = (t) => new Date(t).toLocaleTimeString([], { timeZone: TZ, hour: 'numeric', minute: '2-digit' });
 function dayData() {
   // Yesterday, or the latest day in the past week when a job stopped on a message.
@@ -346,9 +347,15 @@ function dayStory() {
     callout.innerHTML = html;
     callout.hidden = false;
     const r = chart.getBoundingClientRect(), s = svg.getBoundingClientRect();
-    const half = callout.offsetWidth / 2 + 12;
-    callout.style.left = `${Math.min(Math.max(px + s.left - r.left, half), r.width - half)}px`;
-    callout.style.top = `${Math.max(py + s.top - r.top, 70)}px`;
+    if (narrow()) {
+      // On phones the note sits under the chart as a caption, so it never covers the lines.
+      callout.style.left = `${r.width / 2}px`;
+      callout.style.top = `${r.height + callout.offsetHeight + 12}px`;
+    } else {
+      const half = callout.offsetWidth / 2 + 12;
+      callout.style.left = `${Math.min(Math.max(px + s.left - r.left, half), r.width - half)}px`;
+      callout.style.top = `${Math.max(py + s.top - r.top, 70)}px`;
+    }
     if (motion) gsap.fromTo(callout, { x: 0, xPercent: -50, yPercent: -100, opacity: instant ? 1 : 0, y: instant ? -14 : -4 }, { opacity: 1, y: -14, duration: instant ? 0 : 0.45, ease: 'power3.out' });
   }
 
@@ -389,7 +396,7 @@ function dayStory() {
   });
   $$('.day-step').forEach((el) => {
     const i = +el.dataset.step;
-    ST.create({ trigger: el, start: 'top 55%', end: 'bottom 55%', onToggle: (s) => { if (s.isActive) setStep(i); } });
+    ST.create({ trigger: el, start: () => `top ${narrow() ? 80 : 55}%`, end: () => `bottom ${narrow() ? 80 : 55}%`, onToggle: (s) => { if (s.isActive) setStep(i); } });
     gsap.fromTo(el.children, { opacity: 0.2, y: 16 }, { opacity: 1, y: 0, stagger: 0.06, ease: 'none', scrollTrigger: { trigger: el, start: 'top 80%', end: 'top 50%', scrub: 0.4 } });
   });
 }
@@ -439,7 +446,7 @@ function workbook() {
   const hh = (t) => new Date(t).toLocaleTimeString('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
 
   function show(day, animate) {
-    const list = day.filter((_, k) => k % 2 === 0).slice(0, 11);
+    const list = day.filter((_, k) => k % (narrow() ? 4 : 2) === 0).slice(0, 11);
     const avg = (key) => day.reduce((x, r) => x + (r[key] || 0), 0) / day.length;
     table.innerHTML = `<thead><tr><th>Time</th><th>CPU avg</th><th>CPU peak</th><th>ASP %</th><th>Active jobs</th><th>MSGW</th></tr></thead><tbody>
       ${list.map((r) => `<tr><td>${hh(r.t)}</td><td>${r.cpu.toFixed(1)}</td><td class="${r.cpuPeak >= 85 ? 'warn' : ''}">${r.cpuPeak.toFixed(1)}</td><td class="${r.asp >= 80 ? 'warn' : ''}">${r.asp.toFixed(2)}</td><td>${r.active}</td><td class="${r.msgw ? 'warn' : ''}">${r.msgw}</td></tr>`).join('')}
