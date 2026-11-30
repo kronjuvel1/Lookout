@@ -1,0 +1,56 @@
+{{- if .Values.tls.enabled }}
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cert-manager
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-5"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://charts.jetstack.io
+    chart: cert-manager
+    targetRevision: {{ .Values.versions.certManager }}
+    helm:
+      releaseName: cert-manager
+      valuesObject:
+        crds:
+          enabled: true
+        resources:
+          requests: { cpu: 10m, memory: 64Mi }
+        webhook:
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+        cainjector:
+          resources:
+            requests: { cpu: 10m, memory: 64Mi }
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: cert-manager
+  {{- include "lite.sync" . | nindent 2 }}
+---
+# Let's Encrypt, proving control of the domain over HTTP through Traefik (k3s's ingress).
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt
+  annotations:
+    argocd.argoproj.io/sync-wave: "-4"
+    # The CRD arrives with the cert-manager app; until then, let the sync retry.
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    {{- with .Values.tls.email }}
+    email: {{ . }}
+    {{- end }}
+    privateKeySecretRef:
+      name: letsencrypt-account
+    solvers:
+      - http01:
+          ingress:
+            ingressClassName: traefik
+{{- end }}

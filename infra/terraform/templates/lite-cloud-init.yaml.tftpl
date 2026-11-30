@@ -1,0 +1,23 @@
+#cloud-config
+# First boot of a Lookout "lite" server: fetch deploy/lite/bootstrap.sh at the pinned
+# Git revision and run it. Output goes to /var/log/lookout-bootstrap.log.
+package_update: true
+packages: [curl, ca-certificates]
+
+write_files:
+  - path: /etc/lookout-lite.env
+    permissions: "0600"
+    content: |
+      DOMAIN=${domain}
+      TLS=${tls}
+      GIT_REVISION=${git_revision}
+      REPO_URL=${repo_url}
+
+runcmd:
+%{ if open_host_firewall ~}
+  # Oracle's Ubuntu images ship iptables REJECT rules that block everything but SSH and
+  # break pod networking. The VCN security list is the firewall instead.
+  - [sh, -c, "iptables -D INPUT -j REJECT --reject-with icmp-host-prohibited || true; iptables -D FORWARD -j REJECT --reject-with icmp-host-prohibited || true; command -v netfilter-persistent >/dev/null && netfilter-persistent save || true"]
+%{ endif ~}
+  - [sh, -c, "curl -fsSL https://raw.githubusercontent.com/${repo_path}/${git_revision}/deploy/lite/bootstrap.sh -o /usr/local/sbin/lookout-bootstrap && chmod 0755 /usr/local/sbin/lookout-bootstrap"]
+  - [sh, -c, "set -a; . /etc/lookout-lite.env; set +a; /usr/local/sbin/lookout-bootstrap > /var/log/lookout-bootstrap.log 2>&1"]

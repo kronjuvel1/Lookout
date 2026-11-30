@@ -1,0 +1,5 @@
+apiVersion: v2
+name: lookout-lite
+description: App of apps for the single-node "lite" environment (k3s). Rendered by Argo CD with the server's domain.
+type: application
+version: 0.1.0

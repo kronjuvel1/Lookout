@@ -1,0 +1,23 @@
+# Set by deploy/lite/bootstrap.sh in the root Application. Defaults are for helm template.
+domain: lookout.example.com
+repoURL: https://github.com/kronjuvel1/lookout.git
+targetRevision: main
+
+tls:
+  enabled: true
+  # Let's Encrypt account email (optional: used only for important account notices).
+  email: ""
+
+# CI writes a sha-<commit> tag here (gitops-promote), like the demo environment.
+lookoutImage:
+  repository: ghcr.io/kronjuvel1/lookout
+  tag: latest
+  pullPolicy: Always
+
+grafana:
+  # Anyone with the link can view dashboards (read-only). Editing needs the admin login.
+  anonymousViewer: true
+
+versions:
+  certManager: v1.21.3
+  kubePrometheusStack: 94.2.2

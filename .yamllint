@@ -1,0 +1,7 @@
+extends: relaxed
+rules:
+  line-length: disable
+ignore: |
+  deploy/helm/lookout/templates/
+  deploy/environments/lite/templates/
+  ansible/collections/
