@@ -63,6 +63,7 @@ const P = {
   temp: '<path d="M4 6.5h12M4 10h12M4 13.5h7"/><circle cx="15" cy="14.5" r="2"/>',
   bolt: '<path d="M11 2.8 4.5 11h5l-1 6.2L15.5 9h-5Z"/>',
   incidents: '<path d="M10 2.6 4 5v4.4c0 3.7 2.5 6.3 6 7.5 3.5-1.2 6-3.8 6-7.5V5Z"/><path d="m7.6 9.4 1.8 1.8 3-3.3"/>',
+  capacity: '<path d="M10 17a7 7 0 1 1 7-7"/><path d="M10 10l3.5-2.2"/><path d="M4.6 13.5h10.8"/>',
 };
 export const icon = (name, size = 20) => `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name]}</svg>`;
 
@@ -86,3 +87,34 @@ export const glyph = (state, size = 18) => {
 };
 export const STATE_WORD = { ok: 'Normal', warning: 'Warning', critical: 'Critical', pending: 'Pending', resolved: 'Resolved' };
 export const badge = (state, text) => `<span class="badge ${state}">${glyph(state, 14)}<span>${esc(text ?? STATE_WORD[state])}</span></span>`;
+
+// Least-squares line through {t (ms), v} points, plus r^2 and the data span.
+export function linfit(points) {
+  const n = points.length;
+  if (n < 2) return null;
+  const t0 = points[0].t;
+  const xs = points.map((p) => (p.t - t0) / 864e5); // days
+  const ys = points.map((p) => p.v);
+  const mx = xs.reduce((a, b) => a + b, 0) / n, my = ys.reduce((a, b) => a + b, 0) / n;
+  const sxx = xs.reduce((a, x) => a + (x - mx) ** 2, 0);
+  if (sxx === 0) return null;
+  const slope = xs.reduce((a, x, i) => a + (x - mx) * (ys[i] - my), 0) / sxx;
+  const intercept = my - slope * mx;
+  const ssTot = ys.reduce((a, y) => a + (y - my) ** 2, 0) || 1;
+  const ssRes = ys.reduce((a, y, i) => a + (y - (slope * xs[i] + intercept)) ** 2, 0);
+  return { slope, intercept, r2: Math.max(0, 1 - ssRes / ssTot), now: ys.at(-1), spanMs: points.at(-1).t - points[0].t };
+}
+
+// Forecast days-to-threshold for a utilisation series. An estimate from a straight-line fit,
+// never a guarantee; the caller shows the data period and the fit quality alongside it.
+export function aspForecast(series, thresholds = [80, 90, 95]) {
+  const f = linfit(series);
+  if (!f) return null;
+  const out = { slope: f.slope, r2: f.r2, now: f.now, spanMs: f.spanMs, thresholds: {} };
+  for (const th of thresholds) {
+    if (f.now >= th) out.thresholds[th] = { reached: true };
+    else if (f.slope <= 0.005) out.thresholds[th] = { days: Infinity };
+    else out.thresholds[th] = { days: (th - f.now) / f.slope };
+  }
+  return out;
+}

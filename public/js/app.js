@@ -1,4 +1,4 @@
-import { $, $$, esc, n0, n1, pct, pct2, mb, gb, ms, clock, hm, dayTime, span, ago, cpuTime, THRESHOLDS, level, icon, glyph, badge } from './util.js';
+import { $, $$, esc, n0, n1, pct, pct2, mb, gb, ms, clock, hm, dayTime, span, ago, cpuTime, THRESHOLDS, level, icon, glyph, badge, aspForecast } from './util.js';
 import { lineChart, rings, setRings, sparkline, clearCharts } from './charts.js';
 import { RUNBOOKS } from './rules.js';
 import { themeMenu } from './theme.js';
@@ -23,12 +23,12 @@ const S = {
 };
 
 const NAV = [
-  ['Monitor', [['overview', 'Overview'], ['alerts', 'Alerts'], ['incidents', 'Incidents'], ['trends', 'Trends']]],
+  ['Monitor', [['overview', 'Overview'], ['alerts', 'Alerts'], ['incidents', 'Incidents'], ['trends', 'Trends'], ['capacity', 'Capacity']]],
   ['IBM i', [['jobs', 'Active jobs'], ['messages', 'Operator messages'], ['storage', 'Storage'], ['work', 'Subsystems and queues']]],
   ['Reports', [['reports', 'Export data']]],
   ['Platform', [['health', 'Collector health']]],
 ];
-const NAV_ICON = { overview: 'overview', alerts: 'alerts', incidents: 'incidents', trends: 'trends', jobs: 'jobs', messages: 'messages', storage: 'storage', work: 'work', reports: 'report', health: 'health' };
+const NAV_ICON = { overview: 'overview', alerts: 'alerts', incidents: 'incidents', trends: 'trends', capacity: 'capacity', jobs: 'jobs', messages: 'messages', storage: 'storage', work: 'work', reports: 'report', health: 'health' };
 
 const ALERT_TITLES = {
   IBMiDown: 'IBM i unreachable', LookoutNotScraped: 'Lookout not scraped', IBMiInquiryWaiting: 'Inquiry message waiting',
@@ -39,7 +39,9 @@ const ALERT_TITLES = {
 };
 const alertTitle = (a) => ALERT_TITLES[a.name] || a.name;
 const JOB_TYPES = { BCH: 'Batch', BCI: 'Batch immediate', INT: 'Interactive', PJ: 'Prestart', ASJ: 'Autostart', SBS: 'Subsystem monitor', SYS: 'System', RDR: 'Spool reader', WTR: 'Spool writer', PDJ: 'Print driver' };
-const TYPE_FILTERS = [['all', 'All'], ['BCH', 'Batch'], ['INT', 'Interactive'], ['PJ', 'Prestart'], ['SYS', 'System'], ['MSGW', 'In MSGW']];
+const TYPE_FILTERS = [['all', 'All'], ['BCH', 'Batch'], ['INT', 'Interactive'], ['PJ', 'Prestart'], ['SYS', 'System'], ['MSGW', 'In MSGW'], ['LCKW', 'In LCKW']];
+const JOB_STATUS_FILTERS = new Set(['MSGW', 'LCKW']);
+const LONG_RUNNING_MS = 2 * 60 * 60 * 1000; // a batch job active over two hours is worth a look
 const RANGE_LABEL = { '1h': '1 hour', '6h': '6 hours', '24h': '24 hours' };
 
 // ---------- data providers ----------
@@ -115,7 +117,12 @@ async function ensureScenarioPicker() {
   $('#toolbar .toolbar-right').prepend(el);
   const sel = $('#scenario', el);
   sel.value = S.provider.scenario;
-  sel.addEventListener('change', () => { S.provider.setScenario(sel.value); remember('scenario', sel.value); S.ovHistoryAt = 0; tick(); });
+  sel.addEventListener('change', () => {
+    S.provider.setScenario(sel.value); remember('scenario', sel.value);
+    // The scenario rebuilt the engine, so every cached history is from the old data.
+    S.ovHistoryAt = 0; S.historyAt = 0; S.history = null; S.capHistoryAt = 0; S.capHistory = null;
+    tick();
+  });
 }
 
 async function tick() {
@@ -170,11 +177,29 @@ function overall(d) {
   return { state: crit.length ? 'critical' : 'warning', title: `${parts.join(' and ')} on ${d.system.name}`, text: first.summary };
 }
 
+function jobInsights(jobs) {
+  if (!jobs.length) return '';
+  const top = (key) => jobs.reduce((a, b) => ((b[key] || 0) > (a[key] || 0) ? b : a), jobs[0]);
+  const topCpu = top('cpuPct');
+  const withElapsed = jobs.filter((j) => j.elapsedMs != null && j.type !== 'SBS' && j.type !== 'SYS');
+  const longest = withElapsed.length ? withElapsed.reduce((a, b) => (b.elapsedMs > a.elapsedMs ? b : a)) : null;
+  const topTemp = top('tempMB');
+  const waiting = jobs.filter((j) => j.status === 'MSGW' || j.status === 'LCKW').length;
+  const longBatch = jobs.filter((j) => j.type === 'BCH' && j.elapsedMs != null && j.elapsedMs > LONG_RUNNING_MS).length;
+  const card = (c, ic, label, big, sub) => `<div class="insight" style="--c:${c}"><span class="insight-h">${icon(ic, 15)}${esc(label)}</span><b>${big}</b><span class="insight-sub">${sub}</span></div>`;
+  return [
+    card('var(--blue)', 'cpu', 'Top CPU job', `${esc(n1(topCpu.cpuPct))}%`, `<span class="mono">${esc(topCpu.name)}</span>`),
+    longest ? card('var(--indigo)', 'trends', 'Longest-running', esc(span(longest.elapsedMs)), `<span class="mono">${esc(longest.name)}</span>${longBatch ? ` \u00b7 ${longBatch} long batch` : ''}`) : '',
+    card('var(--pink)', 'storage', 'Most temp storage', esc(mb(topTemp.tempMB)), `<span class="mono">${esc(topTemp.name)}</span>`),
+    card('var(--orange)', 'hourglass', 'Waiting on locks or messages', esc(n0(waiting)), waiting ? 'MSGW or LCKW' : 'none stuck'),
+  ].join('');
+}
+
 function jobTable(jobs, compact = false) {
   if (!jobs.length) return empty('info', 'No jobs match', 'Clear the search or choose another job type.');
   const cols = compact
     ? [['name', 'Job'], ['subsystem', 'Subsystem', false, 'hide-sm'], ['status', 'Status'], ['cpuPct', 'CPU', true]]
-    : [['name', 'Job'], ['subsystem', 'Subsystem'], ['type', 'Type'], ['function', 'Function'], ['status', 'Status'], ['cpuPct', 'CPU', true], ['cpuTimeMs', 'CPU time', true], ['diskIO', 'Disk I/O', true], ['threads', 'Threads', true], ['tempMB', 'Temp storage', true]];
+    : [['name', 'Job'], ['subsystem', 'Subsystem'], ['type', 'Type'], ['function', 'Function'], ['status', 'Status'], ['cpuPct', 'CPU', true], ['elapsedMs', 'Running for', true], ['cpuTimeMs', 'CPU time', true], ['diskIO', 'Disk I/O', true], ['threads', 'Threads', true], ['tempMB', 'Temp storage', true]];
   const head = cols.map(([k, label, num, extra = '']) => {
     if (compact) return `<th class="${num ? 'num' : ''} ${extra}">${label}</th>`;
     const sorted = S.sort.key === k;
@@ -189,6 +214,7 @@ function jobTable(jobs, compact = false) {
       function: `<span class="mono">${esc(j.function || '—')}</span>`,
       status: j.status === 'MSGW' ? badge('warning', 'MSGW') : `<span class="mono">${esc(j.status)}</span>`,
       cpuPct: `<div class="bar-cell">${meter((j.cpuPct / max) * 100)}<span class="num">${esc(n1(j.cpuPct))}%</span></div>`,
+      elapsedMs: j.elapsedMs == null ? '<span class="dim">\u2014</span>' : (j.type === 'BCH' && j.elapsedMs > LONG_RUNNING_MS ? `<span class="long" title="Long-running batch job">${esc(span(j.elapsedMs))}</span>` : esc(span(j.elapsedMs))),
       cpuTimeMs: esc(cpuTime(j.cpuTimeMs)), diskIO: esc(n0(j.diskIO)), threads: esc(n0(j.threads)), tempMB: esc(mb(j.tempMB)),
     };
     return `<tr class="${j.status === 'MSGW' ? 'msgw' : ''}">${cols.map(([k, , num, extra = '']) => `<td class="${num ? 'num' : ''} ${extra}">${cell[k]}</td>`).join('')}</tr>`;
@@ -506,11 +532,34 @@ const VIEWS = {
     },
   },
 
+  capacity: {
+    title: () => 'Capacity planning',
+    subtitle: () => 'System ASP and disk headroom, with a straight-line estimate of when thresholds are reached. An estimate from recent history, not a guarantee.',
+    mount(el) {
+      el.innerHTML = `<div class="grid">
+        <section class="card s8"><div class="card-head"><h2>System ASP forecast</h2><p id="cap-note"></p></div>
+          <div class="chart short" id="cap-chart"></div>
+          <p class="note" id="cap-caveat"></p></section>
+        <section class="card s4"><div class="card-head"><h2>Reaches threshold</h2></div><div id="cap-thresholds"></div></section>
+        <section class="card s12"><div class="card-head"><h2>Disk units by how full they are</h2><p id="cap-disk-n"></p></div><div id="cap-disks"></div></section>
+      </div>`;
+      S.charts.capAsp = lineChart($('#cap-chart'), { series: [], yFmt: (v, tip) => (tip ? `${v.toFixed(2)}%` : `${v.toFixed(1)}%`), xFmt: (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric' }), nowLabel: true });
+      S.capHistoryAt = 0;
+    },
+    update(d) {
+      if (Date.now() - (S.capHistoryAt || 0) > 60e3 && S.provider) {
+        S.capHistoryAt = Date.now();
+        S.provider.history('24h').then((h) => { S.capHistory = h; if (S.view === 'capacity') renderCapacity(d); }).catch(() => {});
+      }
+      renderCapacity(d);
+    },
+  },
+
   jobs: {
     title: () => 'Active jobs',
     subtitle: (d) => `${d.jobs.length} jobs shown, read from QSYS2.ACTIVE_JOB_INFO. CPU is the share of capacity used since the previous collection.`,
     mount(el) {
-      el.innerHTML = `<div class="bar-row"><label class="search">${icon('search', 16)}<span class="sr">Search jobs</span><input id="job-q" type="search" placeholder="Search job, user, subsystem or program" autocomplete="off" value="${esc(S.q)}"></label><div id="job-types"></div></div><section class="card"><div id="job-table"></div></section>`;
+      el.innerHTML = `<div class="bar-row"><label class="search">${icon('search', 16)}<span class="sr">Search jobs</span><input id="job-q" type="search" placeholder="Search job, user, subsystem or program" autocomplete="off" value="${esc(S.q)}"></label><div id="job-types"></div></div><div class="job-insights" id="job-insights"></div><section class="card"><div id="job-table"></div></section>`;
       $('#job-q').addEventListener('input', (e) => { S.q = e.target.value; render(); });
       el.addEventListener('click', (e) => {
         const t = e.target.closest('#job-seg [data-k]');
@@ -522,15 +571,16 @@ const VIEWS = {
       });
     },
     update(d) {
-      const count = (k) => (k === 'all' ? d.jobs.length : k === 'MSGW' ? d.jobs.filter((j) => j.status === 'MSGW').length : d.jobs.filter((j) => j.type === k).length);
+      const count = (k) => (k === 'all' ? d.jobs.length : JOB_STATUS_FILTERS.has(k) ? d.jobs.filter((j) => j.status === k).length : d.jobs.filter((j) => j.type === k).length);
       $('#job-types').innerHTML = segmented('job-seg', TYPE_FILTERS.map(([k, l]) => [k, `${l} ${count(k)}`]), S.type, 'Job type');
       const q = S.q.trim().toLowerCase();
       const jobs = d.jobs.filter((j) => {
-        if (S.type === 'MSGW' ? j.status !== 'MSGW' : S.type !== 'all' && j.type !== S.type) return false;
+        if (JOB_STATUS_FILTERS.has(S.type) ? j.status !== S.type : S.type !== 'all' && j.type !== S.type) return false;
         return !q || [j.name, j.user, j.number, j.subsystem, j.function, j.status].some((v) => String(v || '').toLowerCase().includes(q));
       });
       const { key, dir } = S.sort;
       jobs.sort((a, b) => (typeof a[key] === 'number' ? a[key] - b[key] : String(a[key]).localeCompare(String(b[key]))) * dir);
+      $('#job-insights').innerHTML = jobInsights(d.jobs);
       $('#job-table').innerHTML = jobTable(jobs);
     },
   },
@@ -741,6 +791,40 @@ const VIEWS = {
     },
   },
 };
+
+function renderCapacity(d) {
+  const CAP = [80, 90, 95];
+  const s = d.status;
+  const h = S.capHistory;
+  $('#cap-note').textContent = `Now ${pct(s.aspUsedPct)} of ${gb(s.aspTotalGB)}, ${gb(s.aspTotalGB * (1 - s.aspUsedPct / 100))} free.`;
+  if (h?.points?.length) {
+    const to = Date.now(), from = to - h.range;
+    const asp = h.points.map((p) => ({ t: p.t, v: p.asp })).filter((p) => p.v != null);
+    const f = aspForecast(asp, CAP);
+    const lo = Math.max(0, Math.floor(Math.min(...asp.map((p) => p.v)) - 0.5));
+    const hi = Math.min(100, Math.ceil(Math.max(s.aspUsedPct, ...asp.map((p) => p.v)) + 0.5));
+    S.charts.capAsp?.update({ from, to, yMin: lo, yMax: hi, series: [{ name: 'Used', color: 'var(--indigo)', values: asp, fill: true }],
+      thresholds: CAP.filter((v) => v >= lo && v <= hi).map((v) => ({ v, color: v >= 90 ? 'var(--red)' : 'var(--orange)', label: `${v}%` })) });
+    $('#cap-caveat').textContent = f && f.slope > 0.005
+      ? `Growing about ${f.slope.toFixed(2)} points a day over the last ${span(f.spanMs)} (fit confidence ${Math.round(f.r2 * 100)}%). A straight-line estimate from recent history, not a guarantee \u2014 real storage growth is lumpy.`
+      : `The system ASP is holding steady over the last ${span(h.range)}. No threshold is approaching at this rate.`;
+    $('#cap-thresholds').innerHTML = `<ul class="cap-list">${CAP.map((th) => {
+      const r = f?.thresholds[th] || {};
+      const col = th >= 90 ? 'var(--red)' : 'var(--orange)';
+      let txt, when = '';
+      if (s.aspUsedPct >= th || r.reached) txt = 'already over';
+      else if (!r.days || !isFinite(r.days)) txt = 'not at this rate';
+      else { txt = r.days < 1 ? `in ${Math.round(r.days * 24)} h` : `~${Math.round(r.days)} days`; when = `<small>${esc(new Date(Date.now() + r.days * 864e5).toLocaleDateString([], { month: 'short', day: 'numeric' }))}</small>`; }
+      return `<li><span class="cap-th" style="--c:${col}">${th}%</span><span class="cap-when">${esc(txt)}</span>${when}</li>`;
+    }).join('')}</ul>`;
+  } else {
+    $('#cap-caveat').textContent = 'Gathering history\u2026';
+  }
+  const units = [...d.disks].sort((a, b) => b.pctUsed - a.pctUsed);
+  const over = units.filter((u) => u.pctUsed >= THRESHOLDS.disk[0]).length;
+  $('#cap-disk-n').textContent = over ? `${over} over ${THRESHOLDS.disk[0]}%` : `All under ${THRESHOLDS.disk[0]}%`;
+  $('#cap-disks').innerHTML = `<div class="scroll"><table class="stack"><thead><tr><th>Unit</th><th>Resource</th><th class="num">Capacity</th><th>Used</th><th class="num">Free</th></tr></thead><tbody>${units.map((u) => { const ul = level(u.pctUsed, THRESHOLDS.disk); return `<tr><td>${esc(u.unit)}</td><td class="mono">${esc(u.resource)}</td><td class="num">${esc(gb(u.capacityGB))}</td><td><div class="bar-cell">${meter(u.pctUsed, ul === 'ok' ? '' : ul)}<span class="num">${esc(pct(u.pctUsed))}</span></div></td><td class="num">${esc(gb(u.capacityGB * (1 - u.pctUsed / 100)))}</td></tr>`; }).join('')}</tbody></table></div>`;
+}
 
 function forecast(asp) {
   if (S.range === '1h') return 'Choose 6 or 24 hours to see a forecast.';

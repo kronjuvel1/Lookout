@@ -51,11 +51,12 @@ The same engine (`public/js/engine.js`) runs in the server against a real IBM i 
 | Area | What you get |
 |---|---|
 | Landing page | `/` introduces Lookout with a live preview; `/app` is the dashboard |
-| Dashboard | Light, dark or automatic appearance, a collapsible sidebar (icon rail on desktop, drawer on phones). Overview with system status and activity rings, Alerts with runbooks, Incidents (acknowledge, assign, note, resolve, silence), Trends (1 h, 6 h, 24 h) with a storage forecast, Active jobs, Operator messages, Storage, Subsystems and queues, Collector health |
+| Dashboard | Light, dark or automatic appearance, a collapsible sidebar (icon rail on desktop, drawer on phones). Overview with system status and activity rings, Alerts with runbooks, Incidents (acknowledge, assign, note, resolve, silence), Trends (1 h, 6 h, 24 h), Capacity planning (ASP growth rate and days-to-threshold forecast for 80/90/95%), Active jobs with top-CPU / longest-running / MSGW / LCKW insights, Operator messages, Storage, Subsystems and queues, Collector health |
 | Reports | Excel workbooks with native charts and live formulas, or CSV, for any period from one day to three months, at 5 minutes to 6 hours per row. Built in the browser on the demo, and by the server at `/api/report` |
 | Metrics | 30+ Prometheus metric families for IBM i and for Lookout itself, written to the text exposition format with no dependencies |
 | Alerting | 10 IBM i rules built in, mirrored as Prometheus rules, plus SLO burn-rate alerts. Alertmanager config with severity routing and inhibition |
 | Incident management | Acknowledge, assign, annotate, resolve and silence alerts, with a searchable history across Critical, Warning and Informational. Kept entirely in Lookout — it never runs anything on the IBM i. Shared across users on the server, per-browser on the static demo |
+| Capacity & job analytics | System ASP growth rate and an estimated days-to-threshold forecast (80/90/95%) from recent history, shown with the data period and fit confidence and never as a guarantee. Active jobs surfaces top-CPU, longest-running, high-temp and MSGW/LCKW jobs, with run time and long-running batch flagged |
 | Dashboards | A Grafana dashboard provisioned automatically, including a 3-day forecast of the system ASP |
 | Reliability | Background collector, query timeouts, reconnect on failure, graceful shutdown, liveness and readiness probes |
 | Logging | Structured JSON logs, one object per line, with request timing |
