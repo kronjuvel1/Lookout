@@ -222,7 +222,14 @@ The **Summary** page answers one question in about ten seconds: *does anything n
 
 Three **report types** choose the cadence and the sections: **Daily health** (a compact morning read for administrators), **Weekly infrastructure** (everything), and **Monthly availability** (uptime-led, for infrastructure managers). You can scope a report to one environment, open it as a **print-ready PDF** (Print → Save as PDF) or download it as **CSV**.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/summary-dark.png">
+  <img src="docs/img/summary-light.png" alt="The Summary page: a verdict banner, a traffic-light tile per partition, a ranked needs-attention list, and capacity, availability and incident sections below.">
+</picture>
+
 **Scheduled reports.** The **Scheduled** page defines reports that generate on a cadence (daily, weekly, monthly). A running server checks them each cycle and, when `LOOKOUT_REPORT_DIR` is set, writes each due report to that directory as it comes due; otherwise it stamps the run time. Delivery to the recipients (email, a shared drive, a ticket) is the one integration a deployment adds. Schedules are persisted when `LOOKOUT_SCHEDULES_FILE` points somewhere writable, and managing them needs an administrator. On the static demo they live in the browser so the workflow still works.
+
+<img src="docs/img/scheduled-light.png" alt="The Scheduled reports page: a list of schedules with their cadence, scope, format and last run, and a form to add a new one.">
 
 ### Export data
 
