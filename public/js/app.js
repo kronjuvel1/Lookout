@@ -3,6 +3,7 @@ import { lineChart, rings, setRings, sparkline, clearCharts } from './charts.js'
 import { RUNBOOKS } from './rules.js';
 import { themeMenu } from './theme.js';
 import { dateRangePicker } from './daterange.js';
+import { createIncidentStore } from './incidents.js';
 
 // ---------- state ----------
 const store = (() => { try { return window.localStorage; } catch { return null; } })();
@@ -14,6 +15,7 @@ const S = {
   paused: false, interval: recall('interval', 5000), timer: null,
   range: recall('range', '6h'), history: null, historyKey: '', historyAt: 0,
   alertTab: 'firing', openAlerts: new Set(),
+  incStore: null, incidents: [], incById: new Map(), openIncidents: new Set(), incFilter: { status: 'all', sev: 'all', q: '' },
   sort: recall('sort', { key: 'cpuPct', dir: -1 }), q: '', type: recall('type', 'all'),
   charts: {}, ringsShown: false,
   sidebar: recall('sidebar', 'expanded'), ovHistory: null, ovHistoryAt: 0,
@@ -21,12 +23,12 @@ const S = {
 };
 
 const NAV = [
-  ['Monitor', [['overview', 'Overview'], ['alerts', 'Alerts'], ['trends', 'Trends']]],
+  ['Monitor', [['overview', 'Overview'], ['alerts', 'Alerts'], ['incidents', 'Incidents'], ['trends', 'Trends']]],
   ['IBM i', [['jobs', 'Active jobs'], ['messages', 'Operator messages'], ['storage', 'Storage'], ['work', 'Subsystems and queues']]],
   ['Reports', [['reports', 'Export data']]],
   ['Platform', [['health', 'Collector health']]],
 ];
-const NAV_ICON = { overview: 'overview', alerts: 'alerts', trends: 'trends', jobs: 'jobs', messages: 'messages', storage: 'storage', work: 'work', reports: 'report', health: 'health' };
+const NAV_ICON = { overview: 'overview', alerts: 'alerts', incidents: 'incidents', trends: 'trends', jobs: 'jobs', messages: 'messages', storage: 'storage', work: 'work', reports: 'report', health: 'health' };
 
 const ALERT_TITLES = {
   IBMiDown: 'IBM i unreachable', LookoutNotScraped: 'Lookout not scraped', IBMiInquiryWaiting: 'Inquiry message waiting',
@@ -121,7 +123,11 @@ async function tick() {
   try {
     S.provider ??= await makeProvider();
     await ensureScenarioPicker();
+    S.incStore ??= makeIncidentStore();
+    await S.incStore.load();
     S.data = await S.provider.snapshot();
+    S.incidents = S.incStore.sync(S.data);
+    S.incById = new Map(S.incidents.map((i) => [i.key, i]));
     S.error = null;
   } catch (e) {
     S.error = e.message;
@@ -213,7 +219,112 @@ function alertRow(a, compact = false) {
       ${labels ? `<div><h3>Labels</h3><div class="chips">${labels}</div></div>` : ''}
       ${steps ? `<div><h3>What to do</h3><ol>${steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol></div>` : ''}
       ${a.expr ? `<div><h3>Prometheus expression</h3><code>${esc(a.expr)}</code></div>` : ''}
+      ${incidentInline(a)}
     </div></details></li>`;
+}
+
+// ---------- incidents ----------
+const incActor = () => (S.me && S.me.name) || 'operator';
+const SEV_GLYPH = { critical: 'critical', warning: 'warning', informational: 'info' };
+const sevWord = (s) => ({ critical: 'Critical', warning: 'Warning', informational: 'Informational' }[s] || s);
+
+function makeIncidentStore() {
+  if (S.provider?.kind === 'live') {
+    const get = (path) => fetch(path, { cache: 'no-store', headers: { accept: 'application/json' } }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))));
+    const post = (path, body) => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    return createIncidentStore({ backend: 'api', get, post, actor: incActor });
+  }
+  return createIncidentStore({ backend: 'local', actor: incActor });
+}
+
+const incStatusBadge = (i) => i.silenced ? badge('pending', 'Silenced')
+  : i.status === 'resolved' ? badge('resolved', 'Resolved')
+    : i.status === 'acknowledged' ? badge('info', 'Acknowledged')
+      : badge(SEV_GLYPH[i.severity] || 'warning', 'Firing');
+
+function incidentMeta(i) {
+  const bits = [];
+  if (i.ack) bits.push(['Acknowledged', `${i.ack.by}, ${ago(i.ack.at)}`]);
+  if (i.assignee) bits.push(['Assigned to', i.assignee]);
+  if (i.resolution) bits.push(['Resolved', `${i.resolution.by}, ${ago(i.resolution.at)}`]);
+  if (i.silenced) bits.push(['Silenced until', new Date(i.silencedUntil).toLocaleString()]);
+  return bits.map(([k, v]) => `<li><span>${esc(k)}</span><span>${esc(v)}</span></li>`).join('');
+}
+
+function incidentNotes(i) {
+  if (!i.notes || !i.notes.length) return '';
+  return `<div class="inc-notes"><h3>Notes</h3><ul>${i.notes.slice().reverse().map((n) => `<li><p>${esc(n.text)}</p><span>${esc(n.by)} · ${esc(ago(n.at))}</span></li>`).join('')}</ul></div>`;
+}
+
+function incidentActions(i) {
+  if (i.kind === 'message') return '';
+  const btn = (action, label, extra = '') => `<button type="button" class="inc-btn" data-inc="${esc(i.key)}" data-action="${action}" ${extra}>${esc(label)}</button>`;
+  const live = i.status !== 'resolved';
+  const out = [];
+  if (live && !i.acknowledged) out.push(btn('ack', 'Acknowledge'));
+  if (live && i.acknowledged) out.push(btn('unack', 'Un-acknowledge'));
+  out.push(btn('assign', i.assignee ? 'Reassign' : 'Assign'));
+  out.push(btn('note', 'Add note'));
+  if (live) out.push(btn('resolve', 'Resolve')); else out.push(btn('reopen', 'Reopen'));
+  if (live && !i.silenced) out.push(`<span class="inc-silence">Silence ${btn('silence', '1h', 'data-mins="60"')}${btn('silence', '4h', 'data-mins="240"')}${btn('silence', '24h', 'data-mins="1440"')}</span>`);
+  if (i.silenced) out.push(btn('unsilence', 'Unsilence'));
+  return `<div class="inc-actions">${out.join('')}</div>`;
+}
+
+function incidentCard(i) {
+  const open = S.openIncidents.has(i.key);
+  const g = SEV_GLYPH[i.severity] || 'warning';
+  const when = i.status === 'resolved' ? `resolved ${ago(i.resolution?.at || i.endsAt || i.firstSeen)}` : `firing for ${span(Date.now() - (i.startedFiring || i.firstSeen))}`;
+  return `<li class="inc-card ${esc(i.status)}${i.silenced ? ' silenced' : ''}">
+    <div class="inc-top" data-inc="${esc(i.key)}" data-action="toggle" role="button" tabindex="0" aria-expanded="${open}">
+      ${glyph(g, 18)}
+      <div class="inc-head"><p class="inc-title">${esc(i.title)}</p><p class="inc-sum">${esc(i.summary)}</p></div>
+      ${incStatusBadge(i)}<span class="inc-when">${esc(when)}</span><span class="chev">${icon('chevron', 16)}</span>
+    </div>
+    ${open ? `<div class="inc-body">
+      <ul class="list kv"><li><span>Severity</span><span>${esc(sevWord(i.severity))}</span></li><li><span>First seen</span><span>${esc(dayTime(i.firstSeen))}</span></li>${i.startedFiring ? `<li><span>Started firing</span><span>${esc(dayTime(i.startedFiring))}</span></li>` : ''}${incidentMeta(i)}<li><span>Rule</span><span class="mono">${esc(i.name)}</span></li></ul>
+      ${incidentNotes(i)}${incidentActions(i)}
+    </div>` : ''}
+  </li>`;
+}
+
+function renderIncidentList() {
+  const el = $('#inc-list'); if (!el) return;
+  const f = S.incFilter, q = f.q.trim().toLowerCase();
+  const list = S.incidents.filter((i) => {
+    if (f.status === 'open' && !(i.status === 'firing' && !i.silenced)) return false;
+    if (f.status === 'acknowledged' && i.status !== 'acknowledged') return false;
+    if (f.status === 'resolved' && i.status !== 'resolved') return false;
+    if (f.sev !== 'all' && i.severity !== f.sev) return false;
+    if (q) { const hay = `${i.title} ${i.summary} ${i.name} ${i.assignee || ''} ${(i.notes || []).map((n) => n.text).join(' ')}`.toLowerCase(); if (!hay.includes(q)) return false; }
+    return true;
+  });
+  el.innerHTML = list.length ? list.map(incidentCard).join('') : `<li class="inc-empty">${empty('ok', 'No incidents', 'Nothing matches these filters.')}</li>`;
+}
+
+function incidentInline(a) {
+  const i = a.state === 'firing' && S.incById ? S.incById.get(a.key) : null;
+  if (!i) return '';
+  return `<div class="inc-inline">${incStatusBadge(i)}${incidentNotes(i)}${incidentActions(i)}</div>`;
+}
+
+async function onIncidentAction(e) {
+  const t = e.target.closest('[data-inc]'); if (!t) return;
+  if (e.type === 'keydown' && !(e.key === 'Enter' || e.key === ' ')) return;
+  if (e.type === 'keydown') e.preventDefault();
+  const key = t.dataset.inc, action = t.dataset.action, s = S.incStore; if (!s) return;
+  if (action === 'toggle') { if (S.openIncidents.has(key)) S.openIncidents.delete(key); else S.openIncidents.add(key); }
+  else if (action === 'ack') await s.acknowledge(key);
+  else if (action === 'unack') await s.unacknowledge(key);
+  else if (action === 'reopen') await s.reopen(key);
+  else if (action === 'unsilence') await s.unsilence(key);
+  else if (action === 'silence') await s.silence(key, Date.now() + Number(t.dataset.mins) * 60000);
+  else if (action === 'assign') { const who = prompt('Assign to (a name), or leave blank to clear:', S.incById.get(key)?.assignee || ''); if (who === null) return; await s.assign(key, who.trim()); }
+  else if (action === 'note') { const text = prompt('Add a note:'); if (!text || !text.trim()) return; await s.addNote(key, text.trim()); }
+  else if (action === 'resolve') { const text = prompt('Resolution note (optional):', ''); if (text === null) return; await s.resolve(key, text.trim()); }
+  else return;
+  if (S.data) { S.incidents = s.sync(S.data); S.incById = new Map(S.incidents.map((i) => [i.key, i])); }
+  render();
 }
 
 // ---------- views ----------
@@ -311,6 +422,37 @@ const VIEWS = {
       const list = a[S.alertTab];
       const none = { firing: ['ok', 'Nothing is firing', 'Every rule is within its limits.'], pending: ['ok', 'Nothing pending', 'No condition is waiting out its duration.'], resolved: ['info', 'No resolved alerts', 'Alerts that fired and recovered in the last 24 hours appear here.'] }[S.alertTab];
       $('#al-list').innerHTML = list.length ? `<ul class="alert-list">${list.map((x) => alertRow(x)).join('')}</ul>` : empty(...none);
+    },
+  },
+
+  incidents: {
+    title: () => 'Incidents',
+    subtitle: () => 'Lookout\u2019s own incident log. Acknowledging, assigning or resolving here only writes to Lookout \u2014 it never runs anything on the IBM i.',
+    mount(el) {
+      el.innerHTML = `<div class="inc-filters">
+          <label class="search">${icon('search', 16)}<span class="sr">Search incidents</span><input id="inc-q" type="search" placeholder="Search incidents, rules and notes" autocomplete="off"></label>
+          <div class="inc-segs"><div id="inc-status"></div><div id="inc-sev"></div></div>
+        </div>
+        <section class="card"><ul class="inc-list" id="inc-list"></ul></section>`;
+      const q = $('#inc-q', el); q.value = S.incFilter.q;
+      el.addEventListener('input', (e) => { if (e.target.id === 'inc-q') { S.incFilter.q = e.target.value; renderIncidentList(); } });
+      el.addEventListener('click', (e) => {
+        const seg = e.target.closest('#inc-status-seg [data-k], #inc-sev-seg [data-k]'); if (!seg) return;
+        if (seg.closest('#inc-status-seg')) S.incFilter.status = seg.dataset.k; else S.incFilter.sev = seg.dataset.k;
+        render();
+      });
+    },
+    update() {
+      const inc = S.incidents;
+      const c = {
+        all: inc.length,
+        open: inc.filter((i) => i.status === 'firing' && !i.silenced).length,
+        acknowledged: inc.filter((i) => i.status === 'acknowledged').length,
+        resolved: inc.filter((i) => i.status === 'resolved').length,
+      };
+      $('#inc-status').innerHTML = segmented('inc-status-seg', [['all', `All ${c.all}`], ['open', `Open ${c.open}`], ['acknowledged', `Ack ${c.acknowledged}`], ['resolved', `Resolved ${c.resolved}`]], S.incFilter.status, 'Incident status');
+      $('#inc-sev').innerHTML = segmented('inc-sev-seg', [['all', 'All severities'], ['critical', 'Critical'], ['warning', 'Warning'], ['informational', 'Info']], S.incFilter.sev, 'Severity');
+      renderIncidentList();
     },
   },
 
@@ -744,6 +886,7 @@ function renderAccount() {
 function renderNav(d) {
   const counts = d ? {
     alerts: [d.alerts.firing.length, d.alerts.firing.some((a) => a.severity === 'critical') ? 'critical' : 'warning'],
+    incidents: [S.incidents.filter((i) => i.status === 'firing' && !i.silenced).length, S.incidents.some((i) => i.status === 'firing' && !i.silenced && i.severity === 'critical') ? 'critical' : 'warning'],
     messages: [d.messages.filter((m) => m.needsReply).length, 'critical'],
     jobs: [d.jobs.filter((j) => j.status === 'MSGW').length, 'warning'],
     work: [d.jobQueues.filter((q) => q.status === 'HELD' && q.waiting > 0).length, 'warning'],
@@ -854,6 +997,8 @@ function toggleSidebar() {
   setTimeout(() => document.body.classList.remove('entering'), 1200);
   reportModules();
 
+  document.addEventListener('click', onIncidentAction);
+  document.addEventListener('keydown', onIncidentAction);
   window.addEventListener('hashchange', route);
   window.addEventListener('scroll', () => $('#toolbar').classList.toggle('scrolled', window.scrollY > 40), { passive: true });
   const sel = $('#interval');

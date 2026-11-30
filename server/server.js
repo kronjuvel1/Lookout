@@ -13,6 +13,7 @@ import { renderMetrics } from './metrics.js';
 import { log } from './log.js';
 import { createAuth, parseUsers, readCookie } from './auth.js';
 import { createReports } from './report.js';
+import { createIncidentStore } from './incidents.js';
 import { randomBytes } from 'node:crypto';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -117,6 +118,7 @@ if (LIVE) {
 const engine = createEngine({ source, version });
 if (demo) engine.seed(demo.backfill());
 const reports = createReports({ engine, live: LIVE, prometheusUrl: PROMETHEUS_URL, version, log });
+const incidents = createIncidentStore({ file: env.LOOKOUT_INCIDENTS_FILE || null, log });
 
 // ---------- Alertmanager (optional) ----------
 let am = { configured: Boolean(ALERTMANAGER_URL), ok: null, error: null, alerts: [] };
@@ -212,7 +214,7 @@ const server = createServer(async (req, res) => {
     else log.debug('request', fields);
   });
   const isPost = req.method === 'POST';
-  if (!['GET', 'HEAD'].includes(req.method) && !(isPost && url.pathname.startsWith('/auth/'))) return send(res, 405, 'Method not allowed', 'text/plain', { allow: 'GET, HEAD' });
+  if (!['GET', 'HEAD'].includes(req.method) && !(isPost && (url.pathname.startsWith('/auth/') || url.pathname === '/api/incidents'))) return send(res, 405, 'Method not allowed', 'text/plain', { allow: 'GET, HEAD' });
 
   // ---------- sign-in endpoints ----------
   if (url.pathname === '/auth/login' && isPost) {
@@ -269,6 +271,15 @@ const server = createServer(async (req, res) => {
     case '/api/history': {
       const range = RANGES[url.searchParams.get('range')] ? url.searchParams.get('range') : '1h';
       return json(res, 200, engine.series(RANGES[range]));
+    }
+    case '/api/incidents': {
+      // Lookout's own incident workflow state. This never touches the IBM i.
+      if (isPost) {
+        let body;
+        try { body = await readJson(req); } catch { return json(res, 400, { error: 'Bad incident data.' }); }
+        return json(res, 200, incidents.set(body));
+      }
+      return json(res, 200, incidents.get());
     }
   }
 
