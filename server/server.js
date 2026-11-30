@@ -12,6 +12,7 @@ import { QUERIES, OPTIONAL, SYSTEM_FALLBACK, mapSnapshot } from './queries.js';
 import { renderMetrics } from './metrics.js';
 import { log } from './log.js';
 import { createAuth, parseUsers, readCookie } from './auth.js';
+import { createReports } from './report.js';
 import { randomBytes } from 'node:crypto';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -25,6 +26,8 @@ const INTERVAL = Number(env.COLLECT_INTERVAL_MS || 15000);
 const QUERY_TIMEOUT = Number(env.QUERY_TIMEOUT_MS || 10000);
 const ALERTMANAGER_URL = env.ALERTMANAGER_URL?.replace(/\/$/, '');
 const GRAFANA_URL = env.GRAFANA_URL || null;
+// Reports read weeks of history from Prometheus when it is set; otherwise the last 24 hours in memory.
+const PROMETHEUS_URL = env.PROMETHEUS_URL?.replace(/\/$/, '') || null;
 const TRUST_PROXY = env.TRUST_PROXY === '1' || env.TRUST_PROXY === 'true';
 const COOKIE_SECURE = env.COOKIE_SECURE === '1' || env.COOKIE_SECURE === 'true';
 const SESSION_COOKIE = 'lookout_session';
@@ -113,6 +116,7 @@ if (LIVE) {
 
 const engine = createEngine({ source, version });
 if (demo) engine.seed(demo.backfill());
+const reports = createReports({ engine, live: LIVE, prometheusUrl: PROMETHEUS_URL, version, log });
 
 // ---------- Alertmanager (optional) ----------
 let am = { configured: Boolean(ALERTMANAGER_URL), ok: null, error: null, alerts: [] };
@@ -159,13 +163,14 @@ function snapshotPayload() {
     prometheus: { lastScrape },
     alertmanager: { configured: am.configured, ok: am.ok, error: am.error },
     grafana: { url: GRAFANA_URL },
+    reports: { source: reports.source() },
     intervalMs: INTERVAL,
   };
   return s;
 }
 
 // ---------- http ----------
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
 const SECURITY = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY' };
 const send = (res, code, body, type, extra = {}) => {
   res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', ...SECURITY, ...extra });
@@ -187,7 +192,10 @@ function readJson(req, limit = 4096) {
 }
 // Pages and endpoints anyone may reach. /metrics, /healthz and /readyz stay open for Prometheus
 // and probes; the office deployment keeps /metrics off the network at the proxy.
-const OPEN = new Set(['/login', '/login.html', '/auth/login', '/auth/me', '/healthz', '/readyz', '/metrics']);
+const OPEN = new Set(['/login', '/login.html', '/auth/login', '/auth/me', '/healthz', '/readyz', '/metrics', '/favicon.svg', '/manifest.webmanifest', '/css/base.css']);
+// Images are public so the sign-in page can show the logo; none of them carry data.
+const OPEN_PREFIX = ['/img/'];
+const isOpen = (p) => OPEN.has(p) || OPEN_PREFIX.some((x) => p.startsWith(x));
 // Browsers send Origin on POST; refuse a sign-in posted from another site.
 const sameOrigin = (req) => {
   const o = req.headers.origin;
@@ -231,7 +239,7 @@ const server = createServer(async (req, res) => {
     if (!auth || user) return send(res, 302, '', 'text/plain', { location: '/' });
     return send(res, 200, await readFile(join(ROOT, 'login.html')), TYPES['.html']);
   }
-  if (auth && !user && !OPEN.has(url.pathname)) {
+  if (auth && !user && !isOpen(url.pathname)) {
     if (url.pathname.startsWith('/api/')) return json(res, 401, { error: 'Sign in required.', signIn: '/login' });
     const next = url.pathname + url.search;
     return send(res, 302, '', 'text/plain', { location: `/login?next=${encodeURIComponent(next)}` });
@@ -255,13 +263,18 @@ const server = createServer(async (req, res) => {
       const h = engine.health();
       return json(res, h.lastError ? 502 : 503, { error: h.lastError ? `Could not read from IBM i: ${h.lastError.message}` : 'The first collection has not finished yet.' });
     }
+    case '/api/report':
+    case '/api/report/data':
+      return reports.handle(req, url, res, send);
     case '/api/history': {
       const range = RANGES[url.searchParams.get('range')] ? url.searchParams.get('range') : '1h';
       return json(res, 200, engine.series(RANGES[range]));
     }
   }
 
-  const rel = normalize(decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname)).replace(/^([/\\])+/, '');
+  // Clean URLs, as on Vercel: /app serves app.html.
+  const path = url.pathname === '/' ? '/index.html' : extname(url.pathname) ? url.pathname : `${url.pathname.replace(/\/$/, '')}.html`;
+  const rel = normalize(decodeURIComponent(path)).replace(/^([/\\])+/, '');
   const file = join(ROOT, rel);
   if (!file.startsWith(ROOT)) return send(res, 403, 'Forbidden', 'text/plain');
   try {
@@ -272,7 +285,7 @@ const server = createServer(async (req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  log.info('lookout started', { version, url: `http://${HOST}:${PORT}`, signIn: auth ? 'on' : 'off', mode: LIVE ? 'live' : 'demo', host: LIVE ? env.IBMI_HOST || 'connection string' : null, intervalMs: INTERVAL, alertmanager: ALERTMANAGER_URL || null });
+  log.info('lookout started', { version, url: `http://${HOST}:${PORT}`, signIn: auth ? 'on' : 'off', mode: LIVE ? 'live' : 'demo', host: LIVE ? env.IBMI_HOST || 'connection string' : null, intervalMs: INTERVAL, alertmanager: ALERTMANAGER_URL || null, reports: reports.source() });
   cycle();
 });
 

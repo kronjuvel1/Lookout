@@ -86,6 +86,10 @@ spec:
             - name: ALERTMANAGER_URL
               value: {{ . | quote }}
             {{- end }}
+            {{- with .Values.prometheusUrl }}
+            - name: PROMETHEUS_URL
+              value: {{ . | quote }}
+            {{- end }}
             {{- with .Values.grafanaUrl }}
             - name: GRAFANA_URL
               value: {{ . | quote }}

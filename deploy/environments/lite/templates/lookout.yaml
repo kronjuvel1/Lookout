@@ -20,6 +20,7 @@ spec:
         image:
           {{- toYaml .Values.lookoutImage | nindent 10 }}
         alertmanagerUrl: http://kps-alertmanager.monitoring:9093
+        prometheusUrl: http://kps-prometheus.monitoring:9090
         grafanaUrl: {{ printf "%s://grafana.%s/d/lookout-ibmi" (ternary "https" "http" .Values.tls.enabled) .Values.domain | quote }}
         ingress:
           enabled: true

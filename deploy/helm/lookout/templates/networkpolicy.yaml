@@ -47,6 +47,13 @@ spec:
       ports:
         - { port: 9093, protocol: TCP }
     {{- end }}
+    {{- if .Values.prometheusUrl }}
+    # Prometheus inside the cluster, for reports
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - { port: 9090, protocol: TCP }
+    {{- end }}
     {{- if .Values.networkPolicy.allowEgressHttps }}
     - ports:
         - { port: 443, protocol: TCP }

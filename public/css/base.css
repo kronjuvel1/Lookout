@@ -1,0 +1,109 @@
+/*
+  Lookout design tokens, shared by the landing page, the dashboard and sign-in.
+  After Apple's Human Interface Guidelines:
+    Clarity    the state of the system is the first thing you read; every number has a unit.
+    Deference  quiet grays and system type; colour is kept for meaning.
+    Depth      translucent bars over content, cards lifted by soft shadows, motion that explains.
+  Appearance follows the system unless the user picks Light or Dark (data-theme on <html>).
+*/
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f5f5f7, #000000);
+  --bg-2: light-dark(#ffffff, #0b0b0c);
+  --card: light-dark(#ffffff, #1c1c1e);
+  --card-2: light-dark(#f2f2f7, #2c2c2e);
+  --elevated: light-dark(#ffffff, #2c2c2e);
+  --bar: light-dark(rgb(245 245 247 / .78), rgb(18 18 20 / .72));
+  --side: light-dark(rgb(240 240 244 / .82), rgb(28 28 30 / .74));
+  --label: light-dark(#1d1d1f, #f5f5f7);
+  --label-2: light-dark(#6e6e73, #98989d);
+  --label-3: light-dark(#aeaeb2, #636366);
+  --sep: light-dark(rgb(60 60 67 / .12), rgb(84 84 88 / .55));
+  --sep-strong: light-dark(rgb(60 60 67 / .2), rgb(84 84 88 / .8));
+  --fill: light-dark(rgb(118 118 128 / .12), rgb(118 118 128 / .24));
+  --fill-2: light-dark(rgb(118 118 128 / .07), rgb(118 118 128 / .16));
+  --thumb: light-dark(#ffffff, #636366);
+
+  --blue: light-dark(#007aff, #0a84ff);
+  --indigo: light-dark(#5856d6, #5e5ce6);
+  --purple: light-dark(#af52de, #bf5af2);
+  --teal: light-dark(#30b0c7, #40c8e0);
+  --cyan: light-dark(#32ade6, #64d2ff);
+  --green: light-dark(#34c759, #30d158);
+  --orange: light-dark(#ff9500, #ff9f0a);
+  --red: light-dark(#ff3b30, #ff453a);
+  --pink: light-dark(#ff2d55, #ff375f);
+  --gray: #8e8e93;
+  --tint-red: light-dark(rgb(255 59 48 / .1), rgb(255 69 58 / .16));
+  --tint-orange: light-dark(rgb(255 149 0 / .12), rgb(255 159 10 / .16));
+  --tint-blue: light-dark(rgb(0 122 255 / .09), rgb(10 132 255 / .18));
+  --tint-green: light-dark(rgb(52 199 89 / .12), rgb(48 209 88 / .16));
+
+  --shadow-sm: 0 1px 2px light-dark(rgb(0 0 0 / .05), rgb(0 0 0 / .3));
+  --shadow: 0 1px 2px light-dark(rgb(0 0 0 / .04), rgb(0 0 0 / 0)), 0 6px 24px light-dark(rgb(0 0 0 / .05), rgb(0 0 0 / 0));
+  --shadow-lg: 0 2px 6px light-dark(rgb(0 0 0 / .06), rgb(0 0 0 / .3)), 0 24px 60px light-dark(rgb(0 0 0 / .12), rgb(0 0 0 / .55));
+  --ring-card: inset 0 0 0 1px light-dark(transparent, rgb(255 255 255 / .06));
+
+  --text: system-ui, -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --display: system-ui, -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI Variable Display', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --rounded: ui-rounded, 'SF Pro Rounded', system-ui, -apple-system, 'Segoe UI Variable Display', 'Segoe UI', Roboto, sans-serif;
+  --mono: ui-monospace, 'SF Mono', Menlo, 'Cascadia Mono', Consolas, monospace;
+
+  --r-card: 20px;
+  --r-ctl: 10px;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --ease-out: cubic-bezier(.16, 1, .3, 1);
+}
+:root[data-theme=light] { color-scheme: light; }
+:root[data-theme=dark] { color-scheme: dark; }
+
+* { box-sizing: border-box; min-width: 0; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--label); font: 15px/1.47 var(--text); letter-spacing: -.01em; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; overflow-x: clip; }
+button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
+a { color: var(--blue); text-decoration: none; }
+a:hover { text-decoration: underline; }
+img, svg { display: block; }
+:focus-visible { outline: 3px solid color-mix(in srgb, var(--blue) 55%, transparent); outline-offset: 2px; border-radius: 8px; }
+[hidden] { display: none !important; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
+.mono { font-family: var(--mono); font-size: .9em; letter-spacing: 0; }
+.num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.muted { color: var(--label-2); }
+.ic { flex: none; display: inline-block; }
+
+/* Buttons */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 0 16px; border: 0; border-radius: 999px;
+  font-size: 14px; font-weight: 600; cursor: pointer; text-decoration: none !important; white-space: nowrap;
+  transition: transform .15s var(--ease), background-color .15s, box-shadow .15s, opacity .15s;
+}
+.btn:active { transform: scale(.97); }
+.btn.primary { background: var(--blue); color: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .1), 0 6px 18px color-mix(in srgb, var(--blue) 28%, transparent); }
+.btn.primary:hover { background: color-mix(in srgb, var(--blue) 88%, #000); }
+.btn.secondary { background: var(--fill); color: var(--blue); }
+.btn.secondary:hover { background: color-mix(in srgb, var(--fill) 140%, transparent); }
+.btn.plain { background: transparent; color: var(--blue); padding: 0 10px; }
+.btn.large { height: 48px; padding: 0 26px; font-size: 17px; }
+.btn[disabled] { opacity: .45; cursor: default; transform: none; }
+
+/* Appearance menu (shared) */
+.menu-wrap { position: relative; }
+.menu {
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 50; min-width: 200px; padding: 6px; border-radius: 14px;
+  background: color-mix(in srgb, var(--elevated) 86%, transparent); backdrop-filter: saturate(180%) blur(24px); -webkit-backdrop-filter: saturate(180%) blur(24px);
+  box-shadow: 0 0 0 .5px var(--sep-strong), var(--shadow-lg); transform-origin: top right;
+}
+.menu[hidden] { display: none; }
+.menu p { margin: 4px 10px 6px; font-size: 12px; font-weight: 600; color: var(--label-2); }
+.menu button {
+  all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; height: 34px; padding: 0 10px; border-radius: 8px;
+  font-size: 14px; cursor: pointer;
+}
+.menu button:hover, .menu button:focus-visible { background: var(--blue); color: #fff; outline: none; }
+.menu button .check { width: 16px; margin-left: auto; opacity: 0; }
+.menu button[aria-checked=true] .check { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .menu:not([hidden]) { animation: menu-in .16s var(--ease-out); }
+  @keyframes menu-in { from { opacity: 0; transform: scale(.96) translateY(-4px); } }
+}

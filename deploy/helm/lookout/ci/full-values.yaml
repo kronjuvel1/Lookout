@@ -17,6 +17,7 @@ ingress:
     - secretName: lookout-tls
       hosts: [lookout.example.com]
 alertmanagerUrl: http://kps-alertmanager.monitoring:9093
+prometheusUrl: http://kps-prometheus.monitoring:9090
 serviceAccount:
   annotations:
     eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/example

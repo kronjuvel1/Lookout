@@ -28,9 +28,14 @@ export function createEngine({ source, now = () => Date.now(), version = 'dev', 
   const prune = (arr, keepMs) => { const cut = now() - keepMs; while (arr.length && arr[0].t < cut) arr.shift(); };
 
   function record(s, t) {
+    const busy = s.disks?.length ? s.disks.reduce((a, d) => a + (d.busyPct || 0), 0) / s.disks.length : null;
     history.push({
       t, cpu: s.status.cpuPct, asp: s.status.aspUsedPct, active: s.status.activeJobs,
       msgw: s.jobs.filter((j) => j.status === 'MSGW').length, replies: s.messages.filter((m) => m.needsReply).length,
+      // Kept for reports.
+      batch: s.status.batchRunning, interactive: s.status.interactiveJobs,
+      tempGB: s.status.tempStorageMB != null ? +(s.status.tempStorageMB / 1024).toFixed(2) : null,
+      diskBusy: busy == null ? null : +busy.toFixed(1),
     });
     prune(history, historyMs);
   }
@@ -160,7 +165,11 @@ export function createEngine({ source, now = () => Date.now(), version = 'dev', 
     resolved = [...seededResolved];
   }
 
+  /** Raw history between from and to, for reports. */
+  const samples = (from, to) => history.filter((p) => p.t >= from && p.t < to);
+  const oldest = () => history[0]?.t ?? null;
+
   const state = () => ({ latest, up, lastSuccess, lastError, queryMs, queryErrors, counters, startedAt, version, alerts: alerts() });
 
-  return { collect, snapshot, series, health, alerts, seed, state };
+  return { collect, snapshot, series, health, alerts, seed, state, samples, oldest };
 }

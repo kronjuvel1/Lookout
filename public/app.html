@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f5f5f7">
+  <title>Lookout</title>
+  <meta name="description" content="Lookout dashboard: live jobs, operator messages, storage and alerts for IBM i.">
+  <script>try{var t=localStorage.getItem('lookout:theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;if(localStorage.getItem('lookout:sidebar')==='"collapsed"')document.documentElement.classList.add('sb-collapsed')}catch(e){}</script>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body class="entering">
+  <div class="app">
+    <aside class="sidebar" id="sidebar" aria-label="Navigation">
+      <div class="sb-head">
+        <a class="brand" href="./" title="Lookout home">
+          <img class="appicon" src="img/logo.svg" alt="" width="32" height="32">
+          <span class="brand-text"><span class="brand-name">Lookout</span><span class="brand-sys" id="brand-sys">Connecting…</span></span>
+        </a>
+        <button class="icon-btn ghost sb-collapse" id="sb-collapse" type="button" aria-controls="sidebar" aria-expanded="true" title="Hide sidebar (Ctrl+\)">
+          <svg class="ic" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="3"/><path d="M7.5 3.5v13"/></svg>
+          <span class="sr">Hide sidebar</span>
+        </button>
+      </div>
+      <nav class="nav" id="nav" aria-label="Views"></nav>
+      <div class="sidebar-foot">
+        <div class="source" id="source" role="status"></div>
+        <div class="account" id="account" hidden></div>
+      </div>
+    </aside>
+    <div class="scrim" id="scrim" hidden></div>
+
+    <main class="main" id="main">
+      <header class="toolbar" id="toolbar">
+        <button class="icon-btn ghost sb-open" id="sb-open" type="button" aria-controls="sidebar" aria-expanded="false" title="Show sidebar (Ctrl+\)">
+          <svg class="ic" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="3"/><path d="M7.5 3.5v13"/></svg>
+          <span class="sr">Show sidebar</span>
+        </button>
+        <p class="toolbar-title" id="toolbar-title" aria-hidden="true"></p>
+        <div class="toolbar-right">
+          <span class="updated" id="updated" aria-live="polite"></span>
+          <label class="popup">
+            <span class="sr">Refresh</span>
+            <select id="interval">
+              <option value="2000">Every 2 seconds</option>
+              <option value="5000">Every 5 seconds</option>
+              <option value="15000">Every 15 seconds</option>
+              <option value="60000">Every minute</option>
+            </select>
+          </label>
+          <button class="icon-btn" id="pause" type="button" aria-pressed="false" aria-label="Pause updates" title="Pause updates"></button>
+          <span><button class="icon-btn" id="theme" type="button"></button></span>
+        </div>
+      </header>
+
+      <div class="content" id="content">
+        <div class="banner" id="banner" role="alert" hidden></div>
+        <div class="titlebar">
+          <h1 id="title">Overview</h1>
+          <p class="subtitle" id="subtitle"></p>
+        </div>
+        <div id="view"></div>
+      </div>
+    </main>
+  </div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

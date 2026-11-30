@@ -14,6 +14,7 @@ services:
         required: false
     environment:
       ALERTMANAGER_URL: http://alertmanager:9093
+      PROMETHEUS_URL: http://prometheus:9090
       GRAFANA_URL: http://localhost:3000/d/lookout-ibmi
     ports: ["127.0.0.1:8080:8080"]
     restart: unless-stopped
