@@ -2,7 +2,7 @@
 // the scroll; a small canvas draws the radar. Without GSAP, or with reduced motion, every
 // section shows its finished state, so nothing depends on animation to be read.
 import { themeMenu } from './theme.js';
-import { rings, setRings, sparkline } from './charts.js';
+import { sparkline } from './charts.js';
 import { icon, pct, n0 } from './util.js';
 import { createDemo } from './demo.js';
 import { createEngine } from './engine.js';
@@ -197,10 +197,13 @@ if (motion) {
 }
 
 // ---------- live mini dashboard ----------
-$('#mini-side').innerHTML = `<b>PROD01</b>${[['overview', 'Overview', true], ['alerts', 'Alerts'], ['trends', 'Trends'], ['jobs', 'Active jobs'], ['messages', 'Operator messages'], ['storage', 'Storage'], ['report', 'Export data']]
+$('#mini-side').innerHTML = `<b>PROD01</b>${[['systems', 'Systems'], ['overview', 'Overview', true], ['alerts', 'Alerts'], ['incidents', 'Incidents'], ['capacity', 'Capacity'], ['jobs', 'Active jobs'], ['backup', 'Backups']]
   .map(([ic, l, on]) => `<span class="${on ? 'on' : ''}">${icon(ic, 14)}${l}</span>`).join('')}`;
-const ringsEl = $('#mini-rings');
-ringsEl.innerHTML = rings([{ color: 'var(--blue)' }, { color: 'var(--purple)' }, { color: 'var(--green)' }], 108, 11, 3);
+// A one-time sheen sweeps across the preview as it comes into view.
+{
+  const win = $('#window');
+  if (win) new IntersectionObserver((entries, obs) => { if (entries[0].isIntersecting) { win.classList.add('lit'); obs.disconnect(); } }, { threshold: 0.4 }).observe(win);
+}
 const demo = createDemo();
 const engine = createEngine({ source: demo.source, version: 'demo' });
 engine.seed(demo.backfill());
@@ -245,9 +248,11 @@ async function tick() {
   const firing = d.alerts.firing, crit = firing.filter((a) => a.severity === 'critical').length;
   $('#mini-title').textContent = firing.length ? `${crit ? `${crit} critical, ` : ''}${firing.length - crit} ${firing.length - crit === 1 ? 'warning' : 'warnings'} on ${d.system.name}` : `${d.system.name} is healthy`;
   $('#mini-text').textContent = firing[0]?.summary || 'No alerts are firing.';
-  setRings($('svg', ringsEl), [
-    { value: d.status.cpuPct / 100 }, { value: d.status.aspUsedPct / 100, color: d.status.aspUsedPct >= 80 ? 'var(--orange)' : 'var(--purple)' }, { value: d.health.availabilityBudget },
-  ]);
+  $('#mini-vitals').innerHTML = [
+    ['CPU', d.status.cpuPct, 'var(--blue)'],
+    ['System ASP', d.status.aspUsedPct, d.status.aspUsedPct >= 80 ? 'var(--orange)' : 'var(--purple)'],
+    ['Error budget', d.health.availabilityBudget * 100, 'var(--green)'],
+  ].map(([l, v, c]) => `<div class="mini-vital"><span class="mv-l">${l}</span><div class="mv-bar"><i style="width:${Math.max(3, Math.min(100, v)).toFixed(0)}%;background:${c}"></i></div><b class="mv-v">${Math.round(v)}%</b></div>`).join('');
   const msgw = d.jobs.filter((j) => j.status === 'MSGW').length, replies = d.messages.filter((m) => m.needsReply).length;
   const h = engine.series(HOUR, 60).points;
   $('#mini-tiles').innerHTML = [
