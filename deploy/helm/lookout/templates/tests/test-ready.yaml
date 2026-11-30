@@ -32,11 +32,20 @@ spec:
         - -e
         - |
           const base = 'http://{{ include "lookout.fullname" . }}:{{ .Values.service.port }}';
+          // Retry for up to a minute: right after an install or rollout the Service
+          // may not have a ready endpoint yet, and /readyz waits for the first collection.
           const check = async (p, want) => {
-            const r = await fetch(base + p);
-            const body = await r.text();
-            if (r.status !== 200 || !body.includes(want)) throw new Error(p + ' answered ' + r.status);
-            console.log(p, 'ok');
+            let last;
+            for (let i = 0; i < 30; i++) {
+              try {
+                const r = await fetch(base + p, { signal: AbortSignal.timeout(3000) });
+                const body = await r.text();
+                if (r.status === 200 && body.includes(want)) { console.log(p, 'ok'); return; }
+                last = p + ' answered ' + r.status;
+              } catch (e) { last = p + ': ' + (e.cause?.code || e.message); }
+              await new Promise((r) => setTimeout(r, 2000));
+            }
+            throw new Error(last);
           };
           await check('/readyz', 'ready');
           await check('/metrics', 'ibmi_up');
