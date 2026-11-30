@@ -1,5 +1,5 @@
 import { $, $$, esc, n0, n1, pct, pct2, mb, gb, ms, clock, hm, dayTime, span, ago, cpuTime, THRESHOLDS, level, icon, glyph, badge, aspForecast } from './util.js';
-import { lineChart, rings, setRings, sparkline, clearCharts } from './charts.js';
+import { lineChart, sparkline, clearCharts } from './charts.js';
 import { RUNBOOKS } from './rules.js';
 import { themeMenu } from './theme.js';
 import { dateRangePicker } from './daterange.js';
@@ -415,7 +415,7 @@ const VIEWS = {
       el.innerHTML = `<div class="grid">
         <section class="card hero s12" id="ov-hero" aria-label="System status">
           <div><div class="hero-state" id="ov-state"></div><ul class="facts" id="ov-facts"></ul></div>
-          <div class="rings" id="ov-rings">${rings([{ color: 'var(--blue)' }, { color: 'var(--purple)' }, { color: 'var(--green)' }])}<ul class="ring-legend" id="ov-legend"></ul></div>
+          <div class="vitals" id="ov-vitals"></div>
         </section>
         <div class="s12 tiles" id="ov-tiles"></div>
         <section class="card fill s8"><div class="card-head"><h2><span class="kicker" style="background:var(--blue)">${icon('cpu', 16)}</span>CPU</h2><p id="ov-cpu-note"></p></div><div class="chart" id="ov-cpu" role="img" aria-label="CPU over the last 10 minutes. Use the arrow keys to read values."></div>
@@ -425,7 +425,6 @@ const VIEWS = {
         <section class="card s4"><div class="card-head"><h2><span class="kicker" style="background:var(--gray)">${icon('health', 16)}</span>Collector</h2><a href="#health">Details${icon('chevron', 14)}</a></div><ul class="list kv" id="ov-collector"></ul></section>
       </div>`;
       S.charts.cpu = lineChart($('#ov-cpu'), { series: [], yMax: 100, yFmt: (v, tip) => (tip ? pct(v) : `${Math.round(v)}%`), thresholds: [{ v: 85, label: 'Alert above 85%', color: 'var(--orange)' }], nowLabel: true, liveDot: true, tipTime: clock });
-      S.ringsShown = false;
     },
     update(d) {
       const o = overall(d);
@@ -438,14 +437,17 @@ const VIEWS = {
 
       const cpuL = level(d.status.cpuPct, THRESHOLDS.cpu), aspL = level(d.status.aspUsedPct, THRESHOLDS.asp);
       const b = d.health.availabilityBudget;
-      const ringData = [
-        { value: d.status.cpuPct / 100, color: cpuL === 'ok' ? 'var(--blue)' : levelColor(cpuL), label: 'CPU', big: pct(d.status.cpuPct), small: `${d.system.cpus} processors` },
-        { value: d.status.aspUsedPct / 100, color: aspL === 'ok' ? 'var(--purple)' : levelColor(aspL), label: 'System ASP', big: pct(d.status.aspUsedPct), small: `${gb(d.status.aspTotalGB * (1 - d.status.aspUsedPct / 100))} free` },
-        { value: b, color: b < 0.25 ? 'var(--red)' : b < 0.5 ? 'var(--orange)' : 'var(--green)', label: 'Error budget', big: `${Math.round(b * 100)}%`, small: 'left today' },
+      const free = d.status.aspTotalGB * (1 - d.status.aspUsedPct / 100);
+      const vitals = [
+        { label: 'CPU', val: d.status.cpuPct, disp: pct(d.status.cpuPct), sub: `${d.system.cpus} processors`, color: cpuL === 'ok' ? 'var(--blue)' : levelColor(cpuL), tick: THRESHOLDS.cpu[1], tickLabel: `alert ${THRESHOLDS.cpu[1]}%` },
+        { label: 'System ASP', val: d.status.aspUsedPct, disp: pct(d.status.aspUsedPct), sub: `${gb(free)} free of ${gb(d.status.aspTotalGB)}`, color: aspL === 'ok' ? 'var(--purple)' : levelColor(aspL), tick: THRESHOLDS.asp[0], tickLabel: `warn ${THRESHOLDS.asp[0]}%` },
+        { label: 'Error budget', val: b * 100, disp: `${Math.round(b * 100)}%`, sub: 'left today', color: b < 0.25 ? 'var(--red)' : b < 0.5 ? 'var(--orange)' : 'var(--green)' },
       ];
-      const svg = $('#ov-rings svg');
-      if (!S.ringsShown) { S.ringsShown = true; requestAnimationFrame(() => requestAnimationFrame(() => setRings(svg, ringData))); } else setRings(svg, ringData);
-      $('#ov-legend').innerHTML = ringData.map((r) => `<li><i style="background:${r.color}"></i><span>${r.label}</span><b>${esc(r.big)}</b><small>${esc(r.small)}</small></li>`).join('');
+      $('#ov-vitals').innerHTML = vitals.map((v) => `<div class="vital">
+          <div class="vital-top"><span class="vital-label">${esc(v.label)}</span><b class="vital-val">${esc(v.disp)}</b></div>
+          <div class="vital-bar"><i style="width:${Math.max(0, Math.min(100, v.val)).toFixed(1)}%;background:${v.color}"></i>${v.tick ? `<span class="vital-tick" style="left:${v.tick}%" title="${esc(v.tickLabel)}"></span>` : ''}</div>
+          <span class="vital-sub">${esc(v.sub)}</span>
+        </div>`).join('');
 
       const st = d.status, H = S.ovHistory?.points || [];
       const sp = (k) => H.map((p) => ({ t: p.t, v: p[k] }));
