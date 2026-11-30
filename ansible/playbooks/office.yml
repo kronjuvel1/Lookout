@@ -1,0 +1,11 @@
+---
+# Deploy Lookout's office stack (compose.office.yml) to a RHEL 9 server.
+#   ansible-galaxy collection install -r requirements.yml
+#   ansible-playbook playbooks/office.yml --ask-vault-pass --check --diff   # dry run
+#   ansible-playbook playbooks/office.yml --ask-vault-pass
+- name: Lookout office server
+  hosts: lookout
+  become: true
+  roles:
+    - role: docker
+    - role: lookout

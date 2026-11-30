@@ -1,0 +1,6 @@
+---
+- name: Restart lookout
+  ansible.builtin.systemd_service:
+    name: lookout
+    state: restarted
+    daemon_reload: true

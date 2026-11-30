@@ -1,0 +1,14 @@
+---
+# Settings for the office Lookout server. Secrets are in vault.yml (see vault.yml.example).
+lookout_version: main                 # a tag or commit for production, e.g. v2.1.0
+lookout_hostname: lookout.office.local
+lookout_tls: internal                 # or "/certs/cert.pem /certs/key.pem"
+lookout_ibmi_host: prod01.office.local
+lookout_ibmi_user: MONITOR
+lookout_collect_interval_ms: 15000
+
+# Secrets, defined in the vault
+lookout_ibmi_password: "{{ vault_lookout_ibmi_password }}"
+lookout_users: "{{ vault_lookout_users }}"
+lookout_session_secret: "{{ vault_lookout_session_secret }}"
+lookout_grafana_admin_password: "{{ vault_lookout_grafana_admin_password }}"

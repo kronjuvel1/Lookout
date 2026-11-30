@@ -1,0 +1,83 @@
+---
+- name: Check the secrets are set
+  ansible.builtin.assert:
+    that:
+      - lookout_users | length > 0
+      - lookout_session_secret | length >= 32
+      - lookout_grafana_admin_password | length >= 12
+    fail_msg: Set the vault_* variables in group_vars/lookout/vault.yml (see vault.yml.example).
+    quiet: true
+
+- name: Install git and the SELinux tools
+  ansible.builtin.dnf:
+    name: [git, policycoreutils-python-utils]
+    state: present
+
+- name: Get Lookout {{ lookout_version }}
+  ansible.builtin.git:
+    repo: "{{ lookout_repo }}"
+    dest: "{{ lookout_dir }}"
+    version: "{{ lookout_version }}"
+    depth: 1
+    force: true
+  notify: Restart lookout
+
+# SELinux: let containers read the bind-mounted configuration.
+- name: Label the configuration for containers (SELinux)
+  community.general.sefcontext:
+    target: "{{ lookout_dir }}/ops(/.*)?"
+    setype: container_file_t
+    state: present
+  when: ansible_facts.selinux.status == "enabled"
+  register: lookout_sefcontext
+
+- name: Apply the SELinux labels
+  ansible.builtin.command: restorecon -R {{ lookout_dir }}/ops
+  when: lookout_sefcontext is changed  # noqa: no-handler
+  changed_when: true
+
+- name: Write the settings file
+  ansible.builtin.template:
+    src: env.j2
+    dest: "{{ lookout_dir }}/.env"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  notify: Restart lookout
+
+- name: Install the systemd unit
+  ansible.builtin.template:
+    src: lookout.service.j2
+    dest: /etc/systemd/system/lookout.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart lookout
+
+- name: Start Lookout at boot
+  ansible.builtin.systemd_service:
+    name: lookout
+    enabled: true
+    daemon_reload: true
+
+- name: Open HTTP and HTTPS in firewalld
+  ansible.posix.firewalld:
+    service: "{{ item }}"
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: [http, https]
+  when: lookout_open_firewall
+
+- name: Apply changes now
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait until Lookout reports healthy
+  ansible.builtin.command: docker inspect --format {{ '{{.State.Health.Status}}' }} lookout-office-lookout-1
+  register: lookout_health
+  until: lookout_health.stdout == "healthy"
+  retries: 30
+  delay: 5
+  changed_when: false
+  when: not ansible_check_mode

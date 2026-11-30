@@ -1,0 +1,7 @@
+---
+# cp vault.yml.example vault.yml && ansible-vault encrypt vault.yml
+# Create LOOKOUT_USERS lines with:  npm run add-user -- <name>
+vault_lookout_ibmi_password: change-me
+vault_lookout_users: "roberto=s1.<salt>.<hash>"
+vault_lookout_session_secret: "output of: openssl rand -hex 32"
+vault_lookout_grafana_admin_password: change-me

@@ -1,0 +1,3 @@
+# cp inventory/office.ini.example inventory/office.ini
+[lookout]
+lookout01 ansible_host=10.0.10.25 ansible_user=ansible
