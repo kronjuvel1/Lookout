@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Lookout">
+  <defs>
+    <linearGradient id="lk-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3D9BFF"/>
+      <stop offset="1" stop-color="#4338E0"/>
+    </linearGradient>
+    <linearGradient id="lk-sweep" gradientUnits="userSpaceOnUse" x1="209.2" y1="175.0" x2="353.7" y2="174.0">
+      <stop offset="0" stop-color="#fff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".6"/>
+    </linearGradient>
+    <radialGradient id="lk-shine" cx=".5" cy="0" r="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".2"/>
+      <stop offset=".55" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="114" fill="url(#lk-bg)"/>
+  <rect width="512" height="512" rx="114" fill="url(#lk-shine)"/>
+  <circle cx="256" cy="256" r="170" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="30"/>
+  <path d="M256 256 L197.9 96.3 A170 170 0 0 1 386.2 146.7 Z" fill="url(#lk-sweep)"/>
+  <line x1="256" y1="256" x2="386.2" y2="146.7" stroke="#fff" stroke-width="40" stroke-linecap="round"/>
+  <circle cx="301.0" cy="144.7" r="30" fill="#fff"/>
+  <circle cx="256" cy="256" r="36" fill="#fff"/>
+</svg>
