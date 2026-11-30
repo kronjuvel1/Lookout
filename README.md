@@ -10,7 +10,7 @@ It reads the system through IBM i SQL services and does three things with what i
 
 **Live demo:** https://lookout-one-pi.vercel.app (simulated data, runs entirely in your browser)
 
-Lookout runs three ways from the same container image: on a laptop, on one office server (Docker Compose, deployed by Ansible), or on Kubernetes (Helm chart, deployed to AWS EKS by Terraform and Argo CD). See [Deploying to Kubernetes and AWS](#deploying-to-kubernetes-and-aws).
+Lookout runs from the same container image on a laptop, on one office server (Docker Compose, deployed by Ansible), on a free single-node k3s server ([lite environment](docs/lite.md)), or on AWS EKS (Terraform and Argo CD). See [Deploying to Kubernetes and AWS](#deploying-to-kubernetes-and-aws).
 
 Lookout only reads from IBM i. It never changes anything on the system.
 
@@ -146,6 +146,7 @@ Lookout reads only. To act on what it shows (reply to a message, end or hold a j
 | Piece | Where | What it shows |
 |---|---|---|
 | Helm chart | [`deploy/helm/lookout`](deploy/helm/lookout) | Non-root, read-only root filesystem, NetworkPolicy, ServiceMonitor, PrometheusRule, Grafana dashboard, ExternalSecret, `helm test` |
+| Free live demo | [`deploy/lite`](deploy/lite), [`envs/lite-oci`](infra/terraform/envs/lite-oci), [`envs/lite-aws`](infra/terraform/envs/lite-aws) | One VM: k3s, Argo CD, Let's Encrypt, public read-only Grafana. Oracle Always Free or AWS free plan; booted end to end in CI |
 | AWS infrastructure | [`infra/terraform`](infra/terraform) | VPC across two AZs with flow logs; EKS with KMS-encrypted Secrets, audit logs and access entries; IRSA; Secrets Manager; GitHub OIDC; a budget |
 | GitOps | [`deploy/argocd`](deploy/argocd) | App of apps: External Secrets, kube-prometheus-stack, Lookout, ordered by sync waves |
 | Office server | [`ansible/`](ansible) | RHEL 9: Docker CE, systemd, SELinux labels, firewalld, secrets from Ansible Vault |
@@ -161,7 +162,8 @@ helm test lookout -n lookout
 kubectl -n lookout port-forward svc/lookout 8080:8080
 ```
 
-- [Lookout on AWS](docs/cloud.md): architecture and the step-by-step walkthrough
+- [Free live demo](docs/lite.md): Oracle Cloud Always Free or AWS free plan, one VM
+- [Lookout on AWS](docs/cloud.md): EKS architecture and the step-by-step walkthrough
 - [Architecture decisions](docs/adr/README.md): why one replica, why readiness ignores the IBM i, EKS vs ECS, GitOps, secrets, NAT, OIDC
 - [Cost](docs/cost.md) and how to tear it all down
 - [Security controls](docs/security-controls.md), mapped to SOC 2 criteria (design only, not audited)
