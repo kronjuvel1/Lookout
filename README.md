@@ -63,6 +63,18 @@ The same engine (`public/js/engine.js`) runs in the server against a real IBM i 
 
 ## Quick start
 
+### Requirements
+
+| For | You need |
+|---|---|
+| **Demo / evaluation** | Node.js 20.6+ (no IBM i, no database). Or Docker, for the full stack. |
+| **A live IBM i** | The [IBM i Access ODBC driver](https://www.ibm.com/support/pages/ibm-i-access-client-solutions) on the Lookout host, network access to the partition on port **8471** (the Db2/DRDA server), and a monitor user profile (below). |
+| **Supported releases** | IBM i **7.4** and **7.5** with current Db2 PTF groups are the targets. Most QSYS2 services also exist on **7.3**; if a column is missing on your release, Lookout keeps running and shows the error in the dashboard and log. |
+| **Authorities** | A profile with `*JOBCTL` special authority and `*USE` on the `QSYSOPR` message queue. **Never** `*ALLOBJ`. |
+
+Lookout only ever runs `SELECT` against the system's own QSYS2 services. It cannot change anything on the IBM i.
+
+
 ### 1. Demo on your machine (no IBM i)
 
 ```bash
@@ -95,6 +107,14 @@ Every port is bound to `127.0.0.1`. Put a reverse proxy with sign-in in front be
    ```
 2. `npm install odbc`
 3. Fill in `.env`, then `npm run live`.
+
+**ODBC configuration.** Lookout builds its own connection string from `IBMI_HOST`, `IBMI_USER` and `IBMI_PASSWORD`, so no DSN is required. To set driver options yourself (a non-default driver name, or TLS), use `IBMI_CONNECTION_STRING` instead, for example:
+
+```
+IBMI_CONNECTION_STRING=DRIVER=IBM i Access ODBC Driver;SYSTEM=prod01.example.com;UID=LOOKOUT;PWD=…;SSL=1;
+```
+
+Confirm the driver is installed with `odbcinst -q -d` — you should see `[IBM i Access ODBC Driver]`.
 
 ### Test the connection first
 
@@ -366,6 +386,20 @@ infra/terraform/   AWS: bootstrap (state), modules, envs/demo
 ansible/           office server playbook
 docs/              cloud walkthrough, ADRs, cost, security controls, game day
 ```
+
+## Troubleshooting
+
+| Symptom | Likely cause and fix |
+|---|---|
+| `Can't open lib 'IBM i Access ODBC Driver'` | The driver is not installed or is named differently. Install it (see *Live IBM i without Docker*) and check `odbcinst -q -d`. Override the name with `IBMI_CONNECTION_STRING` if it differs. |
+| Connection refused / timeout | The host database server (port 8471) is unreachable. Check the host name, that the partition is up, and any firewall between Lookout and the IBM i. Start the host servers on the IBM i with `STRHOSTSVR *DATABASE` if they are down. |
+| Signed in but most panels are empty | The monitor profile lacks `*JOBCTL` (you see only your own jobs) or `*USE` on `QSYSOPR`. Run `npm run check-ibmi` to see exactly which queries are refused; Collector health shows the same. |
+| `SQL0204 … in QSYS2 type *FILE not found` | A service is missing on your release. Apply the current Db2 PTF group, or accept that panel staying empty on an older release. |
+| Dashboard shows *Demo data* against a real IBM i | `IBMI_HOST`/`IBMI_USER`/`IBMI_PASSWORD` are not set, or `DEMO=1` is forcing demo mode. Fill them in (or unset `DEMO`) and restart. |
+| Browser warns the certificate is untrusted | With `LOOKOUT_TLS=internal`, Caddy issues its own certificate — install its root (see *Office deployment*), or supply a company certificate. |
+| Everyone is signed out after a restart | `SESSION_SECRET` is regenerating each start. Set it to a fixed value (`openssl rand -hex 32`). |
+
+Turn up detail with `LOG_LEVEL=debug`. `npm run check-ibmi` is the fastest way to confirm a live connection and see which services the profile can read.
 
 ## Compatibility
 

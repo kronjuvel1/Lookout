@@ -62,11 +62,23 @@ const JOB_QUEUES = [
 ];
 
 
+// Demo scenarios. Each one adjusts the knobs that drive the dashboard — CPU baseline, how
+// full the system ASP is and how fast it moves, and which operator conditions are live — so
+// the same code tells a different, self-consistent story. "incident" is the default.
+const SCENARIOS = {
+  incident: { label: 'Operator attention', note: 'Inquiry messages and a job in MSGW are waiting on a reply.', cpuBase: 40, aspStart: 80.6, aspDrift: [-0.0004, 0.0006], batchPeak: 91, dayAspRise: 0.68, inquiries: true, msgw: true, queueHeld: true },
+  healthy: { label: 'All clear', note: 'Every metric is inside its threshold.', cpuBase: 27, aspStart: 61, aspDrift: [-0.0003, 0.0004], batchPeak: 71, dayAspRise: 0.12, inquiries: false, msgw: false, queueHeld: false },
+  batch: { label: 'Heavy batch', note: 'The nightly batch is running long and a job queue is held.', cpuBase: 57, aspStart: 74, aspDrift: [-0.0003, 0.0006], batchPeak: 96, dayAspRise: 0.3, inquiries: false, msgw: false, queueHeld: true },
+  capacity: { label: 'Storage pressure', note: 'System ASP is near its threshold and climbing.', cpuBase: 34, aspStart: 89.3, aspDrift: [0.0008, 0.0018], batchPeak: 86, dayAspRise: 1.5, inquiries: false, msgw: false, queueHeld: false },
+};
+export const DEMO_SCENARIOS = Object.entries(SCENARIOS).map(([key, v]) => ({ key, label: v.label, note: v.note }));
+
 const MIN = 60e3, HOUR = 60 * MIN;
 const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
 const QUERY_SHARE = { system: 0.12, release: 0.03, jobs: 0.42, messages: 0.16, disks: 0.08, subsystems: 0.1, jobQueues: 0.09 };
 
-export function createDemo() {
+export function createDemo(scenarioKey = 'incident') {
+  const sc = SCENARIOS[scenarioKey] || SCENARIOS.incident;
   let jobNumber = 418200;
   const nextNumber = () => String(jobNumber += Math.floor(rand(1, 40))).padStart(6, '0');
 
@@ -86,13 +98,14 @@ export function createDemo() {
   const msgwJob = jobs.find((j) => j.name === 'INVSYNC');
   const writerJob = jobs.find((j) => j.name === 'QPRTJOB');
   writerJob.status = 'RUN';
+  if (!sc.msgw) msgwJob.status = 'DEQW';
 
   const now = Date.now();
   const messages = [
-    { key: 'A1', id: 'CPA5305', type: 'INQUIRY', severity: 99, needsReply: true,
+    { key: 'A1', id: 'CPA5305', type: 'INQUIRY', severity: 99, needsReply: sc.inquiries,
       text: 'Record not added. Member INVTRN is full. (C I)',
       time: now - 23 * MIN, fromUser: msgwJob.user, fromJob: `${msgwJob.number}/${msgwJob.user}/${msgwJob.name}` },
-    { key: 'A2', id: 'CPA3394', type: 'INQUIRY', severity: 99, needsReply: true,
+    { key: 'A2', id: 'CPA3394', type: 'INQUIRY', severity: 99, needsReply: sc.inquiries,
       text: 'Load form type *STD device PRT01 writer PRT01. (H I G C)',
       time: now - 7 * MIN, fromUser: 'MSANTOS', fromJob: `${writerJob.number}/QSPLJOB/PRT01` },
     { key: 'A3', id: 'CPI0953', type: 'INFORMATIONAL', severity: 80, needsReply: false,
@@ -115,33 +128,35 @@ export function createDemo() {
   }));
 
   // CPU walks around a slowly moving baseline with occasional bursts.
-  let cpu = 40, base = 40, burst = 0;
+  let cpu = sc.cpuBase, base = sc.cpuBase, burst = 0;
   const stepCpu = () => {
-    base = clamp(base + rand(-1.2, 1.2), 22, 62);
+    base = clamp(base + rand(-1.2, 1.2), sc.cpuBase - 16, sc.cpuBase + 20);
     if (burst <= 0 && Math.random() < 0.03) burst = Math.floor(rand(4, 10));
     const target = burst > 0 ? base + rand(25, 40) : base;
     burst--;
     cpu = clamp(cpu + (target - cpu) * 0.45 + rand(-3, 3), 3, 99);
     return cpu;
   };
-  let aspUsed = 80.6;
+  let aspUsed = sc.aspStart;
 
   function build(t, v) {
     for (const j of jobs) {
       if (j !== msgwJob && Math.random() < 0.15) j.status = pick(j._t.status);
       j._w = j.status === 'RUN' || j._t.weight[1] === 0 ? rand(...j._t.weight) : rand(0, j._t.weight[0] * 0.2 + 0.05);
     }
-    // The writer is stopped while its forms message is unanswered.
-    writerJob.status = 'MSGW';
+    // The writer is stopped while its forms message is unanswered (incident scenario only).
+    if (sc.msgw) writerJob.status = 'MSGW';
+    else if (writerJob.status === 'MSGW') writerJob.status = 'RUN';
     const totalW = jobs.reduce((s, j) => s + j._w, 0) || 1;
     for (const j of jobs) {
       j.cpuPct = +(v * 0.94 * (j._w / totalW)).toFixed(2);
       j.cpuTimeMs += Math.floor(j.cpuPct * 50 * SYSTEM.cpus);
       j.diskIO += Math.floor(j.cpuPct * rand(5, 40));
     }
-    msgwJob.status = 'MSGW'; msgwJob.cpuPct = 0; writerJob.cpuPct = 0;
+    if (sc.msgw) { msgwJob.status = 'MSGW'; msgwJob.cpuPct = 0; writerJob.cpuPct = 0; }
+    else if (msgwJob.status === 'MSGW') msgwJob.status = 'DEQW';
 
-    aspUsed = clamp(aspUsed + rand(-0.0004, 0.0006), 60, 98);
+    aspUsed = clamp(aspUsed + rand(...sc.aspDrift), 55, 98);
     for (const d of disks) {
       d.pctUsed = clamp(d.pctUsed + rand(-0.02, 0.03), 40, 99);
       d.busyPct = clamp(d.busyPct + rand(-3, 3) + (v > 70 ? 2 : 0), 0.5, 55);
@@ -166,10 +181,10 @@ export function createDemo() {
         tempStorageMB: Math.round(jobs.reduce((s, j) => s + j.tempMB, 0) + 14_200),
       },
       jobs: jobs.map(({ _t, _w, ...j }) => ({ ...j })),
-      messages: messages.map((m) => ({ ...m })),
+      messages: messages.filter((m) => sc.inquiries || (m.id !== 'CPA5305' && m.id !== 'CPA3394')).map((m) => ({ ...m })),
       disks: disks.map((d) => ({ ...d, pctUsed: +d.pctUsed.toFixed(2), busyPct: +d.busyPct.toFixed(1) })),
       subsystems: SUBSYSTEMS.map((s) => ({ ...s, active: s.status === 'ACTIVE' ? (activeBySbs[s.name] || 0) : 0 })),
-      jobQueues: JOB_QUEUES.map((q) => ({ ...q, waiting: waitingJobs[q.name] || 0 })),
+      jobQueues: JOB_QUEUES.map((q) => ({ ...q, status: q.name === 'ORDERSJQ' ? (sc.queueHeld ? 'HELD' : 'RELEASED') : q.status, waiting: waitingJobs[q.name] || 0 })),
     };
   }
 
@@ -191,9 +206,9 @@ export function createDemo() {
     const cpuAt = (t) => {
       const h = hourOf(t);
       walk = clamp(walk + gauss() * 1.2, -8, 8);
-      let v = 30 + walk;
+      let v = (sc.cpuBase - 13) + walk;
       if (h >= 8 && h < 18) v += 12 + 6 * Math.sin(((h - 8) / 10) * Math.PI);
-      if (h >= 1 && h < 2.4) v = 91 + gauss() * 1.6; // nightly batch window
+      if (h >= 1 && h < 2.4) v = sc.batchPeak + gauss() * 1.6; // nightly batch window
       if (h >= 11.5 && h < 11.8) v += 28;
       return clamp(v, 4, 99);
     };
@@ -204,9 +219,9 @@ export function createDemo() {
       const h = hourOf(t);
       points.push({
         t, cpu: +cpuAt(t).toFixed(1),
-        asp: +(79.75 + 0.15 * (i / total) + 0.68 * Math.max(0, (t - (end - 80 * MIN)) / (80 * MIN)) + gauss() * 0.01).toFixed(2),
+        asp: +((sc.aspStart - 0.83) + 0.15 * (i / total) + sc.dayAspRise * Math.max(0, (t - (end - 80 * MIN)) / (80 * MIN)) + gauss() * 0.01).toFixed(2),
         active: Math.round(236 + (h >= 8 && h < 18 ? 22 : 0) + (h >= 1 && h < 2.4 ? 9 : 0) + gauss() * 3),
-        msgw: t >= msgwFrom && t < msgwTo ? 1 : 0, replies: t >= msgwFrom && t < msgwTo ? 1 : 0,
+        msgw: sc.msgw && t >= msgwFrom && t < msgwTo ? 1 : 0, replies: sc.msgw && t >= msgwFrom && t < msgwTo ? 1 : 0,
       });
     }
     // Last ten minutes at the live refresh rate, easing into the live CPU walk.
@@ -214,7 +229,9 @@ export function createDemo() {
     for (let t = end - 10 * MIN; t < end; t += 5000) {
       const f = (t - (end - 10 * MIN)) / (10 * MIN);
       const msgw = t >= end - 24 * MIN ? 1 : 0;
-      points.push({ t, cpu: +clamp(join + (cpu - join) * f + gauss() * 3, 3, 99).toFixed(1), asp: +(79.9 + 0.68 * ((t - (end - 80 * MIN)) / (80 * MIN))).toFixed(2), active: 251, msgw: msgw + (t >= end - 7 * MIN ? 1 : 0), replies: (t >= end - 23 * MIN ? 1 : 0) + (t >= end - 7 * MIN ? 1 : 0) });
+      const liveMsgw = sc.msgw ? msgw + (t >= end - 7 * MIN ? 1 : 0) : 0;
+      const liveReplies = sc.msgw ? (t >= end - 23 * MIN ? 1 : 0) + (t >= end - 7 * MIN ? 1 : 0) : 0;
+      points.push({ t, cpu: +clamp(join + (cpu - join) * f + gauss() * 3, 3, 99).toFixed(1), asp: +(sc.aspStart + 0.05).toFixed(2), active: 251, msgw: liveMsgw, replies: liveReplies });
     }
     for (let t = start; t < end; t += 30e3) {
       const outage = t >= outageAt && t < outageAt + 3 * MIN;
@@ -240,14 +257,19 @@ export function createDemo() {
     const mj = `${msgwJob.number}/${msgwJob.user}/${msgwJob.name}`;
     const wj = `${writerJob.number}/${writerJob.user}/${writerJob.name}`;
     const aspCross = points.find((p) => p.asp > 80)?.t ?? end - 64 * MIN;
-    const alerts = [
-      firing('IBMiInquiryWaiting', 'critical', 'A1', { msgid: 'CPA5305', job: mj }, `CPA5305: ${messages[0].text}`, end - 23 * MIN, 2 * MIN),
-      firing('IBMiInquiryWaiting', 'critical', 'A2', { msgid: 'CPA3394', job: messages[1].fromJob }, `CPA3394: ${messages[1].text}`, end - 7 * MIN, 2 * MIN),
-      firing('IBMiJobInMSGW', 'warning', mj, { job: mj, subsystem: 'ORDERS' }, `${msgwJob.name} is stopped and waiting on a message.`, end - 24 * MIN, 5 * MIN),
-      firing('IBMiJobInMSGW', 'warning', wj, { job: wj, subsystem: 'QSPL' }, `${writerJob.name} is stopped and waiting on a message.`, end - 7 * MIN, 5 * MIN),
-      firing('IBMiASPWarning', 'warning', '', {}, 'System ASP is 80.6% full, over the 80% threshold.', aspCross, 15 * MIN),
-      firing('IBMiJobQueueHeld', 'warning', 'APPLIB/ORDERSJQ', { queue: 'APPLIB/ORDERSJQ' }, 'APPLIB/ORDERSJQ is held with 3 jobs waiting.', end - 2 * HOUR, 15 * MIN),
-    ];
+    // Seed exactly the alerts this scenario's live data will keep firing, so nothing flickers.
+    const alerts = [];
+    if (sc.inquiries) {
+      alerts.push(firing('IBMiInquiryWaiting', 'critical', 'A1', { msgid: 'CPA5305', job: mj }, `CPA5305: ${messages[0].text}`, end - 23 * MIN, 2 * MIN));
+      alerts.push(firing('IBMiInquiryWaiting', 'critical', 'A2', { msgid: 'CPA3394', job: messages[1].fromJob }, `CPA3394: ${messages[1].text}`, end - 7 * MIN, 2 * MIN));
+    }
+    if (sc.msgw) {
+      alerts.push(firing('IBMiJobInMSGW', 'warning', mj, { job: mj, subsystem: 'ORDERS' }, `${msgwJob.name} is stopped and waiting on a message.`, end - 24 * MIN, 5 * MIN));
+      alerts.push(firing('IBMiJobInMSGW', 'warning', wj, { job: wj, subsystem: 'QSPL' }, `${writerJob.name} is stopped and waiting on a message.`, end - 7 * MIN, 5 * MIN));
+    }
+    if (sc.aspStart > 90) alerts.push(firing('IBMiASPCritical', 'critical', '', {}, `System ASP is ${sc.aspStart.toFixed(1)}% full.`, end - 30 * MIN, 5 * MIN));
+    else if (sc.aspStart > 80) alerts.push(firing('IBMiASPWarning', 'warning', '', {}, `System ASP is ${sc.aspStart.toFixed(1)}% full, over the 80% threshold.`, aspCross, 15 * MIN));
+    if (sc.queueHeld) alerts.push(firing('IBMiJobQueueHeld', 'warning', 'APPLIB/ORDERSJQ', { queue: 'APPLIB/ORDERSJQ' }, 'APPLIB/ORDERSJQ is held with 3 jobs waiting.', end - 2 * HOUR, 15 * MIN));
     return { points, runs, alerts, resolved };
   }
 

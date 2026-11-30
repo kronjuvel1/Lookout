@@ -80,6 +80,12 @@
   background-repeat: no-repeat; background-position: right 10px center;
 }
 .popup select:hover, select.popup:hover { background-color: color-mix(in srgb, var(--fill) 150%, transparent); }
+
+/* Demo scenario picker (only shown in demo mode). */
+.scenario { position: relative; display: inline-flex; align-items: center; }
+.scenario .scenario-tag { display: inline-flex; align-items: center; height: 32px; padding: 0 8px; border-radius: 9px 0 0 9px; background: color-mix(in srgb, var(--orange) 20%, var(--fill)); color: var(--orange); font-size: 11px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; }
+.scenario select { border-radius: 0 9px 9px 0; }
+
 .sb-open { display: none; }
 
 /* Collapsed sidebar: an icon rail. Labels stay for screen readers. */
@@ -343,6 +349,8 @@ td.crit { color: var(--red); font-weight: 600; }
   .entering .sidebar { animation: none; }
   .toolbar { padding: 0 12px; }
   .updated { display: none; }
+  .scenario .scenario-tag { display: none; }
+  .scenario select { border-radius: 9px; }
   .titlebar h1 { font-size: 30px; }
   .rings { flex-direction: column; align-items: flex-start; }
   .rings svg { width: 150px; height: 150px; }
