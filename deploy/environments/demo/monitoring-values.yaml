@@ -1,0 +1,71 @@
+# kube-prometheus-stack for the demo cluster.
+fullnameOverride: kps
+
+prometheus:
+  prometheusSpec:
+    # Pick up every ServiceMonitor and PrometheusRule, not only this release's.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    retention: 15d
+    retentionSize: 15GB
+    resources:
+      requests: { cpu: 100m, memory: 512Mi }
+      limits: { memory: 1536Mi }
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: gp3
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests:
+              storage: 20Gi
+
+alertmanager:
+  alertmanagerSpec:
+    resources:
+      requests: { cpu: 10m, memory: 64Mi }
+  # Same routing idea as ops/alertmanager/alertmanager.yml: page on critical, and
+  # silence everything else about the IBM i while it is unreachable.
+  config:
+    route:
+      receiver: "null"
+      group_by: [alertname, system]
+      routes:
+        - receiver: "null"
+          matchers: [alertname = "Watchdog"]
+    inhibit_rules:
+      - source_matchers: [alertname = "IBMiDown"]
+        target_matchers: [alertname =~ "IBMi.+"]
+        equal: [system]
+    receivers:
+      - name: "null"
+
+grafana:
+  fullnameOverride: grafana
+  admin:
+    # Created by platform/grafana-admin.yaml from Secrets Manager.
+    existingSecret: grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
+  persistence:
+    enabled: true
+    storageClassName: gp3
+    size: 2Gi
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      searchNamespace: ALL
+  resources:
+    requests: { cpu: 20m, memory: 128Mi }
+
+# EKS runs these on the managed control plane, where they cannot be scraped.
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeEtcd:
+  enabled: false
+kubeProxy:
+  enabled: false
