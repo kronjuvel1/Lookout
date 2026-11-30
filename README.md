@@ -51,7 +51,7 @@ The same engine (`public/js/engine.js`) runs in the server against a real IBM i 
 | Area | What you get |
 |---|---|
 | Landing page | `/` introduces Lookout with a live preview; `/app` is the dashboard |
-| Dashboard | Light, dark or automatic appearance, a collapsible sidebar (icon rail on desktop, drawer on phones). Systems (a fleet overview grouped by environment, with per-partition drill-down), Overview with system status and vital-sign gauges, Alerts with runbooks, Incidents (acknowledge, assign, note, resolve, silence), Trends (1 h, 6 h, 24 h), Capacity planning (ASP growth rate and days-to-threshold forecast for 80/90/95%), Active jobs with top-CPU / longest-running / MSGW / LCKW insights, Operator messages, Storage, Subsystems and queues, System history, HA / MIMIX, Backups, Collector health |
+| Dashboard | Light, dark or automatic appearance, a collapsible sidebar (icon rail on desktop, drawer on phones). Systems (a fleet overview grouped by environment, with per-partition drill-down), Overview with system status and vital-sign gauges, Alerts with runbooks, Incidents (acknowledge, assign, note, resolve, silence), Trends (1 h, 6 h, 24 h), Capacity planning (ASP growth rate and days-to-threshold forecast for 80/90/95%), Active jobs with top-CPU / longest-running / MSGW / LCKW insights, Operator messages, Storage, Subsystems and queues, System history, HA / MIMIX, Backups, Audit log, Users, Collector health |
 | Reports | Excel workbooks with native charts and live formulas, or CSV, for any period from one day to three months, at 5 minutes to 6 hours per row. Built in the browser on the demo, and by the server at `/api/report` |
 | Metrics | 30+ Prometheus metric families for IBM i and for Lookout itself, written to the text exposition format with no dependencies |
 | Alerting | 10 IBM i rules built in, mirrored as Prometheus rules, plus SLO burn-rate alerts. Alertmanager config with severity routing and inhibition |
@@ -59,6 +59,7 @@ The same engine (`public/js/engine.js`) runs in the server against a real IBM i 
 | Capacity & job analytics | System ASP growth rate and an estimated days-to-threshold forecast (80/90/95%) from recent history, shown with the data period and fit confidence and never as a guarantee. Active jobs surfaces top-CPU, longest-running, high-temp and MSGW/LCKW jobs, with run time and long-running batch flagged |
 | Multi-system | A Systems view watches several IBM i partitions at once: an infrastructure health summary, environment groups (PROD/UAT/DEV/TEST/DR), per-partition cards with status and key metrics, a side-by-side comparison, and drill-down into any one. The static demo ships a five-partition fleet; a server instance monitors its configured IBM i, and a per-system collector is the next step |
 | IBM i infrastructure | **System history** (OS and PTF levels, IPLs, and a maintenance timeline), **HA / MIMIX** (replication role, data groups, lag and backlog), and **Backups** (save history, schedule and coverage). Fully worked in the demo; on a server these read from QHST and `QSYS2.PTF_INFO` / `GROUP_PTF_INFO` (history), MIMIX (HA), and BRMS (backups) — the views show exactly what each needs when it isn't wired up |
+| Security & access | Sign-in (scrypt password hashes, HMAC session cookies, a login rate limit) with **roles**: administrators can act, read-only viewers can't (incident changes return 403). A **Users** view lists accounts and roles, and an **Audit log** records sign-ins, incident changes and exports — in memory, and in a file when `LOOKOUT_AUDIT_FILE` is set. IBM i credentials are never sent to the browser |
 | Dashboards | A Grafana dashboard provisioned automatically, including a 3-day forecast of the system ASP |
 | Reliability | Background collector, query timeouts, reconnect on failure, graceful shutdown, liveness and readiness probes |
 | Logging | Structured JSON logs, one object per line, with request timing |
@@ -259,6 +260,8 @@ To try it without a server: `npm run sample-report` writes a week of demo data a
 | `METRICS_DENY_PROXIED` | | `true` answers 404 to `/metrics` requests that carry `X-Forwarded-For` or `Forwarded`, so an ingress does not publish metrics (the Helm chart sets it) |
 | `DEMO` | | `1` forces demo data |
 | `LOOKOUT_INCIDENTS_FILE` | | Path where incident state (acknowledgements, notes, resolutions) is saved. Unset keeps it in memory for the life of the process. Set it to a writable/mounted path to persist across restarts (the production container runs read-only) |
+| `LOOKOUT_ADMINS` | | Comma-separated user names who are administrators. Unset means every signed-in user is an administrator; once set, everyone else is a read-only viewer |
+| `LOOKOUT_AUDIT_FILE` | | Path where the audit log is persisted. Unset keeps it in memory. Set it to a writable/mounted path to keep history across restarts |
 
 ## Endpoints
 
@@ -272,6 +275,8 @@ To try it without a server: `npm run sample-report` writes a week of demo data a
 | `/api/snapshot` | Current state, alerts and health as JSON |
 | `/api/history?range=1h\|6h\|24h` | Bucketed history for charts |
 | `/api/incidents` | Incident state as JSON (GET); POST the full state to save it. Lookout's own workflow data — never touches the IBM i |
+| `/api/audit` | Recent audit entries as JSON (administrators only) |
+| `/api/users` | Accounts and their roles as JSON (administrators only) |
 | `/api/report?period=7d&interval=60&format=xlsx&tz=…` | A report file. `period`: today, yesterday, 7d, 30d, month, lastMonth or custom with `from` and `to` (YYYY-MM-DD). `interval` in minutes: 5, 15, 30, 60, 180 or 360. `format`: xlsx or csv |
 | `/api/report/data?…` | The raw samples behind a report, as JSON (the dashboard builds the file from these) |
 

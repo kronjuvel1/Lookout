@@ -14,6 +14,7 @@ import { log } from './log.js';
 import { createAuth, parseUsers, readCookie } from './auth.js';
 import { createReports } from './report.js';
 import { createIncidentStore } from './incidents.js';
+import { createAuditLog } from './audit.js';
 import { randomBytes } from 'node:crypto';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -38,8 +39,9 @@ const METRICS_DENY_PROXIED = env.METRICS_DENY_PROXIED === '1' || env.METRICS_DEN
 
 // ---------- sign-in ----------
 let auth = null;
+let users = new Map();
 try {
-  const users = parseUsers(env.LOOKOUT_USERS || '');
+  users = parseUsers(env.LOOKOUT_USERS || '');
   if (users.size) {
     let secret = env.SESSION_SECRET;
     if (!secret || secret.length < 32) {
@@ -119,6 +121,12 @@ const engine = createEngine({ source, version });
 if (demo) engine.seed(demo.backfill());
 const reports = createReports({ engine, live: LIVE, prometheusUrl: PROMETHEUS_URL, version, log });
 const incidents = createIncidentStore({ file: env.LOOKOUT_INCIDENTS_FILE || null, log });
+const admins = new Set((env.LOOKOUT_ADMINS || '').split(',').map((x) => x.trim()).filter(Boolean));
+// With no admin list every signed-in user is an admin (nothing changes for existing setups);
+// once LOOKOUT_ADMINS is set, everyone else is a read-only viewer.
+const roleOf = (u) => (!u ? null : (!admins.size || admins.has(u)) ? 'admin' : 'viewer');
+const audit = createAuditLog({ file: env.LOOKOUT_AUDIT_FILE || null, log });
+audit.record({ action: 'server.start', detail: `Lookout ${version} started` });
 
 // ---------- Alertmanager (optional) ----------
 let am = { configured: Boolean(ALERTMANAGER_URL), ok: null, error: null, alerts: [] };
@@ -226,17 +234,21 @@ const server = createServer(async (req, res) => {
     const r = await auth.login(body.username, body.password, client);
     if (!r.ok) {
       log.warn('sign-in failed', { user: String(body.username || '').slice(0, 32), client, status: r.status });
+      audit.record({ user: String(body.username || '').slice(0, 32), client, action: 'auth.login_failed', detail: `status ${r.status}` });
       return json(res, r.status, { error: r.error });
     }
     log.info('signed in', { user: r.user, client });
-    return send(res, 200, JSON.stringify({ ok: true, user: r.user }), 'application/json', { 'set-cookie': sessionCookie(req, r.token, Math.floor(auth.ttlMs / 1000)) });
+    audit.record({ user: r.user, role: roleOf(r.user), client, action: 'auth.login', detail: 'Signed in' });
+    return send(res, 200, JSON.stringify({ ok: true, user: r.user, role: roleOf(r.user) }), 'application/json', { 'set-cookie': sessionCookie(req, r.token, Math.floor(auth.ttlMs / 1000)) });
   }
   if (url.pathname === '/auth/logout' && isPost) {
     if (!sameOrigin(req)) return json(res, 403, { error: 'Refused.' });
+    const who = auth ? auth.check(readCookie(req.headers.cookie, SESSION_COOKIE)) : null;
+    if (who) audit.record({ user: who, role: roleOf(who), client: clientOf(req), action: 'auth.logout', detail: 'Signed out' });
     return send(res, 204, '', 'text/plain', { 'set-cookie': sessionCookie(req, '', 0) });
   }
   const user = auth ? auth.check(readCookie(req.headers.cookie, SESSION_COOKIE)) : null;
-  if (url.pathname === '/auth/me') return json(res, 200, { auth: Boolean(auth), user });
+  if (url.pathname === '/auth/me') return json(res, 200, { auth: Boolean(auth), user, role: roleOf(user) });
   if (url.pathname === '/login' || url.pathname === '/login.html') {
     if (!auth || user) return send(res, 302, '', 'text/plain', { location: '/' });
     return send(res, 200, await readFile(join(ROOT, 'login.html')), TYPES['.html']);
@@ -275,11 +287,22 @@ const server = createServer(async (req, res) => {
     case '/api/incidents': {
       // Lookout's own incident workflow state. This never touches the IBM i.
       if (isPost) {
+        if (auth && roleOf(user) !== 'admin') return json(res, 403, { error: 'Read-only access: incident changes need an administrator.' });
         let body;
         try { body = await readJson(req); } catch { return json(res, 400, { error: 'Bad incident data.' }); }
-        return json(res, 200, incidents.set(body));
+        const saved = incidents.set(body);
+        audit.record({ user, role: roleOf(user), client: clientOf(req), action: 'incidents.update', detail: `${(body.overlay && Object.keys(body.overlay).length) || 0} incidents tracked` });
+        return json(res, 200, saved);
       }
       return json(res, 200, incidents.get());
+    }
+    case '/api/audit': {
+      if (auth && roleOf(user) !== 'admin') return json(res, 403, { error: 'Administrators only.' });
+      return json(res, 200, { entries: audit.list(200) });
+    }
+    case '/api/users': {
+      if (auth && roleOf(user) !== 'admin') return json(res, 403, { error: 'Administrators only.' });
+      return json(res, 200, { users: [...users.keys()].map((name) => ({ name, role: roleOf(name) })) });
     }
   }
 

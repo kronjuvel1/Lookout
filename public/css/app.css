@@ -564,3 +564,12 @@ tr.active td { background: color-mix(in srgb, var(--blue) 7%, transparent); }
 .bk-last b { font: 600 17px var(--display); }
 .bk-last span { color: var(--label-2); font-size: 13px; }
 @media (max-width: 600px) { .tl-top { flex-direction: column; gap: 0; } }
+
+/* ---------- Access & audit ---------- */
+.role-tag { font-size: 10px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; padding: 1px 5px; border-radius: 5px; margin-left: 2px; }
+.role-tag.admin { color: var(--blue); background: color-mix(in srgb, var(--blue) 14%, transparent); }
+.role-tag.viewer { color: var(--label-2); background: var(--fill); }
+.audit-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 8px; vertical-align: middle; background: var(--label-3); }
+.audit-dot.ok { background: var(--green); }
+.audit-dot.warn { background: var(--orange); }
+.audit-dot.info { background: var(--blue); }

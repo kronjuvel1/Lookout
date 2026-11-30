@@ -4,7 +4,7 @@ import { RUNBOOKS } from './rules.js';
 import { themeMenu } from './theme.js';
 import { dateRangePicker } from './daterange.js';
 import { createIncidentStore } from './incidents.js';
-import { systemHistory, haStatus, backupStatus } from './demo-ops.js';
+import { systemHistory, haStatus, backupStatus, demoUsers, demoAudit } from './demo-ops.js';
 
 // ---------- state ----------
 const store = (() => { try { return window.localStorage; } catch { return null; } })();
@@ -29,9 +29,10 @@ const NAV = [
   ['IBM i', [['jobs', 'Active jobs'], ['messages', 'Operator messages'], ['storage', 'Storage'], ['work', 'Subsystems and queues']]],
   ['Infrastructure', [['history', 'System history'], ['ha', 'HA / MIMIX'], ['backup', 'Backups']]],
   ['Reports', [['reports', 'Export data']]],
+  ['Access', [['audit', 'Audit log'], ['users', 'Users']]],
   ['Platform', [['health', 'Collector health']]],
 ];
-const NAV_ICON = { systems: 'systems', overview: 'overview', alerts: 'alerts', incidents: 'incidents', trends: 'trends', capacity: 'capacity', history: 'history', ha: 'ha', backup: 'backup', jobs: 'jobs', messages: 'messages', storage: 'storage', work: 'work', reports: 'report', health: 'health' };
+const NAV_ICON = { systems: 'systems', overview: 'overview', alerts: 'alerts', incidents: 'incidents', trends: 'trends', capacity: 'capacity', history: 'history', ha: 'ha', backup: 'backup', audit: 'audit', users: 'users', jobs: 'jobs', messages: 'messages', storage: 'storage', work: 'work', reports: 'report', health: 'health' };
 
 const ALERT_TITLES = {
   IBMiDown: 'IBM i unreachable', LookoutNotScraped: 'Lookout not scraped', IBMiInquiryWaiting: 'Inquiry message waiting',
@@ -287,7 +288,9 @@ function alertRow(a, compact = false) {
 }
 
 // ---------- incidents ----------
-const incActor = () => (S.me && S.me.name) || 'operator';
+const incActor = () => (S.me && S.me.user) || 'operator';
+// Read-only viewers can't take incident actions; demo (no sign-in) acts as an admin.
+const canAct = () => !(S.me && S.me.role === 'viewer');
 const SEV_GLYPH = { critical: 'critical', warning: 'warning', informational: 'info' };
 const sevWord = (s) => ({ critical: 'Critical', warning: 'Warning', informational: 'Informational' }[s] || s);
 
@@ -320,7 +323,7 @@ function incidentNotes(i) {
 }
 
 function incidentActions(i) {
-  if (i.kind === 'message') return '';
+  if (i.kind === 'message' || !canAct()) return '';
   const btn = (action, label, extra = '') => `<button type="button" class="inc-btn" data-inc="${esc(i.key)}" data-action="${action}" ${extra}>${esc(label)}</button>`;
   const live = i.status !== 'resolved';
   const out = [];
@@ -376,6 +379,7 @@ async function onIncidentAction(e) {
   if (e.type === 'keydown' && !(e.key === 'Enter' || e.key === ' ')) return;
   if (e.type === 'keydown') e.preventDefault();
   const key = t.dataset.inc, action = t.dataset.action, s = S.incStore; if (!s) return;
+  if (action !== 'toggle' && !canAct()) return;
   if (action === 'toggle') { if (S.openIncidents.has(key)) S.openIncidents.delete(key); else S.openIncidents.add(key); }
   else if (action === 'ack') await s.acknowledge(key);
   else if (action === 'unack') await s.unacknowledge(key);
@@ -800,6 +804,20 @@ const VIEWS = {
     update() { renderBackup(); },
   },
 
+  audit: {
+    title: () => 'Audit log',
+    subtitle: () => 'Security-relevant actions — sign-ins, incident changes and exports.',
+    mount(el) { el.innerHTML = `<div id="audit"></div>`; },
+    update() { renderAudit(); },
+  },
+
+  users: {
+    title: () => 'Users',
+    subtitle: () => 'Accounts and their access level.',
+    mount(el) { el.innerHTML = `<div id="users"></div>`; },
+    update() { renderUsers(); },
+  },
+
   health: {
     title: () => 'Collector health',
     subtitle: () => 'How well Lookout itself is doing its job, measured against its service level objectives.',
@@ -912,6 +930,39 @@ function opsSys() {
 }
 function opsNotice(title, body) {
   return `<section class="card ops-notice">${icon('info', 22)}<div><h2>${esc(title)}</h2><p>${esc(body)}</p></div><span class="ops-tag">Needs live integration</span></section>`;
+}
+
+async function renderAudit() {
+  const host = $('#audit'); if (!host) return;
+  let entries;
+  if (S.provider?.kind === 'demo') { entries = demoAudit(); }
+  else if (S.me && S.me.role === 'viewer') { host.innerHTML = `<section class="card">${empty('info', 'Administrators only', 'The audit log is visible to administrators.')}</section>`; return; }
+  else {
+    try { const r = await fetch('api/audit', { cache: 'no-store' }); if (!r.ok) throw new Error(); entries = (await r.json()).entries; }
+    catch { host.innerHTML = opsNotice('Audit log', 'Records sign-ins, incident changes and exports on the server, in memory and in LOOKOUT_AUDIT_FILE when set. Shown here when signed in as an administrator.'); return; }
+  }
+  const catOf = (e) => e.cat || (e.action.includes('failed') ? 'warn' : e.action.includes('login') || e.action.includes('update') ? 'ok' : 'info');
+  host.innerHTML = `<section class="card"><div class="card-head"><h2>Recent activity</h2><p>${entries.length} entries</p></div>
+    <div class="scroll"><table class="stack"><thead><tr><th>When</th><th>User</th><th>Action</th><th>Detail</th><th>From</th></tr></thead><tbody>
+    ${entries.map((e) => `<tr><td>${esc(dayTime(e.t))}</td><td class="mono">${esc(e.user || '—')}${e.role ? ` <span class="role-tag ${esc(e.role)}">${esc(e.role)}</span>` : ''}</td><td><span class="audit-dot ${catOf(e)}"></span>${esc(e.action)}</td><td>${esc(e.detail || '')}</td><td class="mono">${esc(e.client || '—')}</td></tr>`).join('')}
+    </tbody></table></div></section>`;
+}
+
+async function renderUsers() {
+  const host = $('#users'); if (!host) return;
+  let list;
+  if (S.provider?.kind === 'demo') { list = demoUsers(); }
+  else if (S.me && S.me.role === 'viewer') { host.innerHTML = `<section class="card">${empty('info', 'Administrators only', 'User management is visible to administrators.')}</section>`; return; }
+  else {
+    try { const r = await fetch('api/users', { cache: 'no-store' }); if (!r.ok) throw new Error(); list = (await r.json()).users; }
+    catch { host.innerHTML = opsNotice('Users', 'Accounts come from LOOKOUT_USERS and administrators from LOOKOUT_ADMINS. Shown here when signed in as an administrator.'); return; }
+  }
+  host.innerHTML = `<section class="card"><div class="card-head"><h2>Accounts</h2><p>${list.filter((u) => u.role === 'admin').length} admin · ${list.filter((u) => u.role === 'viewer').length} read-only</p></div>
+    <div class="scroll"><table class="stack"><thead><tr><th>User</th><th>Access</th><th>Note</th></tr></thead><tbody>
+    ${list.map((u) => `<tr><td class="mono">${esc(u.name)}</td><td>${u.role === 'admin' ? badge('ok', 'Administrator') : badge('pending', 'Read-only')}</td><td>${esc(u.note || '')}</td></tr>`).join('')}
+    </tbody></table></div>
+    <p class="note" style="margin-top:14px">Accounts live in <span class="mono">LOOKOUT_USERS</span> and administrators in <span class="mono">LOOKOUT_ADMINS</span>; add one with <span class="mono">npm run add-user</span>. Passwords are scrypt-hashed and never sent to the browser.</p>
+  </section>`;
 }
 
 function renderHistory() {
@@ -1178,7 +1229,8 @@ function renderAccount() {
   const me = S.me;
   if (!me?.auth || !me.user) { el.hidden = true; return; }
   el.hidden = false;
-  el.innerHTML = `<span class="avatar" aria-hidden="true">${esc(me.user.slice(0, 1).toUpperCase())}</span><div class="grow"><p class="who">${esc(me.user)}</p><p class="role">Signed in</p></div><button type="button" class="signout" id="signout">Sign out</button>`;
+  const roleLabel = me.role === 'viewer' ? 'Read-only viewer' : me.role === 'admin' ? 'Administrator' : 'Signed in';
+  el.innerHTML = `<span class="avatar" aria-hidden="true">${esc(me.user.slice(0, 1).toUpperCase())}</span><div class="grow"><p class="who">${esc(me.user)}</p><p class="role">${esc(roleLabel)}</p></div><button type="button" class="signout" id="signout">Sign out</button>`;
   $('#signout').addEventListener('click', async () => {
     try { await fetch('auth/logout', { method: 'POST' }); } catch {}
     location.href = '/login';

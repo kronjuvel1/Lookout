@@ -68,6 +68,8 @@ const P = {
   history: '<circle cx="10" cy="10" r="7"/><path d="M10 6v4l2.6 1.6"/>',
   ha: '<path d="M4 7h9l-2.2-2.2M16 13H7l2.2 2.2"/>',
   backup: '<path d="M3.5 5.5 10 3l6.5 2.5v4C16.5 13.6 13.7 16.2 10 17.3 6.3 16.2 3.5 13.6 3.5 9.5Z"/><path d="M10 8v5M7.6 10.6 10 13l2.4-2.4"/>',
+  audit: '<path d="M5 3.5h7l3 3V16a.5.5 0 0 1-.5.5h-9A.5.5 0 0 1 5 16Z"/><path d="M11.5 3.5V7h3.5M7.5 10.5h5M7.5 13h3"/>',
+  users: '<circle cx="7.5" cy="7.5" r="2.5"/><path d="M3.5 15.5a4 4 0 0 1 8 0"/><path d="M13 6.2a2.3 2.3 0 0 1 0 4.1M14 15.5a4 4 0 0 0-2.3-3.6"/>',
 };
 export const icon = (name, size = 20) => `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name]}</svg>`;
 

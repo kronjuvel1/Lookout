@@ -127,3 +127,41 @@ export function backupStatus(sys) {
     ],
   };
 }
+
+// ---------- access & audit (demo) ----------
+export function demoUsers() {
+  return [
+    { name: 'rsantos', role: 'admin', note: 'You' },
+    { name: 'opsteam', role: 'admin', note: 'Night-shift operations' },
+    { name: 'dba_mike', role: 'viewer', note: 'Database team, read-only' },
+    { name: 'auditor', role: 'viewer', note: 'Compliance, read-only' },
+  ];
+}
+
+export function demoAudit() {
+  const now = Date.now();
+  const admins = ['rsantos', 'opsteam'], viewers = ['dba_mike', 'auditor'];
+  const r = rng('audit');
+  // Actions only an administrator can take, and ones anyone signed in can.
+  const adminKinds = [
+    ['incidents.update', 'Acknowledged an alert', 'ok'], ['incidents.update', 'Resolved an incident', 'ok'],
+    ['incidents.update', 'Silenced an alert for 4h', 'info'], ['report.export', 'Exported a 7-day report', 'ok'],
+  ];
+  const anyKinds = [
+    ['auth.login', 'Signed in', 'ok'], ['auth.logout', 'Signed out', 'info'],
+    ['system.switch', 'Viewed partition UAT01', 'info'], ['report.export', 'Exported a 7-day report', 'ok'],
+  ];
+  const out = [];
+  let t = now - intp(r, 1, 20) * MIN;
+  for (let i = 0; i < 30; i += 1) {
+    if (r() > 0.9) { out.push({ t, user: pick(r, ['unknown', 'svc_batch']), role: null, client: `10.0.${intp(r, 1, 40)}.${intp(r, 2, 254)}`, action: 'auth.login_failed', detail: 'Failed sign-in (status 401)', cat: 'warn' }); }
+    else {
+      const admin = r() > 0.4;
+      const user = admin ? pick(r, admins) : pick(r, viewers);
+      const [action, detail, cat] = pick(r, admin ? adminKinds : anyKinds);
+      out.push({ t, user, role: admin ? 'admin' : 'viewer', client: `10.0.${intp(r, 1, 40)}.${intp(r, 2, 254)}`, action, detail, cat });
+    }
+    t -= intp(r, 4, 180) * MIN;
+  }
+  return out;
+}
