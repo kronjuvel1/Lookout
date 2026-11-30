@@ -1,0 +1,14 @@
+---
+lookout_repo: https://github.com/kronjuvel1/lookout.git
+lookout_version: main
+lookout_dir: /opt/lookout
+lookout_hostname: lookout.local
+lookout_tls: internal
+lookout_ibmi_host: ""
+lookout_ibmi_user: ""
+lookout_ibmi_password: ""
+lookout_collect_interval_ms: 15000
+lookout_users: ""
+lookout_session_secret: ""
+lookout_grafana_admin_password: ""
+lookout_open_firewall: true

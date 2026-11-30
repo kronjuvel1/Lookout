@@ -4,3 +4,15 @@ ops/caddy/certs/*
 !ops/caddy/certs/.gitkeep
 ops/alertmanager/*_url
 ops/alertmanager/*_password
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+terraform.tfvars
+backend.hcl
+crash.log
+# Ansible
+ansible/group_vars/*/vault.yml
+ansible/inventory/office.ini
+ansible/collections/

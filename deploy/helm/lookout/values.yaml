@@ -1,0 +1,131 @@
+# Lookout Helm chart.
+# Lookout runs as ONE collector: every replica would open its own connection to the
+# IBM i and poll it, and alert state and history live in memory. See
+# docs/adr/0001-single-replica-collector.md. Long-term history is Prometheus's job.
+
+image:
+  repository: ghcr.io/kronjuvel1/lookout
+  # Defaults to the chart's appVersion. GitOps environments pin an immutable sha-<commit> tag.
+  tag: ""
+  # Set to pin by digest (sha256:...). Takes precedence over tag.
+  digest: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+# Data source. Leave ibmi.existingSecret empty to run on demo data.
+ibmi:
+  # A Secret with keys IBMI_HOST, IBMI_USER, IBMI_PASSWORD (or IBMI_CONNECTION_STRING).
+  # Created by the ExternalSecret below, or by hand: never put passwords in values files.
+  existingSecret: ""
+  collectIntervalMs: 15000
+  queryTimeoutMs: 10000
+
+# Sign-in. A Secret with keys LOOKOUT_USERS and SESSION_SECRET.
+auth:
+  existingSecret: ""
+  # Refuse to start without users. Turn on for anything reachable from a network.
+  required: false
+  sessionHours: 12
+
+# Pull the secrets above from AWS Secrets Manager with the External Secrets Operator.
+externalSecret:
+  enabled: false
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: aws-secrets-manager
+  # The Secrets Manager secret (a JSON object with the keys listed above).
+  remoteKey: lookout/demo/ibmi
+  # Name of the Kubernetes Secret it creates; used for both ibmi and auth when they are empty.
+  target: lookout-secrets
+
+logLevel: info
+alertmanagerUrl: ""
+grafanaUrl: ""
+extraEnv: []
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+podAnnotations: {}
+podLabels: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000   # the "node" user in the image
+  runAsGroup: 1000
+  fsGroup: 1000
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+
+service:
+  type: ClusterIP
+  port: 8080
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: lookout.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+  # Prometheus scrapes inside the cluster; do not publish /metrics.
+  blockMetrics: true
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 96Mi
+  limits:
+    memory: 256Mi
+
+# Readiness answers "can this pod serve the dashboard?", not "is the IBM i up?".
+# If readiness followed /readyz, the dashboard would vanish exactly when the IBM i
+# is down and operators need it most. IBM i reachability is alerted on instead
+# (IBMiDown, LookoutNotScraped, error-budget burn). See docs/adr/0002-probes.md.
+probes:
+  readinessPath: /healthz
+  livenessPath: /healthz
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+priorityClassName: ""
+
+networkPolicy:
+  enabled: true
+  # Who may reach Lookout on its port. Empty list = any pod in the cluster.
+  ingressFrom: []
+  # Where the IBM i lives. Lookout needs ODBC (8471) and the host server mapper (449).
+  ibmiCidrs: []
+  ibmiPorts: [449, 8471]
+  # Allow HTTPS out (for example to Alertmanager outside the cluster). Off by default.
+  allowEgressHttps: false
+
+metrics:
+  serviceMonitor:
+    enabled: false
+    interval: 15s
+    labels: {}
+  prometheusRule:
+    enabled: false
+    labels: {}
+  grafanaDashboard:
+    enabled: false
+    # kube-prometheus-stack's Grafana sidecar picks up ConfigMaps with this label.
+    labels:
+      grafana_dashboard: "1"

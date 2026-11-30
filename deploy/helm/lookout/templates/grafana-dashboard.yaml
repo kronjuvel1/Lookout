@@ -1,0 +1,12 @@
+{{- if .Values.metrics.grafanaDashboard.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "lookout.fullname" . }}-dashboard
+  labels:
+    {{- include "lookout.labels" . | nindent 4 }}
+    {{- toYaml .Values.metrics.grafanaDashboard.labels | nindent 4 }}
+data:
+  lookout-ibmi.json: |-
+    {{- .Files.Get "files/lookout-ibmi.json" | nindent 4 }}
+{{- end }}

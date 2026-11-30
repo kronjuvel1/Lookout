@@ -1,0 +1,30 @@
+# Plain manifests the charts need: the default StorageClass, the ClusterSecretStore
+# that points at AWS Secrets Manager, and Grafana's admin secret.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: lookout
+  source:
+    repoURL: https://github.com/kronjuvel1/lookout.git
+    targetRevision: main
+    path: deploy/environments/demo/platform
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+    # The ExternalSecret CRDs arrive with the external-secrets app; retry until they exist.
+    retry:
+      limit: 10
+      backoff: { duration: 15s, factor: 2, maxDuration: 5m }

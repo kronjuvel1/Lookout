@@ -1,0 +1,142 @@
+{{- $ibmiSecret := include "lookout.ibmiSecret" . }}
+{{- $authSecret := include "lookout.authSecret" . }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "lookout.fullname" . }}
+  labels:
+    {{- include "lookout.labels" . | nindent 4 }}
+spec:
+  # Always one: see values.yaml and docs/adr/0001-single-replica-collector.md.
+  replicas: 1
+  revisionHistoryLimit: 5
+  # Recreate, not RollingUpdate: two pods side by side would poll the IBM i twice
+  # and report duplicate series for the overlap.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "lookout.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "lookout.labels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "lookout.serviceAccountName" . }}
+      # Lookout never calls the Kubernetes API.
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      # Lookout closes its IBM i connection on SIGTERM; give it time.
+      terminationGracePeriodSeconds: 20
+      containers:
+        - name: lookout
+          image: {{ include "lookout.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          env:
+            - name: BIND
+              value: "0.0.0.0"
+            - name: PORT
+              value: "8080"
+            - name: COLLECT_INTERVAL_MS
+              value: {{ .Values.ibmi.collectIntervalMs | quote }}
+            - name: QUERY_TIMEOUT_MS
+              value: {{ .Values.ibmi.queryTimeoutMs | quote }}
+            - name: LOG_LEVEL
+              value: {{ .Values.logLevel | quote }}
+            - name: SESSION_HOURS
+              value: {{ .Values.auth.sessionHours | quote }}
+            {{- if .Values.auth.required }}
+            - name: AUTH_REQUIRED
+              value: "true"
+            {{- end }}
+            {{- if .Values.ingress.enabled }}
+            - name: TRUST_PROXY
+              value: "true"
+            {{- end }}
+            {{- if and .Values.ingress.enabled .Values.ingress.blockMetrics }}
+            - name: METRICS_DENY_PROXIED
+              value: "true"
+            {{- end }}
+            {{- if .Values.ingress.tls }}
+            - name: COOKIE_SECURE
+              value: "true"
+            {{- end }}
+            {{- with .Values.alertmanagerUrl }}
+            - name: ALERTMANAGER_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.grafanaUrl }}
+            - name: GRAFANA_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- if or $ibmiSecret $authSecret }}
+          envFrom:
+            {{- if $ibmiSecret }}
+            - secretRef:
+                name: {{ $ibmiSecret }}
+            {{- end }}
+            {{- if and $authSecret (ne $authSecret $ibmiSecret) }}
+            - secretRef:
+                name: {{ $authSecret }}
+            {{- end }}
+          {{- end }}
+          readinessProbe:
+            httpGet:
+              path: {{ .Values.probes.readinessPath }}
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: {{ .Values.probes.livenessPath }}
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

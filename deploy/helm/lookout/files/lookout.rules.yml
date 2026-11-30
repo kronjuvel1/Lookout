@@ -1,0 +1,135 @@
+# Alert rules for IBM i, scraped from Lookout's /metrics.
+# The IBMi* rules mirror public/js/rules.js, so the dashboard and Prometheus agree.
+groups:
+  - name: lookout-recording
+    rules:
+      # Service level indicators for the collector, over 5 minutes.
+      - record: lookout:collection_error_ratio:rate5m
+        expr: |
+          sum(rate(lookout_collections_total{result="error"}[5m]))
+          / clamp_min(sum(rate(lookout_collections_total[5m])), 1e-9)
+      - record: lookout:collection_error_ratio:rate1h
+        expr: |
+          sum(rate(lookout_collections_total{result="error"}[1h]))
+          / clamp_min(sum(rate(lookout_collections_total[1h])), 1e-9)
+      - record: lookout:collection_duration_seconds:p95_5m
+        expr: histogram_quantile(0.95, sum by (le) (rate(lookout_collection_duration_seconds_bucket[5m])))
+
+  - name: ibmi
+    rules:
+      - alert: IBMiDown
+        expr: ibmi_up == 0
+        for: 30s
+        labels: { severity: critical }
+        annotations:
+          summary: Lookout cannot read from the IBM i.
+          runbook_url: https://github.com/kronjuvel1/lookout#ibmidown
+
+      - alert: LookoutNotScraped
+        expr: up{job="lookout"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: Prometheus cannot scrape Lookout. Check that the container is running.
+
+      - alert: IBMiInquiryWaiting
+        expr: ibmi_message_waiting_reply > 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.msgid }} from {{ $labels.job }} is waiting for a reply in QSYSOPR."
+          runbook_url: https://github.com/kronjuvel1/lookout#ibmiinquirywaiting
+
+      - alert: IBMiJobInMSGW
+        expr: ibmi_job_msgw > 0
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Job {{ $labels.job }} is stopped in message wait."
+          runbook_url: https://github.com/kronjuvel1/lookout#ibmijobinmsgw
+
+      - alert: IBMiHighCPU
+        expr: ibmi_cpu_utilization_percent > 85
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "CPU has been above 85% for 10 minutes (now {{ $value | printf \"%.1f\" }}%)."
+          runbook_url: https://github.com/kronjuvel1/lookout#ibmihighcpu
+
+      - alert: IBMiASPWarning
+        expr: ibmi_system_asp_used_percent > 80 and ibmi_system_asp_used_percent <= 90
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "System ASP is {{ $value | printf \"%.1f\" }}% full."
+          runbook_url: https://github.com/kronjuvel1/lookout#ibmiaspwarning
+
+      - alert: IBMiASPCritical
+        expr: ibmi_system_asp_used_percent > 90
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "System ASP is {{ $value | printf \"%.1f\" }}% full. The system stops at 100%."
+          runbook_url: https://github.com/kronjuvel1/lookout#ibmiaspcritical
+
+      - alert: IBMiASPFillingFast
+        expr: predict_linear(ibmi_system_asp_used_percent[6h], 3 * 24 * 3600) > 95
+        for: 1h
+        labels: { severity: warning }
+        annotations:
+          summary: At the current rate the system ASP will pass 95% within 3 days.
+
+      - alert: IBMiDiskUnitFull
+        expr: ibmi_disk_used_percent > 85
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "Disk unit {{ $labels.unit }} ({{ $labels.resource }}) is {{ $value | printf \"%.1f\" }}% full."
+
+      - alert: IBMiDiskUnitBusy
+        expr: ibmi_disk_busy_percent > 60
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "Disk unit {{ $labels.unit }} ({{ $labels.resource }}) is {{ $value | printf \"%.0f\" }}% busy."
+
+      - alert: IBMiJobQueueHeld
+        expr: ibmi_job_queue_held == 1 and on (system, queue, library) ibmi_job_queue_waiting > 0
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "Job queue {{ $labels.library }}/{{ $labels.queue }} is held with jobs waiting."
+          runbook_url: https://github.com/kronjuvel1/lookout#ibmijobqueueheld
+
+      - alert: IBMiSubsystemDown
+        expr: ibmi_subsystem_active{subsystem=~"QBATCH|QINTER|QUSRWRK|QSYSWRK|QSERVER"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "Subsystem {{ $labels.library }}/{{ $labels.subsystem }} is not active."
+          runbook_url: https://github.com/kronjuvel1/lookout#ibmisubsystemdown
+
+  - name: lookout-slo
+    rules:
+      # Multi-window burn-rate alerts for the 99% collection availability SLO.
+      # 14.4x burn spends 2% of a 30-day budget in an hour; 6x spends 5% in six hours.
+      - alert: LookoutErrorBudgetFastBurn
+        expr: lookout:collection_error_ratio:rate5m > (14.4 * 0.01) and lookout:collection_error_ratio:rate1h > (14.4 * 0.01)
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: Collections are failing fast enough to spend the monthly error budget in about two days.
+
+      - alert: LookoutErrorBudgetSlowBurn
+        expr: lookout:collection_error_ratio:rate1h > (6 * 0.01)
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: Collections are failing steadily. The error budget is being spent faster than planned.
+
+      - alert: LookoutSlowCollections
+        expr: lookout:collection_duration_seconds:p95_5m > 2
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "95% of collections take longer than 2 s (p95 {{ $value | printf \"%.2f\" }} s)."

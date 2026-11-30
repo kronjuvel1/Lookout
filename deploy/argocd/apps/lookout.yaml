@@ -1,0 +1,28 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: lookout
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: lookout
+  source:
+    repoURL: https://github.com/kronjuvel1/lookout.git
+    targetRevision: main
+    path: deploy/helm/lookout
+    helm:
+      releaseName: lookout
+      valueFiles:
+        - ../../environments/demo/lookout-values.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: lookout
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

@@ -1,0 +1,54 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "lookout.fullname" . }}-test
+  # Not the selector labels: the Service and NetworkPolicy must not pick up this pod.
+  labels:
+    app.kubernetes.io/name: {{ include "lookout.name" . }}-test
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: test
+    app.kubernetes.io/part-of: lookout
+  annotations:
+    "helm.sh/hook": test
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    seccompProfile: { type: RuntimeDefault }
+  containers:
+    - name: check
+      # The Lookout image has Node, so the test needs no extra image.
+      image: {{ include "lookout.image" . }}
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: { drop: [ALL] }
+      command:
+        - node
+        - -e
+        - |
+          const base = 'http://{{ include "lookout.fullname" . }}:{{ .Values.service.port }}';
+          // Retry for up to a minute: right after an install or rollout the Service
+          // may not have a ready endpoint yet, and /readyz waits for the first collection.
+          const check = async (p, want) => {
+            let last;
+            for (let i = 0; i < 30; i++) {
+              try {
+                const r = await fetch(base + p, { signal: AbortSignal.timeout(3000) });
+                const body = await r.text();
+                if (r.status === 200 && body.includes(want)) { console.log(p, 'ok'); return; }
+                last = p + ' answered ' + r.status;
+              } catch (e) { last = p + ': ' + (e.cause?.code || e.message); }
+              await new Promise((r) => setTimeout(r, 2000));
+            }
+            throw new Error(last);
+          };
+          await check('/readyz', 'ready');
+          await check('/metrics', 'ibmi_up');
+      resources:
+        limits: { memory: 64Mi }
+        requests: { cpu: 10m, memory: 32Mi }

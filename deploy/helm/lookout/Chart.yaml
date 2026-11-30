@@ -1,0 +1,12 @@
+apiVersion: v2
+name: lookout
+description: Lookout, IBM i monitoring and observability, on Kubernetes.
+type: application
+version: 0.1.0
+appVersion: "2.0.0"
+home: https://github.com/kronjuvel1/lookout
+sources: [https://github.com/kronjuvel1/lookout]
+keywords: [ibm-i, as400, monitoring, prometheus, observability]
+maintainers:
+  - name: kronjuvel1
+    url: https://github.com/kronjuvel1

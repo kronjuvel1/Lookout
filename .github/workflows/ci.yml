@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -76,6 +77,7 @@ jobs:
           images: ghcr.io/${{ github.repository }}
           tags: |
             type=sha
+            type=semver,pattern={{version}}
             type=raw,value=latest,enable={{is_default_branch}}
       - uses: docker/build-push-action@v7
         with:
@@ -101,3 +103,25 @@ jobs:
         run: |
           if [ -z "$VERCEL_TOKEN" ]; then echo "VERCEL_TOKEN is not set; skipping the demo deploy."; exit 0; fi
           npx --yes vercel@latest deploy --prod --yes --token "$VERCEL_TOKEN"
+
+  gitops-promote:
+    name: Promote the image to the demo environment
+    # GitOps: CI never touches the cluster. It commits the new image tag, and Argo CD
+    # deploys that commit. Opt in with the repository variable GITOPS_PROMOTE=true.
+    needs: [image]
+    if: vars.GITOPS_PROMOTE == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pin sha tag in deploy/environments/demo/lookout-values.yaml
+        run: |
+          tag="sha-${GITHUB_SHA::7}"
+          file=deploy/environments/demo/lookout-values.yaml
+          sed -i -E "s/^(  tag: ).*/\1${tag}/; s/^(  pullPolicy: ).*/\1IfNotPresent/" "$file"
+          git diff --exit-code "$file" && { echo "Already at $tag"; exit 0; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898729+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Deploy $tag to demo [skip ci]"
+          git push

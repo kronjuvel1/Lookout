@@ -1,0 +1,35 @@
+# Lookout in the demo cluster. Secrets come from AWS Secrets Manager
+# (lookout/demo/ibmi) through the External Secrets Operator.
+image:
+  # CI writes the sha-<commit> tag of the image it built (the gitops-promote job).
+  tag: latest
+  pullPolicy: Always
+
+externalSecret:
+  enabled: true
+  remoteKey: lookout/demo/ibmi
+
+auth:
+  required: true
+
+alertmanagerUrl: http://kps-alertmanager.monitoring:9093
+grafanaUrl: http://127.0.0.1:3000/d/lookout-ibmi
+
+networkPolicy:
+  enabled: true
+  # The IBM i Lookout watches. With no VPN from the VPC to the office, use a public
+  # IBM i such as PUB400 and its address here, or leave it empty for demo data.
+  ibmiCidrs: []
+  ingressFrom:
+    # Prometheus scrapes, and kubectl port-forward goes through the kubelet.
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: monitoring
+
+metrics:
+  serviceMonitor:
+    enabled: true
+  prometheusRule:
+    enabled: true
+  grafanaDashboard:
+    enabled: true
