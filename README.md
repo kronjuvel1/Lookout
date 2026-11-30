@@ -52,7 +52,7 @@ The same engine (`public/js/engine.js`) runs in the server against a real IBM i 
 |---|---|
 | Landing page | `/` introduces Lookout with a live preview; `/app` is the dashboard |
 | Dashboard | Light, dark or automatic appearance, a collapsible sidebar (icon rail on desktop, drawer on phones). Systems (a fleet overview grouped by environment, with per-partition drill-down), Overview with system status and vital-sign gauges, Alerts with runbooks, Incidents (acknowledge, assign, note, resolve, silence), Trends (1 h, 6 h, 24 h), Capacity planning (ASP growth rate and days-to-threshold forecast for 80/90/95%), Active jobs with top-CPU / longest-running / MSGW / LCKW insights, Operator messages, Storage, Subsystems and queues, System history, HA / MIMIX, Backups, Audit log, Users, Collector health |
-| Reports | Excel workbooks with native charts and live formulas, or CSV, for any period from one day to three months, at 5 minutes to 6 hours per row. Built in the browser on the demo, and by the server at `/api/report` |
+| Reports | An at-a-glance **Summary** (verdict, traffic lights and an exception list, with capacity, SLO and incidents) as print-ready PDF, CSV or JSON, in daily, weekly and monthly types, and **scheduled** to generate on a cadence. Plus **Export data**: Excel workbooks with native charts and live formulas, or CSV, for any period from one day to three months |
 | Metrics | 30+ Prometheus metric families for IBM i and for Lookout itself, written to the text exposition format with no dependencies |
 | Alerting | 10 IBM i rules built in, mirrored as Prometheus rules, plus SLO burn-rate alerts. Alertmanager config with severity routing and inhibition |
 | Incident management | Acknowledge, assign, annotate, resolve and silence alerts, with a searchable history across Critical, Warning and Informational. Kept entirely in Lookout — it never runs anything on the IBM i. Shared across users on the server, per-browser on the static demo |
@@ -64,7 +64,7 @@ The same engine (`public/js/engine.js`) runs in the server against a real IBM i 
 | Reliability | Background collector, query timeouts, reconnect on failure, graceful shutdown, liveness and readiness probes |
 | Logging | Structured JSON logs, one object per line, with request timing |
 | Delivery | Multi-stage Dockerfile with the IBM i Access ODBC driver, Docker Compose stack, GitHub Actions CI, image published to GHCR, demo deployed to Vercel, Dependabot |
-| Tests | Unit tests for alert state changes, SLO maths, metrics format, SQL mapping and reports (`node --test`); generated workbooks are opened and checked with openpyxl in CI |
+| Tests | Unit tests for alert state changes, SLO maths, metrics format, SQL mapping, reports, the executive summary digest and scheduled reports (`node --test`); generated workbooks are opened and checked with openpyxl in CI |
 
 ## Quick start
 
@@ -205,6 +205,27 @@ kubectl -n lookout port-forward svc/lookout 8080:8080
 
 ## Reports
 
+Lookout has two kinds of report: an at-a-glance **Summary** for reading, and **Export data** for the full history.
+
+### Summary — the glanceable report
+
+The **Summary** page answers one question in about ten seconds: *does anything need me today?* It leads with a verdict and a traffic light per partition, then lists only the exceptions — so a healthy fleet is one green banner, and a troubled one is a short, ranked to-do list.
+
+| Section | What it shows |
+|---|---|
+| Verdict & fleet status | One headline (healthy / needs attention / action required) and a coloured tile per partition, each lit by its single worst metric |
+| Needs attention | Only the real problems, most severe first: high CPU, ASP over the line, availability misses, HA held, failed or missed backups, capacity running out |
+| Capacity outlook | Days until each partition's ASP crosses the warning line, from a least-squares fit — the forward-looking part |
+| Availability & SLO | Uptime and error budget against target, with downtime minutes |
+| Incidents | Opened / resolved / still-open, with MTTA and MTTR when the incident store is connected |
+| Trends, protection, changes | CPU/ASP/jobs over the period, backup and HA posture, and PTF/OS/IPL changes |
+
+Three **report types** choose the cadence and the sections: **Daily health** (a compact morning read for administrators), **Weekly infrastructure** (everything), and **Monthly availability** (uptime-led, for infrastructure managers). You can scope a report to one environment, open it as a **print-ready PDF** (Print → Save as PDF) or download it as **CSV**.
+
+**Scheduled reports.** The **Scheduled** page defines reports that generate on a cadence (daily, weekly, monthly). A running server checks them each cycle and, when `LOOKOUT_REPORT_DIR` is set, writes each due report to that directory as it comes due; otherwise it stamps the run time. Delivery to the recipients (email, a shared drive, a ticket) is the one integration a deployment adds. Schedules are persisted when `LOOKOUT_SCHEDULES_FILE` points somewhere writable, and managing them needs an administrator. On the static demo they live in the browser so the workflow still works.
+
+### Export data
+
 The **Export data** page in the dashboard builds a performance report for any period and interval:
 
 | | |
@@ -262,6 +283,8 @@ To try it without a server: `npm run sample-report` writes a week of demo data a
 | `LOOKOUT_INCIDENTS_FILE` | | Path where incident state (acknowledgements, notes, resolutions) is saved. Unset keeps it in memory for the life of the process. Set it to a writable/mounted path to persist across restarts (the production container runs read-only) |
 | `LOOKOUT_ADMINS` | | Comma-separated user names who are administrators. Unset means every signed-in user is an administrator; once set, everyone else is a read-only viewer |
 | `LOOKOUT_AUDIT_FILE` | | Path where the audit log is persisted. Unset keeps it in memory. Set it to a writable/mounted path to keep history across restarts |
+| `LOOKOUT_SCHEDULES_FILE` | | Path where scheduled-report definitions are saved. Unset keeps them in memory for the life of the process |
+| `LOOKOUT_REPORT_DIR` | | Directory where due scheduled reports are written. Unset stamps the run time without writing a file. Delivery (email, a shared drive) is wired per deployment |
 
 ## Endpoints
 
@@ -279,6 +302,8 @@ To try it without a server: `npm run sample-report` writes a week of demo data a
 | `/api/users` | Accounts and their roles as JSON (administrators only) |
 | `/api/report?period=7d&interval=60&format=xlsx&tz=…` | A report file. `period`: today, yesterday, 7d, 30d, month, lastMonth or custom with `from` and `to` (YYYY-MM-DD). `interval` in minutes: 5, 15, 30, 60, 180 or 360. `format`: xlsx or csv |
 | `/api/report/data?…` | The raw samples behind a report, as JSON (the dashboard builds the file from these) |
+| `/api/report/summary?type=weekly&env=all&format=json\|csv\|pdf` | The executive summary digest. `type`: daily, weekly or monthly. `env`: all or a single environment. `format`: json, csv or pdf (a print-ready HTML document) |
+| `/api/schedules` | Scheduled-report definitions as JSON (GET, any signed-in user). POST to create or update one, or `{"action":"run","id":…}` to run it now; DELETE `?id=` to remove one (administrators only) |
 
 ## Metrics
 
@@ -378,13 +403,14 @@ public/            web pages, no build step
   js/rules.js      alert rules and runbooks
   js/demo.js       demo data and a day of back-filled history
   js/app.js        dashboard views;  js/landing.js  landing page;  js/theme.js  appearance
-  js/report/       series.js (intervals, days, time zones), xlsx.js (workbook writer), build.js (report layout)
+  js/report/       series.js (intervals, days, time zones), xlsx.js (workbook writer), build.js (export layout), summary.js (executive digest), summary-html.js (print-ready report and CSV)
   img/             logo, icons, social preview image
 server/
   server.js        HTTP server, collection loop, probes, Alertmanager client
   queries.js       IBM i SQL and row mapping
   metrics.js       Prometheus exposition
-  report.js        /api/report: history from Prometheus, memory or demo
+  report.js        /api/report and /api/report/summary: history and the executive digest
+  schedules.js     scheduled-report definitions and the in-process generator
   log.js           structured JSON logging
 ops/               Prometheus, Alertmanager and Grafana configuration
 scripts/           add-user, check-ibmi, sample-report, validate-report.py

@@ -5,8 +5,12 @@
 //   2. PROMETHEUS_URL set: Prometheus, which keeps weeks of what Lookout exports.
 //   3. Otherwise: Lookout's own memory, which holds the last 24 hours.
 import { deflateRawSync } from 'node:zlib';
-import { demoSamples, rawStep, periodRange, PERIODS, INTERVALS, LIMITS, validTimeZone, alignDown } from '../public/js/report/series.js';
+import { demoSamples, rawStep, periodRange, summarize as summarizeRows, PERIODS, INTERVALS, LIMITS, validTimeZone, alignDown } from '../public/js/report/series.js';
 import { makeReport } from '../public/js/report/build.js';
+import { buildSummary, reportType, REPORT_TYPES } from '../public/js/report/summary.js';
+import { summaryHtml, summaryCsv } from '../public/js/report/summary-html.js';
+import { DEMO_SYSTEMS } from '../public/js/demo.js';
+import { THRESHOLDS, level, aspForecast } from '../public/js/util.js';
 
 const SERVER_TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
@@ -95,5 +99,89 @@ export function createReports({ engine, live, prometheusUrl, version, log, fetch
     }
   }
 
-  return { handle, samples, source: () => (!live ? 'demo' : prom ? 'prometheus' : 'memory') };
+  // ---------- executive summary (the glanceable digest) ----------
+  const round = (v, d = 1) => (v == null ? null : Math.round(v * 10 ** d) / 10 ** d);
+
+  // A live digest for the one partition Lookout is watching, from its recorded samples. HA,
+  // backup and change history need their own integrations, so those sections are left empty and
+  // flagged (live: true), exactly as the dashboard flags them.
+  async function liveDigest({ type, tz, incidents }) {
+    const rt = reportType(type);
+    const { from, to } = periodRange(rt.period, { tz });
+    const { samples: list } = await samples({ from, to, stepMs: 15 * 60e3, tz });
+    const sys = engine.snapshot()?.system || { id: 'IBM i', env: 'PROD', release: '' };
+    const intervals = list.map((s) => ({ ...s, n: 1, cpuPeak: s.cpu }));
+    const stat = summarizeRows(intervals);
+    const cpuLevel = level(stat.cpu ?? 0, THRESHOLDS.cpu);
+    const aspLevel = level(stat.aspLast ?? stat.asp ?? 0, THRESHOLDS.asp);
+    const daily = [];
+    for (let t = from; t <= to; t += 864e5) { const day = intervals.filter((s) => s.t >= t && s.t < t + 864e5 && s.asp != null); if (day.length) daily.push({ t, v: day.reduce((a, s) => a + s.asp, 0) / day.length }); }
+    const fc = aspForecast(daily, [THRESHOLDS.asp[0], THRESHOLDS.asp[1], 95]);
+    const warnTh = fc?.thresholds?.[THRESHOLDS.asp[0]];
+    const daysToWarn = warnTh?.reached ? 0 : warnTh?.days;
+    const status = cpuLevel === 'critical' || aspLevel === 'critical' ? 'critical' : cpuLevel === 'warning' || aspLevel === 'warning' || (daysToWarn != null && daysToWarn !== Infinity && daysToWarn <= 14) ? 'warning' : 'ok';
+    const row = {
+      id: sys.id || 'IBM i', env: sys.env || 'PROD', status,
+      cpu: { now: round(list.at(-1)?.cpu), avg: round(stat.cpu), peak: round(stat.cpuPeak), level: cpuLevel },
+      asp: { now: round(stat.aspLast ?? stat.asp, 2), avg: round(stat.asp, 2), level: aspLevel, daysToWarn: daysToWarn == null || daysToWarn === Infinity ? null : Math.round(daysToWarn), slope: round(fc?.slope ?? 0, 3), r2: round(fc?.r2 ?? 0, 2) },
+      jobs: { active: Math.round(stat.active ?? 0), peak: Math.round(stat.activePeak ?? 0) },
+      avail: { target: 99.9, downMin: null, upPct: null, budgetUsed: 0, met: true },
+      alerts: { cpu: 0, msgw: round(stat.msgw) || 0, total: round(stat.msgw) || 0 },
+      ha: { enabled: false, health: null, product: 'MIMIX', role: null },
+      bkp: { product: 'BRMS', lastStatus: null, lastControl: null, missed: false, coverage: 0, coverageOf: 0 },
+      maint: { os: sys.release || '', ptfBehind: 0, lastEvent: null },
+    };
+    const attention = [];
+    if (cpuLevel !== 'ok') attention.push({ sev: cpuLevel, system: row.id, what: cpuLevel === 'critical' ? 'CPU sustained over threshold' : 'CPU running high', detail: `${row.cpu.avg}% average, peaked ${row.cpu.peak}%` });
+    if (aspLevel !== 'ok') attention.push({ sev: aspLevel, system: row.id, what: aspLevel === 'critical' ? 'System ASP critical' : 'System ASP over warning line', detail: `${row.asp.now}% used` });
+    if (row.asp.daysToWarn != null && row.asp.daysToWarn <= 14) attention.push({ sev: 'warning', system: row.id, what: 'ASP approaching the warning line', detail: `~${row.asp.daysToWarn} days to ${THRESHOLDS.asp[0]}%` });
+    const ids = new Set([row.id]);
+    let inc = { source: 'alerts', opened: row.alerts.total, resolved: 0, open: attention.filter((a) => a.sev === 'critical').length, mttaMin: null, mttrMin: null, openList: [] };
+    if (incidents) {
+      const opened = incidents.filter((i) => i.createdAt >= from && i.createdAt <= to);
+      const resolved = incidents.filter((i) => i.resolvedAt && i.resolvedAt >= from && i.resolvedAt <= to);
+      const open = incidents.filter((i) => !i.resolvedAt);
+      inc = { source: 'store', opened: opened.length, resolved: resolved.length, open: open.length, mttaMin: null, mttrMin: null, openList: open.slice(0, 8).map((i) => ({ system: i.system, title: i.title, severity: i.severity, since: i.createdAt })) };
+    }
+    const verdict = status === 'critical' ? { level: 'critical', headline: `Action required on ${row.id}` } : status === 'warning' ? { level: 'warning', headline: `${row.id} needs attention` } : { level: 'ok', headline: 'System healthy' };
+    return {
+      generatedAt: Date.now(), tz, live: true, type: rt.key, typeLabel: rt.label, audience: rt.audience, sections: rt.sections,
+      period: { from, to, label: rt.period }, verdict,
+      fleet: { total: 1, ok: status === 'ok' ? 1 : 0, warning: status === 'warning' ? 1 : 0, critical: status === 'critical' ? 1 : 0, availability: null, headroom: row.asp.daysToWarn == null || row.asp.daysToWarn > 90 ? 1 : 0 },
+      systems: [row], attention, incidents: inc,
+    };
+  }
+
+  function digest({ type = 'weekly', env = 'all', tz = SERVER_TZ, incidents = null } = {}) {
+    if (!reportType(type) || !REPORT_TYPES.some((t) => t.key === type)) throw new RangeError(`type must be one of ${REPORT_TYPES.map((t) => t.key).join(', ')}.`);
+    if (!validTimeZone(tz)) throw new RangeError(`Unknown time zone "${tz}".`);
+    if (live) return liveDigest({ type, tz, incidents });
+    const sel = env && env !== 'all' ? DEMO_SYSTEMS.filter((s) => s.env === env) : DEMO_SYSTEMS;
+    if (!sel.length) throw new RangeError(`No systems in environment "${env}".`);
+    return buildSummary({ type, systems: sel, now: Date.now(), tz, incidents, live: false });
+  }
+
+  function render(d, format) {
+    if (format === 'json') return { body: JSON.stringify(d), contentType: 'application/json', ext: 'json' };
+    if (format === 'csv') return { body: summaryCsv(d), contentType: 'text/csv; charset=utf-8', ext: 'csv' };
+    return { body: summaryHtml(d), contentType: 'text/html; charset=utf-8', ext: 'html' }; // pdf == print-ready html
+  }
+
+  async function summaryHandle(req, url, res, send, incidents) {
+    const q = url.searchParams;
+    const format = q.get('format') || 'json';
+    if (!['json', 'csv', 'pdf', 'html'].includes(format)) return send(res, 400, JSON.stringify({ error: 'format must be json, csv or pdf.' }), 'application/json');
+    try {
+      const d = await digest({ type: q.get('type') || 'weekly', env: q.get('env') || 'all', tz: q.get('tz') || SERVER_TZ, incidents });
+      const r = render(d, format === 'pdf' ? 'html' : format);
+      const disp = format === 'json' ? {} : { 'content-disposition': `${format === 'html' || format === 'pdf' ? 'inline' : 'attachment'}; filename="lookout-${d.type}-report.${r.ext}"` };
+      return send(res, 200, r.body, r.contentType, disp);
+    } catch (e) {
+      const status = e instanceof RangeError ? 400 : 502;
+      log.warn('summary failed', { error: e.message });
+      return send(res, status, JSON.stringify({ error: e.message }), 'application/json');
+    }
+  }
+
+  return { handle, summaryHandle, digest, render, samples, source: () => (!live ? 'demo' : prom ? 'prometheus' : 'memory') };
 }
