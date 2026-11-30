@@ -72,6 +72,7 @@
 .toolbar-title { margin: 0; font-weight: 600; font-size: 15px; opacity: 0; transform: translateY(4px); transition: opacity .2s, transform .2s var(--ease); white-space: nowrap; }
 .toolbar.scrolled .toolbar-title { opacity: 1; transform: none; }
 .toolbar-right { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.toolbar-right > * { flex: 0 0 auto; }
 .updated { font-size: 12px; color: var(--label-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .popup select, select.popup {
   appearance: none; -webkit-appearance: none; height: 32px; padding: 0 30px 0 12px; border-radius: 9px; border: 0; background-color: var(--fill);
@@ -201,7 +202,7 @@ details.data .scroll { max-height: 220px; overflow: auto; }
 /* Segmented control */
 .segmented { display: inline-flex; padding: 2px; border-radius: 10px; background: var(--fill); gap: 2px; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .segmented button {
-  border: 0; background: transparent; padding: 0 14px; height: 28px; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 500;
+  flex: 0 0 auto; border: 0; background: transparent; padding: 0 14px; height: 28px; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 500;
   font-variant-numeric: tabular-nums; white-space: nowrap; transition: background-color .15s;
 }
 .segmented button[aria-pressed=true] { background: var(--thumb); box-shadow: 0 1px 3px rgb(0 0 0 / .12), 0 0 0 .5px rgb(0 0 0 / .04); }
@@ -348,9 +349,13 @@ td.crit { color: var(--red); font-weight: 600; }
   .sb-open { display: inline-grid; }
   .entering .sidebar { animation: none; }
   .toolbar { padding: 0 12px; }
+  .toolbar-title { display: none; }
   .updated { display: none; }
   .scenario .scenario-tag { display: none; }
   .scenario select { border-radius: 9px; }
+  .toolbar-right { gap: 6px; }
+  .scenario select { max-width: 150px; }
+  .popup select { padding-right: 26px; }
   .titlebar h1 { font-size: 30px; }
   .rings { flex-direction: column; align-items: flex-start; }
   .rings svg { width: 150px; height: 150px; }
