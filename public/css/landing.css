@@ -231,9 +231,25 @@ footer a { color: var(--label-2); text-decoration: underline; text-underline-off
   .mini-side { display: none; }
   .reports-grid { grid-template-columns: minmax(0, 1fr); }
   .day-grid { grid-template-columns: minmax(0, 1fr); }
-  .day-chart-wrap { top: 64px; z-index: 2; }
-  #day-svg { height: 220px; }
-  .day-step, .day-step:first-child { min-height: 60vh; }
+  /* On phones the chart stays pinned under the nav and the story scrolls beneath it, so the
+     pinned area is opaque, edge to edge, with a soft fade where the text slides under. */
+  .day-chart-wrap { top: 56px; z-index: 2; gap: 10px; margin-inline: -20px; padding: 8px 20px 14px; background: var(--bg); }
+  .day-chart-wrap::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 28px; background: linear-gradient(var(--bg), transparent); pointer-events: none; }
+  .day-chart { padding: 14px 14px 18px; border-radius: 20px; }
+  .day-legend { margin-bottom: 6px; }
+  #day-svg { height: 180px; }
+  .day-steps { position: relative; z-index: 1; }
+  .day-chart-wrap { padding-bottom: 66px; }
+  .day-dots { position: absolute; left: 0; right: 0; bottom: 14px; }
+  .day-callout { white-space: normal; text-align: center; width: max-content; max-width: calc(100% - 24px); }
+  .mini-hero svg { width: 78px; height: 78px; }
+  .live-chart { height: 72px; }
+  .sheet-body { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+  .sheet-chart svg { min-height: 130px; }
+  .sheet-tabs { overflow-x: auto; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
+  .sheet-tabs::-webkit-scrollbar { display: none; }
+  .sheet-tabs span { padding: 6px 9px; }
+  .day-step, .day-step:first-child { min-height: 70vh; align-content: end; padding-bottom: 12vh; }
   .day-step h3 { font-size: 26px; }
   .day-step p { font-size: 16px; }
   .numbers .wrap { grid-template-columns: minmax(0, 1fr); gap: 40px; }
