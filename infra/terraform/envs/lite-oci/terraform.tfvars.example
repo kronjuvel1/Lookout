@@ -1,0 +1,6 @@
+# cp terraform.tfvars.example terraform.tfvars   (git-ignored)
+tenancy_ocid     = "ocid1.tenancy.oc1..aaaa"
+compartment_ocid = "ocid1.tenancy.oc1..aaaa"
+region           = "ap-singapore-1"
+ssh_public_key   = "ssh-ed25519 AAAA... you@laptop"
+admin_cidrs      = ["203.0.113.10/32"] # curl https://checkip.amazonaws.com

@@ -1,0 +1,57 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: lookout
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: {{ .Values.repoURL }}
+    targetRevision: {{ .Values.targetRevision }}
+    path: deploy/helm/lookout
+    helm:
+      releaseName: lookout
+      valuesObject:
+        # A public demo: simulated IBM i data, no sign-in, nothing secret.
+        image:
+          {{- toYaml .Values.lookoutImage | nindent 10 }}
+        alertmanagerUrl: http://kps-alertmanager.monitoring:9093
+        grafanaUrl: {{ printf "%s://grafana.%s/d/lookout-ibmi" (ternary "https" "http" .Values.tls.enabled) .Values.domain | quote }}
+        ingress:
+          enabled: true
+          className: traefik
+          annotations:
+            {{- include "lite.ingressAnnotations" . | nindent 12 }}
+          hosts:
+            - host: {{ .Values.domain | quote }}
+              paths:
+                - path: /
+                  pathType: Prefix
+          {{- if .Values.tls.enabled }}
+          tls:
+            - secretName: lookout-tls
+              hosts:
+                - {{ .Values.domain | quote }}
+          {{- end }}
+        networkPolicy:
+          enabled: true
+          ingressFrom:
+            # Traefik (k3s runs it in kube-system) and Prometheus
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: kube-system
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: monitoring
+        metrics:
+          serviceMonitor: { enabled: true }
+          prometheusRule: { enabled: true }
+          grafanaDashboard: { enabled: true }
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: lookout
+  {{- include "lite.sync" . | nindent 2 }}

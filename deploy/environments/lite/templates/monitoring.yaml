@@ -1,0 +1,104 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://prometheus-community.github.io/helm-charts
+    chart: kube-prometheus-stack
+    targetRevision: {{ .Values.versions.kubePrometheusStack | quote }}
+    helm:
+      releaseName: monitoring
+      valuesObject:
+        fullnameOverride: kps
+        # k3s runs these inside the k3s process, where they cannot be scraped separately.
+        kubeControllerManager: { enabled: false }
+        kubeScheduler: { enabled: false }
+        kubeEtcd: { enabled: false }
+        kubeProxy: { enabled: false }
+        defaultRules:
+          rules:
+            etcd: false
+            kubeControllerManager: false
+            kubeProxy: false
+            kubeSchedulerAlerting: false
+            kubeSchedulerRecording: false
+        prometheus:
+          prometheusSpec:
+            serviceMonitorSelectorNilUsesHelmValues: false
+            podMonitorSelectorNilUsesHelmValues: false
+            ruleSelectorNilUsesHelmValues: false
+            retention: 7d
+            retentionSize: 4GB
+            resources:
+              requests: { cpu: 50m, memory: 384Mi }
+              limits: { memory: 1Gi }
+            storageSpec:
+              volumeClaimTemplate:
+                spec:
+                  storageClassName: local-path
+                  accessModes: [ReadWriteOnce]
+                  resources:
+                    requests:
+                      storage: 5Gi
+        alertmanager:
+          alertmanagerSpec:
+            resources:
+              requests: { cpu: 10m, memory: 48Mi }
+          config:
+            route:
+              receiver: "null"
+              group_by: [alertname, system]
+            inhibit_rules:
+              - source_matchers: [alertname = "IBMiDown"]
+                target_matchers: [alertname =~ "IBMi.+"]
+                equal: [system]
+            receivers:
+              - name: "null"
+        grafana:
+          fullnameOverride: grafana
+          admin:
+            # Created with a random password by deploy/lite/bootstrap.sh.
+            existingSecret: grafana-admin
+            userKey: admin-user
+            passwordKey: admin-password
+          grafana.ini:
+            server:
+              root_url: {{ printf "%s://grafana.%s" (ternary "https" "http" .Values.tls.enabled) .Values.domain | quote }}
+            auth.anonymous:
+              enabled: {{ .Values.grafana.anonymousViewer }}
+              org_role: Viewer
+            users:
+              allow_sign_up: false
+            security:
+              cookie_secure: {{ .Values.tls.enabled }}
+          sidecar:
+            dashboards:
+              enabled: true
+              label: grafana_dashboard
+              searchNamespace: ALL
+          resources:
+            requests: { cpu: 20m, memory: 128Mi }
+          ingress:
+            enabled: true
+            ingressClassName: traefik
+            annotations:
+              {{- include "lite.ingressAnnotations" . | nindent 14 }}
+            hosts:
+              - grafana.{{ .Values.domain }}
+            {{- if .Values.tls.enabled }}
+            tls:
+              - secretName: grafana-tls
+                hosts:
+                  - grafana.{{ .Values.domain }}
+            {{- end }}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  {{- include "lite.sync" . | nindent 2 }}
