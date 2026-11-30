@@ -66,10 +66,10 @@ const JOB_QUEUES = [
 // full the system ASP is and how fast it moves, and which operator conditions are live — so
 // the same code tells a different, self-consistent story. "incident" is the default.
 const SCENARIOS = {
-  incident: { label: 'Operator attention', note: 'Inquiry messages and a job in MSGW are waiting on a reply.', cpuBase: 40, aspStart: 80.6, aspDrift: [-0.0004, 0.0006], batchPeak: 91, dayAspRise: 0.68, inquiries: true, msgw: true, queueHeld: true },
+  incident: { label: 'Incident', note: 'Inquiry messages and a job in MSGW are waiting on a reply.', cpuBase: 40, aspStart: 80.6, aspDrift: [-0.0004, 0.0006], batchPeak: 91, dayAspRise: 0.68, inquiries: true, msgw: true, queueHeld: true },
   healthy: { label: 'All clear', note: 'Every metric is inside its threshold.', cpuBase: 27, aspStart: 61, aspDrift: [-0.0003, 0.0004], batchPeak: 71, dayAspRise: 0.12, inquiries: false, msgw: false, queueHeld: false },
   batch: { label: 'Heavy batch', note: 'The nightly batch is running long and a job queue is held.', cpuBase: 57, aspStart: 74, aspDrift: [-0.0003, 0.0006], batchPeak: 96, dayAspRise: 0.3, inquiries: false, msgw: false, queueHeld: true },
-  capacity: { label: 'Storage pressure', note: 'System ASP is near its threshold and climbing.', cpuBase: 34, aspStart: 89.3, aspDrift: [0.0008, 0.0018], batchPeak: 86, dayAspRise: 1.5, inquiries: false, msgw: false, queueHeld: false },
+  capacity: { label: 'Storage', note: 'System ASP is near its threshold and climbing.', cpuBase: 34, aspStart: 89.3, aspDrift: [0.0008, 0.0018], batchPeak: 86, dayAspRise: 1.5, inquiries: false, msgw: false, queueHeld: false },
 };
 export const DEMO_SCENARIOS = Object.entries(SCENARIOS).map(([key, v]) => ({ key, label: v.label, note: v.note }));
 
