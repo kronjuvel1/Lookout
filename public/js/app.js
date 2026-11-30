@@ -4,6 +4,7 @@ import { RUNBOOKS } from './rules.js';
 import { themeMenu } from './theme.js';
 import { dateRangePicker } from './daterange.js';
 import { createIncidentStore } from './incidents.js';
+import { systemHistory, haStatus, backupStatus } from './demo-ops.js';
 
 // ---------- state ----------
 const store = (() => { try { return window.localStorage; } catch { return null; } })();
@@ -26,10 +27,11 @@ const S = {
 const NAV = [
   ['Monitor', [['systems', 'Systems'], ['overview', 'Overview'], ['alerts', 'Alerts'], ['incidents', 'Incidents'], ['trends', 'Trends'], ['capacity', 'Capacity']]],
   ['IBM i', [['jobs', 'Active jobs'], ['messages', 'Operator messages'], ['storage', 'Storage'], ['work', 'Subsystems and queues']]],
+  ['Infrastructure', [['history', 'System history'], ['ha', 'HA / MIMIX'], ['backup', 'Backups']]],
   ['Reports', [['reports', 'Export data']]],
   ['Platform', [['health', 'Collector health']]],
 ];
-const NAV_ICON = { systems: 'systems', overview: 'overview', alerts: 'alerts', incidents: 'incidents', trends: 'trends', capacity: 'capacity', jobs: 'jobs', messages: 'messages', storage: 'storage', work: 'work', reports: 'report', health: 'health' };
+const NAV_ICON = { systems: 'systems', overview: 'overview', alerts: 'alerts', incidents: 'incidents', trends: 'trends', capacity: 'capacity', history: 'history', ha: 'ha', backup: 'backup', jobs: 'jobs', messages: 'messages', storage: 'storage', work: 'work', reports: 'report', health: 'health' };
 
 const ALERT_TITLES = {
   IBMiDown: 'IBM i unreachable', LookoutNotScraped: 'Lookout not scraped', IBMiInquiryWaiting: 'Inquiry message waiting',
@@ -774,6 +776,30 @@ const VIEWS = {
     update() {},
   },
 
+  history: {
+    title: () => 'System history',
+    subtitle: () => 'IPLs, PTF levels and maintenance activity for this partition.',
+    mount(el) {
+      el.innerHTML = `<div id="hist"></div>`;
+      el.addEventListener('click', (e) => { const seg = e.target.closest('#hist-seg [data-k]'); if (seg) { S.histFilter = seg.dataset.k; renderHistory(); } });
+    },
+    update() { renderHistory(); },
+  },
+
+  ha: {
+    title: () => 'HA / MIMIX',
+    subtitle: () => 'Replication status between this partition and its HA partner.',
+    mount(el) { el.innerHTML = `<div id="ha"></div>`; },
+    update() { renderHa(); },
+  },
+
+  backup: {
+    title: () => 'Backups',
+    subtitle: () => 'Save history and coverage for this partition.',
+    mount(el) { el.innerHTML = `<div id="bk"></div>`; },
+    update() { renderBackup(); },
+  },
+
   health: {
     title: () => 'Collector health',
     subtitle: () => 'How well Lookout itself is doing its job, measured against its service level objectives.',
@@ -874,6 +900,90 @@ function compareTable(fleet) {
     const st = s.status, msgw = s.jobs.filter((j) => j.status === 'MSGW').length, f = s.alerts.firing.length, hs = systemHealth(sys);
     return `<tr class="${sys.id === S.provider?.activeSystem ? 'active' : ''}"><td><button type="button" class="linklike" data-system="${esc(sys.id)}">${glyph(hs.state, 14)} ${esc(sys.name)}</button></td><td>${esc(sys.env)}</td><td class="num">${esc(pct(st.cpuPct))}</td><td class="num">${esc(pct(st.aspUsedPct))}</td><td class="num">${esc(n0(st.activeJobs))}</td><td class="num">${esc(n0(msgw))}</td><td class="num">${f || '\u2014'}</td></tr>`;
   }).join('')}</tbody></table></div>`;
+}
+
+// ---------- IBM i infrastructure modules (history, HA/MIMIX, backup) ----------
+function opsSys() {
+  const id = S.provider?.activeSystem;
+  const cfg = S.provider?.systems?.find?.((x) => x.id === id);
+  if (cfg) return cfg;
+  const s = S.data?.system || {};
+  return { id: s.name || 'SYSTEM', env: s.env || 'PROD', release: s.release || 'V7R5M0' };
+}
+function opsNotice(title, body) {
+  return `<section class="card ops-notice">${icon('info', 22)}<div><h2>${esc(title)}</h2><p>${esc(body)}</p></div><span class="ops-tag">Needs live integration</span></section>`;
+}
+
+function renderHistory() {
+  const host = $('#hist'); if (!host) return;
+  if (S.provider?.kind !== 'demo') { host.innerHTML = opsNotice('System history', 'Reads QHST (QSYS2.HISTORY_LOG_INFO) for IPL and subsystem events, and QSYS2.PTF_INFO / GROUP_PTF_INFO for fix levels. Not yet collected on this server.'); return; }
+  const h = systemHistory(opsSys());
+  const f = S.histFilter || 'all';
+  const cat = { IPL: 'IPL', PTF_APPLY: 'PTF', PTF_LOAD: 'PTF', SBS_START: 'Subsystem', SBS_END: 'Subsystem', SAVE: 'Save', SYSVAL: 'Config', RESTART: 'Restart' };
+  const events = h.events.filter((e) => f === 'all' || cat[e.type] === f);
+  host.innerHTML = `<div class="grid">
+    <section class="card s4"><div class="card-head"><h2>Operating system</h2></div>
+      <ul class="list kv">
+        <li><span>Release</span><span>${esc(h.os.version)}</span></li>
+        <li><span>Cumulative</span><span class="mono">${esc(h.os.cumLevel)}</span></li>
+        <li><span>Last IPL</span><span>${esc(dayTime(h.os.lastIpl))}</span></li>
+        <li><span>IPL type</span><span>${h.os.iplType === 'Abnormal' ? badge('warning', 'Abnormal') : badge('ok', 'Normal')}</span></li>
+        <li><span>Uptime</span><span>${h.os.uptimeDays} days</span></li>
+      </ul></section>
+    <section class="card s8"><div class="card-head"><h2>PTF groups</h2><p>${h.ptfGroups.filter((g) => g.status === 'Installed').length} current of ${h.ptfGroups.length}</p></div>
+      <div class="scroll"><table class="stack"><thead><tr><th>Group</th><th>Title</th><th class="num">Level</th><th>Status</th></tr></thead><tbody>
+      ${h.ptfGroups.map((g) => `<tr><td class="mono">${esc(g.id)}</td><td>${esc(g.title)}</td><td class="num mono">${g.level}</td><td>${g.status === 'Installed' ? badge('ok', 'Installed') : badge('pending', `Superseded · ${g.behind} behind`)}</td></tr>`).join('')}
+      </tbody></table></div></section>
+    <section class="card s12"><div class="card-head"><h2>Maintenance timeline</h2><div id="hist-seg"></div></div>
+      <ol class="timeline">${events.map((e) => `<li class="tl ${esc(e.cat)}"><span class="tl-dot"></span><div class="tl-body"><div class="tl-top"><b>${esc(e.title)}</b><span class="tl-when">${esc(dayTime(e.t))}</span></div><p>${esc(e.detail)}</p></div></li>`).join('') || `<li class="tl-empty">No events of this kind in range.</li>`}</ol>
+    </section>
+  </div>`;
+  $('#hist-seg').innerHTML = segmented('hist-seg', [['all', `All ${h.events.length}`], ['IPL', 'IPL'], ['PTF', 'PTF'], ['Subsystem', 'Subsystem'], ['Save', 'Save']], f, 'Filter events');
+}
+
+function renderHa() {
+  const host = $('#ha'); if (!host) return;
+  if (S.provider?.kind !== 'demo') { host.innerHTML = opsNotice('HA / MIMIX', 'Reads replication status from MIMIX — data group status, lag and backlog. Requires MIMIX on the partition and the integration enabled.'); return; }
+  const ha = haStatus(opsSys());
+  if (!ha.enabled) { host.innerHTML = `<section class="card">${empty('info', 'Not replicated', ha.reason)}</section>`; return; }
+  const hs = ha.health === 'Healthy' ? 'ok' : ha.health === 'Behind' ? 'warning' : 'critical';
+  host.innerHTML = `<div class="grid">
+    <section class="card s5"><div class="card-head"><h2>Replication</h2>${badge(hs, ha.health)}</div>
+      <ul class="list kv">
+        <li><span>Product</span><span>${esc(ha.product)}</span></li>
+        <li><span>Role</span><span>${esc(ha.role)}</span></li>
+        <li><span>Partner</span><span class="mono">${esc(ha.partner)}</span></li>
+        <li><span>Switchable</span><span>${ha.switchable ? badge('ok', 'Ready') : badge('warning', 'Not ready')}</span></li>
+        <li><span>Last switch test</span><span>${esc(ago(ha.lastSwitchTest))}</span></li>
+      </ul></section>
+    <section class="card s7"><div class="card-head"><h2>Data groups</h2><p>${ha.groups.filter((g) => g.status === 'Active').length} active of ${ha.groups.length}</p></div>
+      <div class="scroll"><table class="stack"><thead><tr><th>Group</th><th>Type</th><th>Path</th><th>Status</th><th class="num">Lag</th><th class="num">Backlog</th></tr></thead><tbody>
+      ${ha.groups.map((g) => `<tr><td class="mono">${esc(g.name)}</td><td>${esc(g.type)}</td><td class="mono">${esc(g.source)} → ${esc(g.target)}</td><td>${g.status === 'Active' ? badge('ok', 'Active') : badge('warning', 'Held')}</td><td class="num ${g.lagSec > 30 ? 'warn-text' : ''}">${g.lagSec < 60 ? g.lagSec + 's' : Math.round(g.lagSec / 60) + 'm'}</td><td class="num">${esc(n0(g.backlog))}</td></tr>`).join('')}
+      </tbody></table></div></section>
+  </div>`;
+}
+
+function renderBackup() {
+  const host = $('#bk'); if (!host) return;
+  if (S.provider?.kind !== 'demo') { host.innerHTML = opsNotice('Backups', 'Reads save history and coverage from BRMS — control groups and the save history log. Requires BRMS or a backup integration on the partition.'); return; }
+  const b = backupStatus(opsSys());
+  const ok = b.last.status === 'Completed';
+  host.innerHTML = `<div class="grid">
+    <section class="card s5"><div class="card-head"><h2>Last save</h2>${ok ? badge('ok', 'Completed') : badge('critical', 'Failed')}</div>
+      <div class="bk-last"><b>${esc(b.last.type)}</b><span>${esc(dayTime(b.last.t))} · ${b.last.durationMin} min · ${b.last.sizeGB} GB · ${esc(b.last.control)}</span></div>
+      ${b.missed ? `<p class="note warn-text" style="margin-top:12px">A scheduled save did not run in its expected window.</p>` : ''}
+      <div class="card-head" style="margin-top:18px"><h2>Schedule</h2></div>
+      <ul class="list kv">${b.schedule.map((s) => `<li><span>${esc(s.name)} <span class="mono" style="color:var(--label-3)">${esc(s.type)}</span></span><span>${esc(s.when)}</span></li>`).join('')}</ul>
+    </section>
+    <section class="card s7"><div class="card-head"><h2>Save history</h2><p>last 14 days · ${esc(b.product)}</p></div>
+      <div class="scroll"><table class="stack"><thead><tr><th>When</th><th>Type</th><th>Status</th><th class="num">Duration</th><th class="num">Size</th></tr></thead><tbody>
+      ${b.history.map((x) => `<tr><td>${esc(dayTime(x.t))}</td><td>${esc(x.type)}</td><td>${x.status === 'Completed' ? badge('ok', 'OK') : badge('critical', 'Failed')}</td><td class="num">${x.durationMin}m</td><td class="num">${x.sizeGB} GB</td></tr>`).join('')}
+      </tbody></table></div></section>
+    <section class="card s12"><div class="card-head"><h2>Coverage</h2></div>
+      <div class="scroll"><table class="stack"><thead><tr><th>What</th><th>Last saved</th><th>Status</th></tr></thead><tbody>
+      ${b.coverage.map((c) => `<tr><td>${esc(c.name)}</td><td>${esc(ago(c.lastSaved))}</td><td>${c.status === 'Covered' ? badge('ok', 'Covered') : badge('warning', c.status)}</td></tr>`).join('')}
+      </tbody></table></div></section>
+  </div>`;
 }
 
 function renderFleet() {

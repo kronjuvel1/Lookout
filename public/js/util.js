@@ -65,6 +65,9 @@ const P = {
   incidents: '<path d="M10 2.6 4 5v4.4c0 3.7 2.5 6.3 6 7.5 3.5-1.2 6-3.8 6-7.5V5Z"/><path d="m7.6 9.4 1.8 1.8 3-3.3"/>',
   capacity: '<path d="M10 17a7 7 0 1 1 7-7"/><path d="M10 10l3.5-2.2"/><path d="M4.6 13.5h10.8"/>',
   systems: '<rect x="3" y="3.5" width="14" height="5" rx="1.5"/><rect x="3" y="11.5" width="14" height="5" rx="1.5"/><circle cx="6" cy="6" r=".6" fill="currentColor"/><circle cx="6" cy="14" r=".6" fill="currentColor"/>',
+  history: '<circle cx="10" cy="10" r="7"/><path d="M10 6v4l2.6 1.6"/>',
+  ha: '<path d="M4 7h9l-2.2-2.2M16 13H7l2.2 2.2"/>',
+  backup: '<path d="M3.5 5.5 10 3l6.5 2.5v4C16.5 13.6 13.7 16.2 10 17.3 6.3 16.2 3.5 13.6 3.5 9.5Z"/><path d="M10 8v5M7.6 10.6 10 13l2.4-2.4"/>',
 };
 export const icon = (name, size = 20) => `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name]}</svg>`;
 

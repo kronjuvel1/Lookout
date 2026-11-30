@@ -539,3 +539,28 @@ td .dim { color: var(--label-3); }
 tr.active td { background: color-mix(in srgb, var(--blue) 7%, transparent); }
 @media (max-width: 900px) { .fleet-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 520px) { .fleet-summary { grid-template-columns: minmax(0, 1fr); } .fleet-cards { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- Infrastructure modules (history / HA / backup) ---------- */
+.warn-text { color: var(--orange); }
+.ops-notice { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.ops-notice .ic { color: var(--blue); flex: none; }
+.ops-notice h2 { margin: 0; }
+.ops-notice p { margin: 4px 0 0; color: var(--label-2); max-width: 70ch; }
+.ops-notice .ops-tag { margin-left: auto; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--blue); background: color-mix(in srgb, var(--blue) 14%, transparent); padding: 4px 10px; border-radius: 7px; }
+.timeline { list-style: none; margin: 4px 0 0; padding: 0; }
+.tl { display: grid; grid-template-columns: 18px 1fr; gap: 14px; position: relative; padding-bottom: 18px; }
+.tl::before { content: ''; position: absolute; left: 8px; top: 18px; bottom: -4px; width: 2px; background: var(--sep); }
+.tl:last-child::before { display: none; }
+.tl-dot { width: 12px; height: 12px; border-radius: 50%; margin-top: 4px; background: var(--label-3); border: 3px solid var(--card); box-shadow: 0 0 0 1px var(--sep); z-index: 1; }
+.tl.ok .tl-dot { background: var(--green); }
+.tl.warn .tl-dot { background: var(--orange); }
+.tl.info .tl-dot { background: var(--blue); }
+.tl-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.tl-top b { font-weight: 600; }
+.tl-when { font-size: 12px; color: var(--label-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tl-body p { margin: 2px 0 0; color: var(--label-2); font-size: 13px; }
+.tl-empty { color: var(--label-2); padding: 8px 0; }
+.bk-last { display: flex; flex-direction: column; gap: 4px; }
+.bk-last b { font: 600 17px var(--display); }
+.bk-last span { color: var(--label-2); font-size: 13px; }
+@media (max-width: 600px) { .tl-top { flex-direction: column; gap: 0; } }
