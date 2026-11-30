@@ -1,0 +1,260 @@
+name: Platform
+
+# Everything around the app: Helm chart, Kubernetes manifests, Terraform, Ansible,
+# security scans and an end-to-end install into a throwaway kind cluster.
+# Third-party actions are pinned to commit SHAs; the comment says which release.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  HELM_VERSION: v4.3.2
+  TERRAFORM_VERSION: 1.17.2
+  TFLINT_VERSION: v0.66.0
+  KUBERNETES_VERSION: 1.35.0
+  CRD_SCHEMAS: https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json
+
+jobs:
+  helm:
+    name: Helm chart and manifests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: ${{ env.HELM_VERSION }}
+      - name: Install kubeconform
+        run: |
+          curl -fsSL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz | tar xz -C /usr/local/bin kubeconform
+      - name: Chart copies match ops/
+        run: |
+          diff -u ops/prometheus/rules/lookout.rules.yml deploy/helm/lookout/files/lookout.rules.yml
+          diff -u ops/grafana/dashboards/lookout-ibmi.json deploy/helm/lookout/files/lookout-ibmi.json
+      - name: helm lint
+        run: |
+          helm lint --strict deploy/helm/lookout
+          helm lint --strict deploy/helm/lookout -f deploy/helm/lookout/ci/full-values.yaml
+          helm lint --strict deploy/helm/lookout -f deploy/environments/demo/lookout-values.yaml
+      - name: Render and validate against Kubernetes ${{ env.KUBERNETES_VERSION }}
+        run: |
+          for v in "" ci/full-values.yaml ../../environments/demo/lookout-values.yaml; do
+            echo "::group::values ${v:-defaults}"
+            helm template lookout deploy/helm/lookout ${v:+-f deploy/helm/lookout/$v} \
+              | kubeconform -strict -summary -kubernetes-version "$KUBERNETES_VERSION" \
+                  -schema-location default -schema-location "$CRD_SCHEMAS"
+            echo "::endgroup::"
+          done
+      - name: Validate Argo CD and platform manifests
+        run: |
+          kubeconform -strict -summary -kubernetes-version "$KUBERNETES_VERSION" \
+            -schema-location default -schema-location "$CRD_SCHEMAS" \
+            deploy/argocd deploy/environments/demo/platform
+      - name: YAML and shell lint
+        run: |
+          pip install --quiet yamllint==1.37.1
+          yamllint -d '{extends: relaxed, rules: {line-length: disable}}' deploy/argocd deploy/environments ansible .github/workflows
+          shellcheck deploy/scripts/*.sh
+
+  terraform:
+    name: Terraform
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+      - name: terraform fmt
+        run: terraform fmt -check -recursive -diff infra/terraform
+      - name: terraform validate
+        run: |
+          for d in infra/terraform/bootstrap infra/terraform/envs/*; do
+            echo "::group::$d"
+            terraform -chdir="$d" init -backend=false -input=false
+            terraform -chdir="$d" validate
+            echo "::endgroup::"
+          done
+      - uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
+        with:
+          tflint_version: ${{ env.TFLINT_VERSION }}
+      - name: tflint (with the AWS ruleset)
+        working-directory: infra/terraform
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          tflint --init --config "$PWD/.tflint.hcl"
+          tflint --recursive --config "$PWD/.tflint.hcl" --format compact
+      - name: checkov
+        run: |
+          pip install --quiet checkov==3.4.11
+          checkov -d infra/terraform --framework terraform --compact --quiet
+
+  ansible:
+    name: Ansible
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ansible
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install
+        run: |
+          pip install --quiet ansible-core==2.22.0 ansible-lint==26.11.1
+          ansible-galaxy collection install -r requirements.yml -p ./collections
+      - name: Syntax check and lint
+        run: |
+          cp inventory/office.ini.example inventory/office.ini
+          cp group_vars/lookout/vault.yml.example group_vars/lookout/vault.yml
+          ansible-playbook playbooks/office.yml --syntax-check
+          ansible-lint
+
+  e2e:
+    name: Install on kind and scan the image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write # upload Trivy results to the Security tab
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: ${{ env.HELM_VERSION }}
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build the image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          tags: lookout:e2e
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Scan the image (report)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: lookout:e2e
+          format: sarif
+          output: trivy-image.sarif
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH,MEDIUM
+      - name: Upload scan results
+        if: always() && github.event_name == 'push'
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: trivy-image.sarif
+          category: trivy-image
+      - name: Fail on fixable critical vulnerabilities
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: lookout:e2e
+          format: table
+          ignore-unfixed: true
+          severity: CRITICAL
+          exit-code: "1"
+          skip-setup-trivy: true
+
+      - name: Create kind cluster
+        uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          cluster_name: lookout
+      - name: Load the image into kind
+        run: kind load docker-image lookout:e2e --name lookout
+      - name: helm install
+        run: |
+          helm install lookout deploy/helm/lookout -n lookout --create-namespace \
+            -f deploy/helm/lookout/ci/e2e-values.yaml --wait --timeout 3m
+          kubectl -n lookout get all
+      - name: helm test (readiness and metrics from another pod)
+        run: helm test lookout -n lookout --logs
+      - name: Check behaviour through the Service
+        run: |
+          kubectl -n lookout port-forward svc/lookout 8080:8080 & sleep 3
+          curl -fsS http://127.0.0.1:8080/healthz
+          curl -fsS http://127.0.0.1:8080/readyz
+          curl -fsS http://127.0.0.1:8080/api/snapshot | python3 -c 'import json,sys; s=json.load(sys.stdin); assert s["source"]=="demo", s["source"]; print("snapshot ok")'
+          # The pod runs read-only, as a non-root user, with every capability dropped.
+          pod=$(kubectl -n lookout get pod -l app.kubernetes.io/name=lookout -o jsonpath='{.items[0].metadata.name}')
+          kubectl -n lookout get pod "$pod" -o jsonpath='{.spec.containers[0].securityContext}'; echo
+          if kubectl -n lookout exec "$pod" -- sh -c 'touch /app/x' 2>/dev/null; then
+            echo "::error::the root filesystem is writable"; exit 1
+          fi
+          echo "root filesystem is read-only"
+      - name: Graceful restart (Recreate strategy, no duplicate collectors)
+        run: |
+          kubectl -n lookout rollout restart deploy/lookout
+          kubectl -n lookout rollout status deploy/lookout --timeout=2m
+          test "$(kubectl -n lookout get pods -l app.kubernetes.io/name=lookout --field-selector=status.phase=Running -o name | wc -l)" = 1
+      - name: Logs on failure
+        if: failure()
+        run: |
+          kubectl -n lookout describe pods || true
+          kubectl -n lookout logs -l app.kubernetes.io/name=lookout --tail=200 || true
+
+  plan:
+    name: Terraform plan (demo)
+    # Runs only once the AWS side exists: set the repository variables
+    # AWS_PLAN_ROLE_ARN, TF_STATE_BUCKET and TF_DEMO_TFVARS. See docs/cloud.md.
+    if: vars.AWS_PLAN_ROLE_ARN != '' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main')
+    needs: [terraform]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # GitHub OIDC token for AWS; no stored keys
+    defaults:
+      run:
+        working-directory: infra/terraform/envs/demo
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+        with:
+          role-to-assume: ${{ vars.AWS_PLAN_ROLE_ARN }}
+          aws-region: ap-southeast-1
+      - name: terraform plan
+        env:
+          TFVARS: ${{ vars.TF_DEMO_TFVARS }}
+        run: |
+          printf '%s\n' "$TFVARS" > terraform.tfvars
+          terraform init -input=false -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" -backend-config="region=ap-southeast-1"
+          terraform plan -input=false -lock=true -no-color | tee plan.txt
+          { echo '### Terraform plan (demo)'; echo '```'; tail -c 60000 plan.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+  cost:
+    name: Cost estimate
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write # post the estimate as a comment
+    env:
+      INFRACOST_API_KEY: ${{ secrets.INFRACOST_API_KEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Skip without an API key
+        id: key
+        run: echo "present=$([ -n "$INFRACOST_API_KEY" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - uses: infracost/actions/setup@a5783eb98adc93aa7a0049fce0abb06fdd30770a # v5.0.1
+        if: steps.key.outputs.present == 'true'
+        with:
+          api-key: ${{ secrets.INFRACOST_API_KEY }}
+      - name: Estimate and comment
+        if: steps.key.outputs.present == 'true'
+        run: |
+          infracost breakdown --path infra/terraform/envs/demo --format json --out-file /tmp/infracost.json
+          infracost comment github --path /tmp/infracost.json --repo "$GITHUB_REPOSITORY" \
+            --github-token "${{ github.token }}" --pull-request "${{ github.event.pull_request.number }}" --behavior update
