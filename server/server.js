@@ -15,6 +15,7 @@ import { createAuth, parseUsers, readCookie } from './auth.js';
 import { createReports } from './report.js';
 import { createIncidentStore } from './incidents.js';
 import { createAuditLog } from './audit.js';
+import { createScheduleStore, runDue } from './schedules.js';
 import { randomBytes } from 'node:crypto';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -127,6 +128,24 @@ const admins = new Set((env.LOOKOUT_ADMINS || '').split(',').map((x) => x.trim()
 const roleOf = (u) => (!u ? null : (!admins.size || admins.has(u)) ? 'admin' : 'viewer');
 const audit = createAuditLog({ file: env.LOOKOUT_AUDIT_FILE || null, log });
 audit.record({ action: 'server.start', detail: `Lookout ${version} started` });
+const schedules = createScheduleStore({ file: env.LOOKOUT_SCHEDULES_FILE || null, log });
+const REPORT_DIR = env.LOOKOUT_REPORT_DIR || null;
+// Generate any due scheduled reports. Cheap to scan each cycle; isDue gates by cadence so a
+// report is produced only when it comes due. Writing to disk needs LOOKOUT_REPORT_DIR; email or
+// other delivery to the schedule's recipients is the deployment's integration to add.
+let schedBusy = false;
+async function runSchedules() {
+  if (schedBusy) return;
+  schedBusy = true;
+  try {
+    const ran = await runDue({
+      store: schedules, dir: REPORT_DIR, log,
+      generate: async (s) => { const d = await reports.digest({ type: s.type, env: s.env }); return reports.render(d, s.format === 'pdf' ? 'html' : s.format); },
+    });
+    for (const r of ran) audit.record({ action: 'report.scheduled', detail: `${r.id}: ${r.detail}` });
+  } catch (e) { log.warn('schedule run failed', { error: e.message }); }
+  finally { schedBusy = false; }
+}
 
 // ---------- Alertmanager (optional) ----------
 let am = { configured: Boolean(ALERTMANAGER_URL), ok: null, error: null, alerts: [] };
@@ -161,6 +180,7 @@ async function cycle() {
     log.error('collection failed', { error: e.message, ms: Math.round(performance.now() - t0) });
   }
   await pollAlertmanager();
+  await runSchedules();
   if (!stopping) timer = setTimeout(cycle, INTERVAL);
 }
 
@@ -222,7 +242,9 @@ const server = createServer(async (req, res) => {
     else log.debug('request', fields);
   });
   const isPost = req.method === 'POST';
-  if (!['GET', 'HEAD'].includes(req.method) && !(isPost && (url.pathname.startsWith('/auth/') || url.pathname === '/api/incidents'))) return send(res, 405, 'Method not allowed', 'text/plain', { allow: 'GET, HEAD' });
+  const isDelete = req.method === 'DELETE';
+  const postable = url.pathname.startsWith('/auth/') || url.pathname === '/api/incidents' || url.pathname === '/api/schedules';
+  if (!['GET', 'HEAD'].includes(req.method) && !(isPost && postable) && !(isDelete && url.pathname === '/api/schedules')) return send(res, 405, 'Method not allowed', 'text/plain', { allow: 'GET, HEAD' });
 
   // ---------- sign-in endpoints ----------
   if (url.pathname === '/auth/login' && isPost) {
@@ -280,6 +302,35 @@ const server = createServer(async (req, res) => {
     case '/api/report':
     case '/api/report/data':
       return reports.handle(req, url, res, send);
+    case '/api/report/summary':
+      return reports.summaryHandle(req, url, res, send, null);
+    case '/api/schedules': {
+      // Scheduled report definitions. Anyone signed in may view; administrators manage them.
+      if (isPost) {
+        if (auth && roleOf(user) !== 'admin') return json(res, 403, { error: 'Read-only access: scheduled reports need an administrator.' });
+        let body;
+        try { body = await readJson(req); } catch { return json(res, 400, { error: 'Bad schedule data.' }); }
+        if (body.action === 'run' && body.id) {
+          const s = schedules.get(body.id);
+          if (!s) return json(res, 404, { error: 'No such schedule.' });
+          try { const d = await reports.digest({ type: s.type, env: s.env }); const r = reports.render(d, s.format === 'pdf' ? 'html' : s.format); schedules.markRun(s.id, 'run on request'); audit.record({ user, role: roleOf(user), client: clientOf(req), action: 'report.run', detail: `${s.id} (${s.type})` }); return json(res, 200, { ok: true, schedule: schedules.get(s.id), preview: r.body.slice(0, 200000) }); }
+          catch (e) { return json(res, 502, { error: e.message }); }
+        }
+        try {
+          const saved = schedules.upsert({ ...body, createdBy: body.createdBy || user || null });
+          audit.record({ user, role: roleOf(user), client: clientOf(req), action: 'report.schedule', detail: `${saved.name} (${saved.type}, ${saved.format})` });
+          return json(res, 200, { schedules: schedules.list() });
+        } catch (e) { return json(res, 400, { error: e.message }); }
+      }
+      if (isDelete) {
+        if (auth && roleOf(user) !== 'admin') return json(res, 403, { error: 'Administrators only.' });
+        const id = url.searchParams.get('id');
+        const ok = id && schedules.remove(id);
+        if (ok) audit.record({ user, role: roleOf(user), client: clientOf(req), action: 'report.schedule_delete', detail: id });
+        return json(res, ok ? 200 : 404, ok ? { schedules: schedules.list() } : { error: 'No such schedule.' });
+      }
+      return json(res, 200, { schedules: schedules.list(), reportDir: Boolean(REPORT_DIR) });
+    }
     case '/api/history': {
       const range = RANGES[url.searchParams.get('range')] ? url.searchParams.get('range') : '1h';
       return json(res, 200, engine.series(RANGES[range]));

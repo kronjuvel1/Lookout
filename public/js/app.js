@@ -22,17 +22,19 @@ const S = {
   charts: {}, ringsShown: false,
   sidebar: recall('sidebar', 'expanded'), ovHistory: null, ovHistoryAt: 0,
   report: { period: recall('report.period', '7d'), interval: recall('report.interval', 60), format: recall('report.format', 'xlsx'), tz: recall('report.tz', Intl.DateTimeFormat().resolvedOptions().timeZone), fromDate: recall('report.from', ''), toDate: recall('report.to', '') },
+  summary: { type: recall('summary.type', 'weekly'), env: recall('summary.env', 'all'), data: null, at: 0, key: '', loading: false, error: null },
+  schedules: null,
 };
 
 const NAV = [
   ['Monitor', [['systems', 'Systems'], ['overview', 'Overview'], ['alerts', 'Alerts'], ['incidents', 'Incidents'], ['trends', 'Trends'], ['capacity', 'Capacity']]],
   ['IBM i', [['jobs', 'Active jobs'], ['messages', 'Operator messages'], ['storage', 'Storage'], ['work', 'Subsystems and queues']]],
   ['Infrastructure', [['history', 'System history'], ['ha', 'HA / MIMIX'], ['backup', 'Backups']]],
-  ['Reports', [['reports', 'Export data']]],
+  ['Reports', [['summary', 'Summary'], ['scheduled', 'Scheduled'], ['reports', 'Export data']]],
   ['Access', [['audit', 'Audit log'], ['users', 'Users']]],
   ['Platform', [['health', 'Collector health']]],
 ];
-const NAV_ICON = { systems: 'systems', overview: 'overview', alerts: 'alerts', incidents: 'incidents', trends: 'trends', capacity: 'capacity', history: 'history', ha: 'ha', backup: 'backup', audit: 'audit', users: 'users', jobs: 'jobs', messages: 'messages', storage: 'storage', work: 'work', reports: 'report', health: 'health' };
+const NAV_ICON = { systems: 'systems', overview: 'overview', alerts: 'alerts', incidents: 'incidents', trends: 'trends', capacity: 'capacity', history: 'history', ha: 'ha', backup: 'backup', audit: 'audit', users: 'users', jobs: 'jobs', messages: 'messages', storage: 'storage', work: 'work', summary: 'report', scheduled: 'calendar', reports: 'download', health: 'health' };
 
 const ALERT_TITLES = {
   IBMiDown: 'IBM i unreachable', LookoutNotScraped: 'Lookout not scraped', IBMiInquiryWaiting: 'Inquiry message waiting',
@@ -702,6 +704,53 @@ const VIEWS = {
     },
   },
 
+  summary: {
+    title: () => 'Summary',
+    subtitle: () => 'An executive report you can read at a glance: a verdict, a traffic light per partition, and what needs attention — with capacity, availability and incidents below.',
+    mount(el) {
+      const types = [['daily', 'Daily health'], ['weekly', 'Weekly infrastructure'], ['monthly', 'Monthly availability']];
+      const envs = ['all', 'PROD', 'UAT', 'DEV', 'DR'];
+      el.innerHTML = `<div class="grid">
+        <section class="card s12 rep-controls">
+          <div class="rep-pick">
+            <div class="form-row"><span class="label">Report</span>${segmented('sm-type', types, S.summary.type, 'Report type')}</div>
+            <div class="field-row"><label for="sm-env" class="label">Systems</label>
+              <select id="sm-env" class="popup">${envs.map((e) => `<option value="${e}" ${e === S.summary.env ? 'selected' : ''}>${e === 'all' ? 'All environments' : e}</option>`).join('')}</select></div>
+          </div>
+          <div class="rep-actions">
+            <button class="btn" id="sm-print" type="button">${icon('report', 16)}Open / print (PDF)</button>
+            <button class="btn" id="sm-csv" type="button">${icon('download', 16)}CSV</button>
+          </div>
+        </section>
+        <section class="card s12" id="sm-body"><div class="empty"><span class="spinner"></span></div></section>
+      </div>`;
+      el.addEventListener('click', async (e) => {
+        const t = e.target.closest('#sm-type [data-k]');
+        if (t) { S.summary.type = t.dataset.k; remember('summary.type', S.summary.type); $$('#sm-type button').forEach((b) => b.setAttribute('aria-pressed', String(b === t))); loadSummary(true); return; }
+        if (e.target.closest('#sm-print')) return downloadSummary('pdf');
+        if (e.target.closest('#sm-csv')) return downloadSummary('csv');
+      });
+      el.addEventListener('change', (e) => { if (e.target.id === 'sm-env') { S.summary.env = e.target.value; remember('summary.env', S.summary.env); loadSummary(true); } });
+      loadSummary(true);
+    },
+    update() {},
+  },
+
+  scheduled: {
+    title: () => 'Scheduled reports',
+    subtitle: () => 'Reports that generate on a cadence — daily, weekly or monthly. Set them up here; a deployed server writes each one and can hand it to your delivery step.',
+    mount(el) {
+      el.innerHTML = `<div class="grid">
+        <section class="card s7"><div class="card-head"><h2>Schedules</h2><p id="sch-note"></p></div><div id="sch-list"><div class="empty"><span class="spinner"></span></div></div></section>
+        <section class="card s5" id="sch-new-card"><div class="card-head"><h2><span class="kicker" style="background:var(--green)">${icon('calendar', 16)}</span>New schedule</h2></div><div id="sch-new"></div></section>
+      </div>`;
+      el.addEventListener('click', (e) => onScheduleClick(e));
+      el.addEventListener('submit', (e) => { e.preventDefault(); if (e.target.id === 'sch-form') saveSchedule(); });
+      loadSchedules();
+    },
+    update() {},
+  },
+
   reports: {
     title: () => 'Export data',
     subtitle: () => 'Download performance history as an Excel workbook or a CSV file. The workbook has an overview, one sheet per day with its own charts, and every interval in one table.',
@@ -1107,6 +1156,195 @@ function forecast(asp) {
   if (slope <= 0.02) return 'Steady. At this rate the system ASP is not filling up.';
   const to90 = (90 - now) / slope;
   return `Growing about ${slope.toFixed(2)} points a day. ${now < 90 ? `At this rate it passes 90% in about ${to90 < 2 ? `${Math.round(to90 * 24)} hours` : `${Math.round(to90)} days`}.` : ''}`;
+}
+
+// ---------- summary (executive digest) ----------
+let summaryMods = null;
+const summaryModules = () => (summaryMods ??= Promise.all([import('./report/summary.js'), import('./report/summary-html.js')]).then(([s, h]) => ({ ...s, ...h })));
+const REP_TZ = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return 'UTC'; } })();
+const sumPct = (v, d = 1) => (v == null ? '—' : `${(+v).toFixed(d)}%`);
+const SEV_WORD = { ok: 'Healthy', warning: 'Needs attention', critical: 'Action required' };
+
+// Build (demo) or fetch (live) the digest for the current report type and environment.
+async function fetchDigest() {
+  const { type, env } = S.summary;
+  if (S.provider?.kind === 'live') {
+    const q = new URLSearchParams({ type, env, tz: REP_TZ, format: 'json' });
+    const res = await fetch(`api/report/summary?${q}`, { cache: 'no-store', headers: { accept: 'application/json' } });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error || `The server answered ${res.status}.`);
+    return body;
+  }
+  const { buildSummary } = await summaryModules();
+  const systems = (S.provider?.systems || []).filter((s) => env === 'all' || s.env === env);
+  return buildSummary({ type, systems: systems.length ? systems : undefined, now: Date.now(), tz: REP_TZ, live: false });
+}
+
+async function loadSummary() {
+  const body = $('#sm-body');
+  if (!body) return;
+  body.innerHTML = '<div class="empty"><span class="spinner"></span></div>';
+  try {
+    const d = await fetchDigest();
+    S.summary.data = d;
+    body.innerHTML = renderSummary(d);
+  } catch (e) {
+    body.innerHTML = `<div class="empty"><p>${esc(e.message || 'Could not build the report.')}</p></div>`;
+  }
+}
+
+// The in-app digest, using the dashboard's own styles (the download/print path uses the
+// standalone summaryHtml instead).
+function renderSummary(d) {
+  const tiles = d.systems.map((r) => `<div class="rep-tile ${r.status}">
+    <div class="rep-tile-top"><span class="dot ${r.status}"></span><strong>${esc(r.id)}</strong><span class="rep-env">${esc(r.env)}</span></div>
+    <div class="rep-kv"><span>CPU</span><b>${sumPct(r.cpu.avg)}</b></div><div class="rep-kv"><span>ASP</span><b>${sumPct(r.asp.now)}</b></div></div>`).join('');
+  const att = d.attention.length
+    ? `<ul class="rep-att">${d.attention.map((a) => `<li><span class="badge ${a.sev}">${glyph(a.sev, 14)}<span>${a.sev === 'critical' ? 'Critical' : 'Warning'}</span></span><div><b>${esc(a.system)}</b> — ${esc(a.what)} <span class="muted">${esc(a.detail)}</span></div></li>`).join('')}</ul>`
+    : `<p class="rep-clear">${glyph('ok', 16)} Nothing needs attention this period.</p>`;
+  const sec = (key, title, inner) => (d.sections.includes(key) ? `<section class="card s12 rep-sec"><div class="card-head"><h2>${title}</h2></div>${inner}</section>` : '');
+
+  const near = d.systems.filter((r) => r.asp.daysToWarn != null && r.asp.daysToWarn <= 90).sort((a, b) => a.asp.daysToWarn - b.asp.daysToWarn);
+  const headroom = d.systems.length - near.length;
+  const capacity = `<div class="scroll"><table class="stack"><thead><tr><th>System</th><th class="num">ASP now</th><th class="num">To warning</th><th class="num">Trend</th></tr></thead><tbody>${
+    near.length ? near.map((r) => `<tr><td>${esc(r.id)}</td><td class="num">${sumPct(r.asp.now)}</td><td class="num ${r.asp.daysToWarn <= 14 ? 'bad' : ''}">${r.asp.daysToWarn <= 0 ? 'over now' : `~${r.asp.daysToWarn} days`}</td><td class="num muted">${r.asp.slope >= 0 ? '+' : ''}${r.asp.slope}%/day</td></tr>`).join('')
+      : '<tr><td colspan="4" class="muted">No partition is trending toward the warning line.</td></tr>'}</tbody></table></div>${headroom ? `<p class="hint">${headroom} partition${headroom === 1 ? '' : 's'} with more than 90 days of headroom.</p>` : ''}`;
+
+  const slo = `<p class="rep-lead">Fleet availability <b>${sumPct(d.fleet.availability, 3)}</b> against a ${d.systems[0]?.avail.target ?? 99.9}% target.</p><div class="scroll"><table class="stack"><thead><tr><th>System</th><th class="num">Uptime</th><th class="num">Downtime</th><th>Error budget</th></tr></thead><tbody>${d.systems.map((r) => { const used = r.avail.upPct == null ? 0 : Math.min(100, Math.round(r.avail.budgetUsed * 100)); return `<tr><td>${esc(r.id)}</td><td class="num ${r.avail.met ? '' : 'bad'}">${sumPct(r.avail.upPct, 3)}</td><td class="num">${r.avail.downMin ? `${r.avail.downMin} min` : '—'}</td><td><div class="bar-cell">${meter(used, used >= 100 ? 'critical' : used >= 50 ? 'warning' : 'ok-green')}<span class="num">${r.avail.upPct == null ? '—' : `${used}%`}</span></div></td></tr>`; }).join('')}</tbody></table></div>`;
+
+  const i = d.incidents;
+  const incLine = i.source === 'store'
+    ? `<b>${i.opened}</b> opened · <b>${i.resolved}</b> resolved · <b>${i.open}</b> still open${i.mttaMin != null ? ` · MTTA ${Math.round(i.mttaMin)} min` : ''}${i.mttrMin != null ? ` · MTTR ${Math.round(i.mttrMin)} min` : ''}`
+    : `<b>${i.opened}</b> alert episodes · <b>${i.open}</b> still firing`;
+  const incidents = `<p class="rep-lead">${incLine}</p>${i.openList?.length ? `<ul class="rep-att">${i.openList.map((o) => `<li><span class="badge ${o.severity === 'critical' ? 'critical' : 'warning'}">${glyph(o.severity === 'critical' ? 'critical' : 'warning', 14)}<span>${esc(o.system || '')}</span></span><div>${esc(o.title || '')}</div></li>`).join('')}</ul>` : ''}`;
+
+  const trends = `<div class="scroll"><table class="stack"><thead><tr><th>System</th><th class="num">CPU avg</th><th class="num">CPU peak</th><th class="num">Active jobs</th></tr></thead><tbody>${d.systems.map((r) => `<tr><td>${esc(r.id)}</td><td class="num">${sumPct(r.cpu.avg)}</td><td class="num">${sumPct(r.cpu.peak)}</td><td class="num">${r.jobs.active}</td></tr>`).join('')}</tbody></table></div>`;
+  const protection = `<div class="scroll"><table class="stack"><thead><tr><th>System</th><th>Backup</th><th class="num">Coverage</th><th>HA</th></tr></thead><tbody>${d.systems.map((r) => `<tr><td>${esc(r.id)}</td><td class="${r.bkp.lastStatus === 'Failed' || r.bkp.missed ? 'bad' : ''}">${r.bkp.lastStatus || '—'}${r.bkp.missed ? ' · missed' : ''}</td><td class="num">${r.bkp.coverage}/${r.bkp.coverageOf}</td><td class="${r.ha.enabled && r.ha.health === 'Attention' ? 'bad' : 'muted'}">${r.ha.enabled ? r.ha.health : 'Not replicated'}</td></tr>`).join('')}</tbody></table></div>${d.live ? '<p class="hint">Backup and HA need BRMS and MIMIX integration on a live server.</p>' : ''}`;
+  const changes = `<div class="scroll"><table class="stack"><thead><tr><th>System</th><th>OS</th><th class="num">PTF behind</th><th>Last change</th></tr></thead><tbody>${d.systems.map((r) => `<tr><td>${esc(r.id)}</td><td>${esc(r.maint.os)}</td><td class="num ${r.maint.ptfBehind ? 'bad' : ''}">${r.maint.ptfBehind}</td><td class="muted">${esc(r.maint.lastEvent || '—')}</td></tr>`).join('')}</tbody></table></div>`;
+  const anyDown = d.systems.some((r) => r.avail.downMin);
+  const downtime = anyDown ? `<div class="scroll"><table class="stack"><thead><tr><th>System</th><th class="num">Downtime</th><th class="num">Uptime</th></tr></thead><tbody>${d.systems.filter((r) => r.avail.downMin).map((r) => `<tr><td>${esc(r.id)}</td><td class="num bad">${r.avail.downMin} min</td><td class="num">${sumPct(r.avail.upPct, 3)}</td></tr>`).join('')}</tbody></table></div>` : `<p class="rep-clear">${glyph('ok', 16)} No recorded downtime this period.</p>`;
+
+  return `<div class="rep-verdict ${d.verdict.level}">${glyph(d.verdict.level, 28)}<div><b>${esc(SEV_WORD[d.verdict.level])}</b><span>${esc(d.verdict.headline)}</span></div>
+      <span class="rep-meta">${esc(d.typeLabel)} · ${esc(d.audience)}${d.live ? '' : ' · demo data'}</span></div>
+    <div class="rep-fleetline"><b>${d.fleet.total}</b> partitions · <b>${d.fleet.critical}</b> critical · <b>${d.fleet.warning}</b> warning · <b>${d.fleet.ok}</b> healthy · availability <b>${sumPct(d.fleet.availability, 3)}</b></div>
+    <div class="grid" style="margin-top:4px">
+      ${sec('fleet', 'Fleet status', `<div class="rep-strip">${tiles}</div>`)}
+      ${sec('attention', 'Needs attention', att)}
+      ${sec('capacity', 'Capacity outlook', capacity)}
+      ${sec('slo', 'Availability &amp; SLO', slo)}
+      ${sec('incidents', 'Incidents', incidents)}
+      ${sec('trends', 'Trends', trends)}
+      ${sec('protection', 'Protection posture', protection)}
+      ${sec('changes', 'Changes', changes)}
+      ${sec('downtime', 'Downtime history', downtime)}
+    </div>`;
+}
+
+// Download or open the current report. PDF is a print-ready HTML document (Print → Save as PDF).
+async function downloadSummary(format) {
+  const d = S.summary.data || (await fetchDigest());
+  const { summaryHtml, summaryCsv } = await summaryModules();
+  if (format === 'pdf') {
+    const w = window.open('', '_blank');
+    if (w) { w.document.write(summaryHtml(d)); w.document.close(); }
+    return;
+  }
+  const blob = new Blob([summaryCsv(d)], { type: 'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = `lookout-${d.type}-report.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+// ---------- scheduled reports ----------
+// Schedules live on the server. The static demo (no server) keeps them in the browser so the
+// workflow still works, with a note; a deployed server persists them and generates on cadence.
+const SCHED_LS = 'lookout:schedules';
+const schedLocal = {
+  list: () => { try { return JSON.parse(localStorage.getItem(SCHED_LS)) || []; } catch { return []; } },
+  save(list) { try { localStorage.setItem(SCHED_LS, JSON.stringify(list)); } catch {} },
+};
+let schedServer = null; // null = unknown, true/false after first probe
+
+async function schedApi(method, body, query) {
+  const res = await fetch(`api/schedules${query ? `?${query}` : ''}`, { method, cache: 'no-store', headers: { 'content-type': 'application/json', accept: 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(j.error || `The server answered ${res.status}.`);
+  return j;
+}
+
+async function loadSchedules() {
+  try {
+    const j = await schedApi('GET');
+    schedServer = true; S.schedules = j.schedules || []; S.schedReportDir = j.reportDir;
+  } catch {
+    schedServer = false; S.schedules = schedLocal.list();
+  }
+  renderSchedules();
+}
+
+const canSchedule = () => !(S.me && S.me.role === 'viewer');
+
+function renderSchedules() {
+  const list = $('#sch-list'); if (!list) return;
+  const note = $('#sch-note');
+  if (note) note.textContent = schedServer
+    ? (S.schedReportDir ? 'The server writes each report to its output directory as it comes due.' : 'The server stamps each run; set an output directory to write the files.')
+    : 'Stored in this browser for the demo. A deployed server persists these and generates them on cadence.';
+  const rows = (S.schedules || []);
+  list.innerHTML = rows.length ? `<ul class="sch">${rows.map((s) => `
+    <li class="${s.enabled ? '' : 'off'}">
+      <div class="sch-main"><b>${esc(s.name)}</b><span class="sch-tags"><span class="tag">${esc(s.type)}</span><span class="tag">${esc(s.env === 'all' ? 'all systems' : s.env)}</span><span class="tag">${esc(s.format.toUpperCase())}</span>${s.enabled ? '' : '<span class="tag off">paused</span>'}</span>
+        <span class="sch-last muted">${s.lastRunAt ? `last run ${ago(s.lastRunAt)} · ${esc(s.lastRunStatus || '')}` : 'not run yet'}${s.recipients?.length ? ` · to ${esc(s.recipients.join(', '))}` : ''}</span></div>
+      <div class="sch-actions">${canSchedule() ? `<button class="btn sm" data-run="${esc(s.id)}">${icon('play', 14)}Run now</button><button class="btn sm" data-toggle="${esc(s.id)}">${s.enabled ? 'Pause' : 'Resume'}</button><button class="btn sm danger" data-del="${esc(s.id)}">${icon('critical', 14)}Delete</button>` : ''}</div>
+    </li>`).join('')}</ul>` : '<div class="empty"><p>No scheduled reports yet.</p></div>';
+
+  const form = $('#sch-new');
+  if (form) {
+    if (!canSchedule()) { form.innerHTML = '<p class="hint">Scheduled reports are managed by administrators.</p>'; return; }
+    form.innerHTML = `<form class="form" id="sch-form">
+      <div class="form-row"><label for="sf-name">Name</label><input id="sf-name" class="input" maxlength="80" placeholder="Weekly infrastructure report" required></div>
+      <div class="form-row"><label for="sf-type">Report</label><select id="sf-type" class="popup"><option value="daily">Daily health</option><option value="weekly" selected>Weekly infrastructure</option><option value="monthly">Monthly availability</option></select></div>
+      <div class="form-row"><label for="sf-env">Systems</label><select id="sf-env" class="popup"><option value="all">All environments</option><option>PROD</option><option>UAT</option><option>DEV</option><option>DR</option></select></div>
+      <div class="form-row"><label for="sf-format">Format</label><select id="sf-format" class="popup"><option value="pdf">PDF (print-ready)</option><option value="csv">CSV</option><option value="json">JSON</option></select></div>
+      <div class="form-row"><label for="sf-to">Recipients</label><input id="sf-to" class="input" maxlength="200" placeholder="ops@example.com (optional)"></div>
+      <div class="export-bar"><p class="hint">Delivery (email, a shared drive) is wired up per deployment.</p><button class="btn primary" type="submit">${icon('calendar', 16)}Add schedule</button></div>
+    </form>`;
+  }
+}
+
+async function persistSchedules(next) {
+  if (schedServer) { const j = await schedApi('POST', next); S.schedules = j.schedules; }
+  else { const list = schedLocal.list(); const i = list.findIndex((x) => x.id === next.id); if (i >= 0) list[i] = { ...list[i], ...next }; else list.push(next); schedLocal.save(list); S.schedules = list; }
+  renderSchedules();
+}
+
+async function saveSchedule() {
+  const name = $('#sf-name').value.trim();
+  if (!name) return;
+  const rec = $('#sf-to').value.split(',').map((x) => x.trim()).filter(Boolean);
+  const sched = { id: `sch_${Math.random().toString(36).slice(2, 10)}`, name, type: $('#sf-type').value, env: $('#sf-env').value, format: $('#sf-format').value, recipients: rec, enabled: true, createdAt: Date.now() };
+  try { await persistSchedules(sched); } catch (e) { alert(e.message); }
+}
+
+async function onScheduleClick(e) {
+  const run = e.target.closest('[data-run]');
+  const del = e.target.closest('[data-del]');
+  const tog = e.target.closest('[data-toggle]');
+  try {
+    if (run) {
+      const b = run; b.disabled = true; b.textContent = 'Running…';
+      if (schedServer) { const j = await schedApi('POST', { action: 'run', id: run.dataset.run }); S.schedules = S.schedules.map((s) => (s.id === j.schedule.id ? j.schedule : s)); }
+      else { const list = schedLocal.list(); const s = list.find((x) => x.id === run.dataset.run); if (s) { s.lastRunAt = Date.now(); s.lastRunStatus = 'generated in browser'; schedLocal.save(list); S.schedules = list; } }
+      renderSchedules(); return;
+    }
+    if (tog) { const s = (S.schedules || []).find((x) => x.id === tog.dataset.toggle); if (s) await persistSchedules({ ...s, enabled: !s.enabled }); return; }
+    if (del) {
+      if (schedServer) { const j = await schedApi('DELETE', null, `id=${encodeURIComponent(del.dataset.del)}`); S.schedules = j.schedules; }
+      else { S.schedules = schedLocal.list().filter((x) => x.id !== del.dataset.del); schedLocal.save(S.schedules); }
+      renderSchedules(); return;
+    }
+  } catch (err) { alert(err.message); renderSchedules(); }
 }
 
 // ---------- reports ----------
