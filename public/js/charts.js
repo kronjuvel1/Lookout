@@ -3,6 +3,7 @@
 import { esc, hm } from './util.js';
 
 const registry = new Set();
+let uidSeq = 0;
 export const hover = { t: null };
 export function redrawAll() { for (const c of registry) c.draw(); }
 export function clearCharts() { for (const c of registry) c.destroy(); registry.clear(); hover.t = null; }
@@ -19,6 +20,7 @@ function niceMax(v) {
  * opts.yMax / yMin, opts.yFmt(v), opts.thresholds: [{ v, label, color }], opts.marks: [{ t, color }]
  */
 export function lineChart(el, opts) {
+  const uid = ++uidSeq;
   el.classList.add('chart');
   el.innerHTML = '<svg aria-hidden="true"></svg><div class="chart-tip" hidden></div>';
   const svg = el.querySelector('svg');
@@ -57,7 +59,11 @@ export function lineChart(el, opts) {
       for (const s of o.series) {
         if (s.values.length < 2) continue;
         const d = s.values.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join('');
-        if (s.fill) g += `<path d="${d}L${x(s.values.at(-1).t).toFixed(1)},${y(yMin)}L${x(s.values[0].t).toFixed(1)},${y(yMin)}Z" style="fill:${s.color};opacity:.12"/>`;
+        if (s.fill) {
+          const gid = `g${uid}-${o.series.indexOf(s)}`;
+          g += `<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${s.color};stop-opacity:.32"/><stop offset="1" style="stop-color:${s.color};stop-opacity:0"/></linearGradient></defs>`;
+          g += `<path d="${d}L${x(s.values.at(-1).t).toFixed(1)},${y(yMin)}L${x(s.values[0].t).toFixed(1)},${y(yMin)}Z" fill="url(#${gid})"/>`;
+        }
         g += `<path class="line${s.faint ? ' faint' : ''}" d="${d}" style="stroke:${s.color};stroke-width:${s.width || 2}"/>`;
       }
       // Crosshair at the shared hover time, or a dot on the newest value.
@@ -109,13 +115,42 @@ export function lineChart(el, opts) {
   return c;
 }
 
-// A single ring gauge. value is 0..1.
-export function ring(value, color, size = 112, stroke = 11) {
-  const r = (size - stroke) / 2, cf = 2 * Math.PI * r;
-  const v = Math.max(0, Math.min(1, value));
-  return `<svg class="ring" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">
-    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" class="ring-track" stroke-width="${stroke}" fill="none"/>
-    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" stroke="${color}" stroke-width="${stroke}" fill="none" stroke-linecap="round"
-      stroke-dasharray="${cf}" stroke-dashoffset="${cf * (1 - v)}" style="--full:${cf}" transform="rotate(-90 ${size / 2} ${size / 2})" class="ring-value"/>
-  </svg>`;
+/**
+ * Concentric activity rings, outermost first. rings: [{ value 0..1, color }].
+ * Values are set later with setRings, so the rings can animate from empty.
+ */
+export function rings(list, size = 172, stroke = 16, gap = 4) {
+  const c = size / 2;
+  const circles = list.map((r, i) => {
+    const rad = c - stroke / 2 - i * (stroke + gap), cf = 2 * Math.PI * rad;
+    return `<circle cx="${c}" cy="${c}" r="${rad}" stroke-width="${stroke}" fill="none" class="ring-track" style="stroke:${r.color}"/>`
+      + `<circle cx="${c}" cy="${c}" r="${rad}" stroke-width="${stroke}" fill="none" stroke-linecap="round" class="ring-value" data-i="${i}" style="stroke:${r.color};--full:${cf}" stroke-dasharray="${cf}" stroke-dashoffset="${cf}" transform="rotate(-90 ${c} ${c})"/>`;
+  }).join('');
+  return `<svg viewBox="0 0 ${size} ${size}" aria-hidden="true">${circles}</svg>`;
+}
+
+export function setRings(svg, values) {
+  svg.querySelectorAll('.ring-value').forEach((el, i) => {
+    const v = values[i];
+    if (!v) return;
+    const full = parseFloat(el.style.getPropertyValue('--full'));
+    el.setAttribute('stroke-dashoffset', String(full * (1 - Math.max(0, Math.min(1, v.value)))));
+    if (v.color) { el.style.stroke = v.color; el.previousElementSibling.style.stroke = v.color; }
+  });
+}
+
+/** A small line with a soft fill, for tiles. values: [{ t, v }]. */
+let sparkSeq = 0;
+export function sparkline(values, color, { min, max: mx } = {}) {
+  if (!values || values.length < 2) return '';
+  const W = 160, H = 30;
+  const vs = values.map((p) => p.v);
+  const lo = min ?? Math.min(...vs), hi = mx ?? Math.max(...vs);
+  const t0 = values[0].t, t1 = values.at(-1).t;
+  const x = (t) => ((t - t0) / (t1 - t0 || 1)) * W;
+  const y = (v) => H - 2 - ((v - lo) / (hi - lo || 1)) * (H - 4);
+  const d = values.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join('');
+  const id = `sp${++sparkSeq}`;
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${color};stop-opacity:.28"/><stop offset="1" style="stop-color:${color};stop-opacity:0"/></linearGradient></defs>`
+    + `<path d="${d}L${W},${H}L0,${H}Z" fill="url(#${id})"/><path d="${d}" fill="none" style="stroke:${color}" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>`;
 }

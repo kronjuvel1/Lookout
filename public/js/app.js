@@ -1,6 +1,7 @@
 import { $, $$, esc, n0, n1, pct, pct2, mb, gb, ms, clock, hm, dayTime, span, ago, cpuTime, THRESHOLDS, level, icon, glyph, badge } from './util.js';
-import { lineChart, ring, clearCharts } from './charts.js';
+import { lineChart, rings, setRings, sparkline, clearCharts } from './charts.js';
 import { RUNBOOKS } from './rules.js';
+import { themeMenu } from './theme.js';
 
 // ---------- state ----------
 const store = (() => { try { return window.localStorage; } catch { return null; } })();
@@ -14,14 +15,17 @@ const S = {
   alertTab: 'firing', openAlerts: new Set(),
   sort: recall('sort', { key: 'cpuPct', dir: -1 }), q: '', type: recall('type', 'all'),
   charts: {}, ringsShown: false,
+  sidebar: recall('sidebar', 'expanded'), ovHistory: null, ovHistoryAt: 0,
+  report: { period: recall('report.period', '7d'), interval: recall('report.interval', 60), format: recall('report.format', 'xlsx'), tz: recall('report.tz', Intl.DateTimeFormat().resolvedOptions().timeZone), fromDate: '', toDate: '' },
 };
 
 const NAV = [
   ['Monitor', [['overview', 'Overview'], ['alerts', 'Alerts'], ['trends', 'Trends']]],
   ['IBM i', [['jobs', 'Active jobs'], ['messages', 'Operator messages'], ['storage', 'Storage'], ['work', 'Subsystems and queues']]],
+  ['Reports', [['reports', 'Export data']]],
   ['Platform', [['health', 'Collector health']]],
 ];
-const NAV_ICON = { overview: 'overview', alerts: 'alerts', trends: 'trends', jobs: 'jobs', messages: 'messages', storage: 'storage', work: 'work', health: 'health' };
+const NAV_ICON = { overview: 'overview', alerts: 'alerts', trends: 'trends', jobs: 'jobs', messages: 'messages', storage: 'storage', work: 'work', reports: 'report', health: 'health' };
 
 const ALERT_TITLES = {
   IBMiDown: 'IBM i unreachable', LookoutNotScraped: 'Lookout not scraped', IBMiInquiryWaiting: 'Inquiry message waiting',
@@ -50,12 +54,16 @@ function liveProvider() {
     let res;
     try { res = await fetch(path, { cache: 'no-store', headers: { accept: 'application/json' } }); } catch { throw new Error('The Lookout server is not responding. Check that it is still running.'); }
     const body = await res.json().catch(() => ({}));
-    if (res.status === 401) { location.href = `/login?next=${encodeURIComponent(`/${location.hash}`)}`; throw new Error('Signing you in again.'); }
+    if (res.status === 401) { location.href = `/login?next=${encodeURIComponent(location.pathname + location.hash)}`; throw new Error('Signing you in again.'); }
     if (!res.ok) throw new Error(typeof body.error === 'string' ? body.error : `The Lookout server answered ${res.status}.`);
     return body;
   };
   fetch('auth/me', { cache: 'no-store' }).then((r) => r.json()).then((me) => { S.me = me; renderAccount(); }).catch(() => {});
-  return { kind: 'live', snapshot: () => get('api/snapshot'), history: (r) => get(`api/history?range=${r}`) };
+  return {
+    kind: 'live', snapshot: () => get('api/snapshot'), history: (r) => get(`api/history?range=${r}`),
+    // The server picks the source (Prometheus, or its own last 24 hours) and returns raw samples.
+    reportData: (q) => get(`api/report/data?${new URLSearchParams(q)}`),
+  };
 }
 
 async function demoProvider() {
@@ -73,6 +81,12 @@ async function demoProvider() {
       return s;
     },
     history: async (r) => e.series(RANGES[r]),
+    async reportData(q) {
+      const { demoSamples, rawStep, periodRange } = await import('./report/series.js');
+      const stepMs = q.interval * 60e3;
+      const { from, to } = periodRange(q.period, { tz: q.tz, fromDate: q.from, toDate: q.to });
+      return { source: 'demo', from, to, stepMs, tz: q.tz, system: e.snapshot()?.system, samples: demoSamples(from, to, { stepMs: rawStep(stepMs), tz: q.tz }) };
+    },
   };
 }
 
@@ -91,6 +105,9 @@ async function tick() {
 }
 
 async function loadHistory(force = false) {
+  if (S.view === 'overview' && S.provider && (force || Date.now() - S.ovHistoryAt > 30e3)) {
+    try { S.ovHistory = await S.provider.history('1h'); S.ovHistoryAt = Date.now(); } catch { /* sparklines are optional */ }
+  }
   if (!['trends', 'health'].includes(S.view) || !S.provider) return;
   const key = S.range;
   if (!force && S.historyKey === key && Date.now() - S.historyAt < 30e3) return;
@@ -179,41 +196,54 @@ const VIEWS = {
     subtitle: (d) => `${d.system.name}, ${d.system.release} on ${d.system.model}`,
     mount(el) {
       el.innerHTML = `<div class="grid">
-        <section class="card hero s12" aria-label="System status">
-          <div class="hero-state" id="ov-state"></div>
-          <div class="rings" id="ov-rings">
-            ${['CPU', 'System ASP', 'Error budget'].map((l, i) => `<div class="ring-item" data-i="${i}"><div class="ring-wrap">${ring(0, 'var(--blue)')}<div class="val"><b></b><span></span></div></div><span>${l}</span></div>`).join('')}
-          </div>
+        <section class="card hero s12" id="ov-hero" aria-label="System status">
+          <div><div class="hero-state" id="ov-state"></div><ul class="facts" id="ov-facts"></ul></div>
+          <div class="rings" id="ov-rings">${rings([{ color: 'var(--blue)' }, { color: 'var(--purple)' }, { color: 'var(--green)' }])}<ul class="ring-legend" id="ov-legend"></ul></div>
         </section>
-        <section class="card fill s8"><div class="card-head"><h2>CPU</h2><p id="ov-cpu-note"></p></div><div class="chart" id="ov-cpu" role="img" aria-label="CPU over the last 10 minutes. Use the arrow keys to read values."></div>
-          <details class="data"><summary>Show as a table</summary><div class="scroll"><table><thead><tr><th>Time</th><th class="num">CPU</th></tr></thead><tbody id="ov-cpu-table"></tbody></table></div></details></section>
-        <section class="card s4"><div class="card-head"><h2>Firing alerts</h2><a href="#alerts">All alerts${icon('chevron', 14)}</a></div><div id="ov-alerts"></div></section>
         <div class="s12 tiles" id="ov-tiles"></div>
-        <section class="card s8"><div class="card-head"><h2>Busiest jobs</h2><a href="#jobs">All jobs${icon('chevron', 14)}</a></div><div id="ov-jobs"></div></section>
-        <section class="card s4"><div class="card-head"><h2>Collector</h2><a href="#health">Details${icon('chevron', 14)}</a></div><ul class="list kv" id="ov-collector"></ul></section>
+        <section class="card fill s8"><div class="card-head"><h2><span class="kicker" style="background:var(--blue)">${icon('cpu', 16)}</span>CPU</h2><p id="ov-cpu-note"></p></div><div class="chart" id="ov-cpu" role="img" aria-label="CPU over the last 10 minutes. Use the arrow keys to read values."></div>
+          <details class="data"><summary>Show as a table</summary><div class="scroll"><table><thead><tr><th>Time</th><th class="num">CPU</th></tr></thead><tbody id="ov-cpu-table"></tbody></table></div></details></section>
+        <section class="card s4"><div class="card-head"><h2><span class="kicker" style="background:var(--red)">${icon('alerts', 16)}</span>Firing alerts</h2><a href="#alerts">All alerts${icon('chevron', 14)}</a></div><div id="ov-alerts"></div></section>
+        <section class="card s8"><div class="card-head"><h2><span class="kicker" style="background:var(--teal)">${icon('jobs', 16)}</span>Busiest jobs</h2><a href="#jobs">All jobs${icon('chevron', 14)}</a></div><div id="ov-jobs"></div></section>
+        <section class="card s4"><div class="card-head"><h2><span class="kicker" style="background:var(--gray)">${icon('health', 16)}</span>Collector</h2><a href="#health">Details${icon('chevron', 14)}</a></div><ul class="list kv" id="ov-collector"></ul></section>
       </div>`;
       S.charts.cpu = lineChart($('#ov-cpu'), { series: [], yMax: 100, yFmt: (v, tip) => (tip ? pct(v) : `${Math.round(v)}%`), thresholds: [{ v: 85, label: 'Alert above 85%', color: 'var(--orange)' }], nowLabel: true, liveDot: true, tipTime: clock });
-      if (!S.ringsShown) { $('#ov-rings').classList.add('enter'); S.ringsShown = true; setTimeout(() => $('#ov-rings')?.classList.remove('enter'), 1500); }
+      S.ringsShown = false;
     },
     update(d) {
       const o = overall(d);
-      $('#ov-state').innerHTML = `${glyph(o.state, 34)}<div><h2>${esc(o.title)}</h2><p>${esc(o.text)}</p></div>`;
+      const hero = $('#ov-hero');
+      hero.style.setProperty('--state', { ok: 'var(--green)', warning: 'var(--orange)', critical: 'var(--red)' }[o.state]);
+      $('#ov-state').innerHTML = `${glyph(o.state, 36)}<div><h2>${esc(o.title)}</h2><p>${esc(o.text)}</p></div>`;
+      const sys = d.system;
+      $('#ov-facts').innerHTML = [['System', sys.name], ['Release', sys.release], ['Model', sys.model], ['Processors', sys.cpus], ['Memory', sys.mainStorageGB ? gb(sys.mainStorageGB) : null]]
+        .filter(([, v]) => v != null).map(([k, v]) => `<li>${esc(k)} <b>${esc(v)}</b></li>`).join('');
+
       const cpuL = level(d.status.cpuPct, THRESHOLDS.cpu), aspL = level(d.status.aspUsedPct, THRESHOLDS.asp);
       const b = d.health.availabilityBudget;
-      const rings = [
-        [d.status.cpuPct / 100, levelColor(cpuL), pct(d.status.cpuPct).replace('.0%', '%'), `${d.system.cpus} processors`],
-        [d.status.aspUsedPct / 100, aspL === 'ok' ? 'var(--indigo)' : levelColor(aspL), pct(d.status.aspUsedPct), `${gb(d.status.aspTotalGB * (1 - d.status.aspUsedPct / 100))} free`],
-        [b, b < 0.25 ? 'var(--red)' : b < 0.5 ? 'var(--orange)' : 'var(--green)', `${Math.round(b * 100)}%`, 'left today'],
+      const ringData = [
+        { value: d.status.cpuPct / 100, color: cpuL === 'ok' ? 'var(--blue)' : levelColor(cpuL), label: 'CPU', big: pct(d.status.cpuPct), small: `${d.system.cpus} processors` },
+        { value: d.status.aspUsedPct / 100, color: aspL === 'ok' ? 'var(--purple)' : levelColor(aspL), label: 'System ASP', big: pct(d.status.aspUsedPct), small: `${gb(d.status.aspTotalGB * (1 - d.status.aspUsedPct / 100))} free` },
+        { value: b, color: b < 0.25 ? 'var(--red)' : b < 0.5 ? 'var(--orange)' : 'var(--green)', label: 'Error budget', big: `${Math.round(b * 100)}%`, small: 'left today' },
       ];
-      $$('#ov-rings .ring-item').forEach((item, i) => {
-        const [v, color, big, small] = rings[i];
-        const c = item.querySelector('.ring-value');
-        const full = parseFloat(c.style.getPropertyValue('--full'));
-        c.setAttribute('stroke', color);
-        c.setAttribute('stroke-dashoffset', String(full * (1 - Math.max(0, Math.min(1, v)))));
-        item.querySelector('.val b').textContent = big;
-        item.querySelector('.val span').textContent = small;
-      });
+      const svg = $('#ov-rings svg');
+      if (!S.ringsShown) { S.ringsShown = true; requestAnimationFrame(() => requestAnimationFrame(() => setRings(svg, ringData))); } else setRings(svg, ringData);
+      $('#ov-legend').innerHTML = ringData.map((r) => `<li><i style="background:${r.color}"></i><span>${r.label}</span><b>${esc(r.big)}</b><small>${esc(r.small)}</small></li>`).join('');
+
+      const st = d.status, H = S.ovHistory?.points || [];
+      const sp = (k) => H.map((p) => ({ t: p.t, v: p[k] }));
+      const msgw = d.jobs.filter((j) => j.status === 'MSGW').length, replies = d.messages.filter((m) => m.needsReply).length;
+      const busy = d.disks.length ? d.disks.reduce((a, x) => a + x.busyPct, 0) / d.disks.length : 0;
+      const tiles = [
+        { href: '#jobs', ic: 'jobs', c: 'var(--teal)', label: 'Active jobs', v: n0(st.activeJobs), cap: `of ${n0(st.totalJobs)} in the system`, spark: sparkline(sp('active'), 'var(--teal)') },
+        { href: '#jobs', ic: 'bolt', c: 'var(--green)', label: 'Batch running', v: n0(st.batchRunning), cap: `${n0(st.interactiveJobs)} interactive, ${n0(st.activeThreads)} threads` },
+        { href: '#jobs', ic: 'hourglass', c: 'var(--orange)', label: 'Jobs in MSGW', v: n0(msgw), cap: msgw ? 'waiting on a message' : 'none stopped', spark: sparkline(sp('msgw'), 'var(--orange)', { min: 0, max: Math.max(2, ...sp('msgw').map((p) => p.v)) }) },
+        { href: '#messages', ic: 'reply', c: 'var(--red)', label: 'Replies waiting', v: n0(replies), cap: replies ? 'in QSYSOPR' : 'nothing to answer', spark: sparkline(sp('replies'), 'var(--red)', { min: 0, max: Math.max(2, ...sp('replies').map((p) => p.v)) }) },
+        { href: '#storage', ic: 'storage', c: 'var(--pink)', label: 'Disk busy', v: n1(busy), unit: '%', cap: `average of ${d.disks.length} units` },
+        { href: '#storage', ic: 'temp', c: 'var(--gray)', label: 'Temporary storage', v: mb(st.tempStorageMB).split(' ')[0], unit: mb(st.tempStorageMB).split(' ')[1], cap: 'in use now' },
+      ];
+      $('#ov-tiles').innerHTML = tiles.map((t) => `<a class="tile" href="${t.href}" style="--c:${t.c}"><span class="tile-head">${icon(t.ic, 15)}${esc(t.label)}</span><b>${esc(t.v)}${t.unit ? `<small>${esc(t.unit)}</small>` : ''}</b><span class="cap">${esc(t.cap)}</span>${t.spark ? `<div class="spark">${t.spark}</div>` : ''}</a>`).join('');
+
       const hist = d.cpuHistory;
       const avg = hist.reduce((a, p) => a + p.v, 0) / (hist.length || 1);
       $('#ov-cpu-note').textContent = `Now ${pct(d.status.cpuPct)}, average ${pct(avg)} over ${span(hist.length ? hist.at(-1).t - hist[0].t : 0)}`;
@@ -223,9 +253,6 @@ const VIEWS = {
       $('#ov-alerts').innerHTML = f.length
         ? `<ul class="list">${f.slice(0, 5).map((a) => alertRow(a, true)).join('')}</ul>${f.length > 5 ? `<p class="note">${f.length - 5} more on the Alerts page.</p>` : ''}`
         : empty('ok', 'All clear', 'No alerts are firing.');
-      const st = d.status;
-      $('#ov-tiles').innerHTML = [['Jobs in system', n0(st.totalJobs)], ['Active jobs', n0(st.activeJobs)], ['Batch running', n0(st.batchRunning)], ['Interactive', n0(st.interactiveJobs)], ['Active threads', n0(st.activeThreads)], ['Temporary storage', mb(st.tempStorageMB)]]
-        .map(([l, v]) => `<div class="tile"><p>${l}</p><b>${esc(v)}</b></div>`).join('');
       $('#ov-jobs').innerHTML = jobTable([...d.jobs].sort((a, b2) => b2.cpuPct - a.cpuPct).slice(0, 6), true);
       const h = d.health, scrape = d.integrations?.prometheus?.lastScrape;
       $('#ov-collector').innerHTML = [
@@ -395,6 +422,72 @@ const VIEWS = {
     },
   },
 
+  reports: {
+    title: () => 'Export data',
+    subtitle: () => 'Download performance history as an Excel workbook or a CSV file. The workbook has an overview, one sheet per day with its own charts, and every interval in one table.',
+    mount(el) {
+      if (!REPORT.PERIODS.length) {
+        el.innerHTML = '<div class="empty"><span class="spinner"></span></div>';
+        reportModules().then(() => { S.mounted = null; render(); });
+        return;
+      }
+      const R = S.report;
+      const zones = (() => { try { return Intl.supportedValuesOf('timeZone'); } catch { return []; } })();
+      if (!zones.includes(R.tz)) zones.unshift(R.tz);
+      el.innerHTML = `<div class="grid">
+        <section class="card s7">
+          <div class="card-head"><h2><span class="kicker" style="background:var(--green)">${icon('report', 16)}</span>New report</h2></div>
+          <form class="form" id="rp-form">
+            <div class="form-row"><label for="rp-period">Period</label><div class="field-row">
+              <select id="rp-period" class="popup">${REPORT.PERIODS.map((p) => `<option value="${p.key}" ${p.key === R.period ? 'selected' : ''}>${p.label}</option>`).join('')}</select>
+              <span class="field-row" id="rp-dates" ${R.period === 'custom' ? '' : 'hidden'}><input type="date" id="rp-from" class="field" aria-label="First day"><span class="muted">to</span><input type="date" id="rp-to" class="field" aria-label="Last day"></span>
+            </div></div>
+            <div class="form-row"><label for="rp-interval">Interval</label><div class="field-row">
+              <select id="rp-interval" class="popup">${REPORT.INTERVALS.map((i) => `<option value="${i.ms / 60e3}" ${i.ms / 60e3 === R.interval ? 'selected' : ''}>${i.label}</option>`).join('')}</select>
+            </div><p class="hint">Each row is one interval: the average of every collection in it, and the highest CPU.</p></div>
+            <div class="form-row"><span class="label">Format</span><div>${segmented('rp-format', [['xlsx', 'Excel workbook'], ['csv', 'CSV']], R.format, 'Format')}</div></div>
+            <div class="form-row"><label for="rp-tz">Time zone</label><div class="field-row">
+              <select id="rp-tz" class="popup" style="max-width:100%">${zones.map((z) => `<option ${z === R.tz ? 'selected' : ''}>${esc(z)}</option>`).join('')}</select>
+            </div><p class="hint">Days start at midnight here, and times in the file are local to it.</p></div>
+          </form>
+          <div class="export-bar"><p class="summary" id="rp-summary">Working out the period…</p>
+            <button class="btn primary" id="rp-go" type="button">${icon('download', 16)}<span id="rp-go-label">Export</span></button></div>
+          <p class="status-line" id="rp-status" role="status" aria-live="polite"></p>
+        </section>
+        <section class="card s5"><div class="card-head"><h2>What’s inside</h2></div><ul class="sheets" id="rp-sheets"></ul><div id="rp-source" style="margin-top:16px"></div></section>
+        <section class="card s12"><div class="card-head"><h2>Preview</h2><p id="rp-prev-note"></p></div>
+          <div class="chart short" id="rp-chart"></div>
+          <div class="legend"><span><i style="background:var(--blue)"></i>CPU average</span><span><i style="background:var(--indigo)"></i>CPU peak</span></div>
+          <div class="scroll" style="margin-top:16px"><table class="preview-table stack" id="rp-table"></table></div></section>
+      </div>`;
+      S.charts.report = lineChart($('#rp-chart'), { series: [], yMax: 100, yFmt: (v, tip) => (tip ? pct(v) : `${Math.round(v)}%`), thresholds: [{ v: 85, label: '85%', color: 'var(--orange)' }], xFmt: (t) => fmtIn(t, S.report.tz, { month: 'short', day: 'numeric' }), tipTime: (t) => fmtIn(t, S.report.tz, { weekday: 'short', hour: '2-digit', minute: '2-digit' }) });
+
+      const today = new Date().toLocaleDateString('en-CA', { timeZone: R.tz });
+      $('#rp-from').value = R.fromDate || today; $('#rp-to').value = R.toDate || today;
+      $('#rp-from').max = $('#rp-to').max = today;
+      const changed = () => {
+        R.period = $('#rp-period').value; R.interval = +$('#rp-interval').value; R.tz = $('#rp-tz').value;
+        R.fromDate = $('#rp-from').value; R.toDate = $('#rp-to').value;
+        $('#rp-dates').hidden = R.period !== 'custom';
+        remember('report.period', R.period); remember('report.interval', R.interval); remember('report.tz', R.tz);
+        reportPreview();
+      };
+      el.addEventListener('change', (e) => { if (e.target.closest('#rp-form')) changed(); });
+      el.addEventListener('click', async (e) => {
+        const f = e.target.closest('#rp-format [data-k]');
+        if (f) { R.format = f.dataset.k; remember('report.format', R.format); $$('#rp-format button').forEach((b) => b.setAttribute('aria-pressed', String(b === f))); reportSummary(); return; }
+        if (e.target.closest('#rp-go')) { await reportExport(); return; }
+        const c = e.target.closest('[data-copy]');
+        if (c) {
+          try { await navigator.clipboard.writeText(new URL(c.dataset.copy, location.href).href); c.lastChild.textContent = 'Copied'; } catch { c.lastChild.textContent = 'Copy failed'; }
+          setTimeout(() => { c.lastChild.textContent = 'Copy link'; }, 1500);
+        }
+      });
+      reportPreview();
+    },
+    update() {},
+  },
+
   health: {
     title: () => 'Collector health',
     subtitle: () => 'How well Lookout itself is doing its job, measured against its service level objectives.',
@@ -482,6 +575,120 @@ function forecast(asp) {
   return `Growing about ${slope.toFixed(2)} points a day. ${now < 90 ? `At this rate it passes 90% in about ${to90 < 2 ? `${Math.round(to90 * 24)} hours` : `${Math.round(to90)} days`}.` : ''}`;
 }
 
+// ---------- reports ----------
+const REPORT = { PERIODS: [], INTERVALS: [] };
+let reportMods = null;
+async function reportModules() {
+  reportMods ??= Promise.all([import('./report/series.js'), import('./report/build.js')]).then(([series, build]) => {
+    REPORT.PERIODS = series.PERIODS; REPORT.INTERVALS = series.INTERVALS;
+    return { ...series, ...build };
+  });
+  return reportMods;
+}
+const fmtIn = (t, tz, o) => { try { return new Date(t).toLocaleString([], { timeZone: tz, ...o }); } catch { return new Date(t).toLocaleString([], o); } };
+const reportQuery = () => { const R = S.report; return { period: R.period, interval: R.interval, tz: R.tz, ...(R.period === 'custom' ? { from: R.fromDate, to: R.toDate } : {}) }; };
+const SOURCE_LABEL = { demo: 'Demo data (simulated)', prometheus: 'Prometheus, which keeps weeks of history', memory: 'Lookout’s memory, which holds the last 24 hours' };
+
+const reportCache = { key: '', data: null, rows: null, days: null, error: null };
+let previewSeq = 0;
+
+/** Load samples for the current settings, then summarize them for the preview. */
+async function reportPreview() {
+  const seq = ++previewSeq;
+  const m = await reportModules();
+  const q = reportQuery(), key = JSON.stringify(q);
+  const go = $('#rp-go');
+  if (!go) return;
+  go.disabled = true;
+  $('#rp-status').className = 'status-line';
+  $('#rp-status').innerHTML = '<span class="spinner"></span>Reading history…';
+  try {
+    if (reportCache.key !== key) {
+      const data = await S.provider.reportData(q);
+      if (seq !== previewSeq) return;
+      const rows = m.intervals(data.samples, { from: data.from, to: data.to, stepMs: q.interval * 60e3, tz: q.tz });
+      Object.assign(reportCache, { key, data, rows, days: m.byDay(rows, q.tz), error: null });
+    }
+    $('#rp-status').textContent = '';
+  } catch (e) {
+    if (seq !== previewSeq) return;
+    Object.assign(reportCache, { key, data: null, rows: null, days: null, error: e.message });
+    $('#rp-status').className = 'status-line err';
+    $('#rp-status').textContent = e.message;
+  }
+  go.disabled = !reportCache.rows;
+  reportSummary();
+  renderReportPreview(m);
+}
+
+function reportSummary() {
+  const c = reportCache, R = S.report;
+  if (!$('#rp-summary')) return;
+  $('#rp-go-label').textContent = R.format === 'csv' ? 'Export CSV' : 'Export workbook';
+  if (!c.rows) { $('#rp-summary').textContent = ''; $('#rp-sheets').innerHTML = ''; return; }
+  const n = c.days.length, rows = c.rows.length;
+  $('#rp-summary').innerHTML = `<b>${n} ${n === 1 ? 'day' : 'days'}</b>, ${n0(rows)} rows${R.format === 'xlsx' ? `, ${n + 2} sheets` : ''}`;
+  const first = c.days[0], last = c.days.at(-1);
+  const dname = (d) => fmtIn(d.rows[0].t, R.tz, { weekday: 'short', day: 'numeric', month: 'short' });
+  const items = R.format === 'xlsx' ? [
+    ['overview', 'var(--blue)', 'Overview', 'Report details, a daily summary with formulas, and charts by day'],
+    ['calendar', 'var(--gray)', n === 1 ? dname(first) : `${dname(first)} to ${dname(last)}`, `One sheet per day: the ${REPORT.INTERVALS.find((i) => i.ms === R.interval * 60e3)?.label || ''} table on the left, four charts on the right`],
+    ['table', 'var(--green)', 'All data', 'Every interval in one filterable table, with whole-period charts'],
+  ] : [['table', 'var(--green)', 'One CSV table', 'Every interval, with local and UTC times, ready for any tool']];
+  $('#rp-sheets').innerHTML = items.map(([ic, c2, t, sub]) => `<li><span class="sheet-ic" style="background:${c2}">${icon(ic, 18)}</span><p>${esc(t)}<small>${esc(sub)}</small></p></li>`).join('');
+  const src = c.data.source;
+  const short = src === 'memory' && c.data.oldest && c.data.from < c.data.oldest;
+  const api = S.provider.kind === 'live' ? `api/report?${new URLSearchParams({ ...reportQuery(), format: R.format })}` : null;
+  $('#rp-source').innerHTML = `<ul class="list kv"><li><span>Data source</span><span>${esc(SOURCE_LABEL[src] || src)}</span></li>
+    <li><span>Covered</span><span>${n0(c.rows.filter((r) => r.n).length)} of ${n0(rows)} intervals</span></li></ul>
+    ${short ? `<p class="note" style="margin-top:8px">${glyph('warning', 14)} Lookout only keeps the last 24 hours. Set PROMETHEUS_URL for longer periods; until then, older intervals stay empty.</p>` : ''}
+    ${api ? `<p class="note" style="margin-top:10px">Automate it: the same file is at <span class="mono">GET /${esc(api.split('?')[0])}</span>. <button class="copy" type="button" data-copy="${esc(api)}">${icon('copy', 14)}<span>Copy link</span></button></p>` : ''}`;
+}
+
+function renderReportPreview(m) {
+  const c = reportCache, tz = S.report.tz;
+  if (!$('#rp-table')) return;
+  if (!c.rows) { $('#rp-table').innerHTML = ''; S.charts.report?.update({ series: [] }); $('#rp-prev-note').textContent = ''; return; }
+  const have = c.rows.filter((r) => r.cpu != null);
+  S.charts.report.update({ from: c.rows[0].t, to: c.rows.at(-1).t, series: [
+    { name: 'CPU average', color: 'var(--blue)', values: have.map((r) => ({ t: r.t, v: r.cpu })), fill: true },
+    { name: 'CPU peak', color: 'var(--indigo)', values: have.map((r) => ({ t: r.t, v: r.cpuPeak })), width: 1.25, faint: true },
+  ] });
+  $('#rp-prev-note').textContent = `${fmtIn(c.rows[0].t, tz, { dateStyle: 'medium' })} to ${fmtIn(c.rows.at(-1).t, tz, { dateStyle: 'medium' })}`;
+  const cls = (v, w, k) => (v == null ? '' : v >= k ? 'crit' : v >= w ? 'warn' : '');
+  const f = (v, d = 1) => (v == null ? '—' : d ? n1(v) : n0(v));
+  $('#rp-table').innerHTML = `<thead><tr><th>Day</th><th class="num">CPU avg</th><th class="num">CPU peak</th><th class="num hide-sm">Peak at</th><th class="num">ASP avg</th><th class="num hide-sm">Active jobs</th><th class="num">MSGW</th><th class="num">Replies</th><th class="num hide-sm">Coverage</th></tr></thead><tbody>
+    ${c.days.map((d) => { const x = m.summarize(d.rows); return `<tr><td>${esc(fmtIn(d.rows[0].t, tz, { weekday: 'short', day: 'numeric', month: 'short' }))}</td>
+      <td class="num ${cls(x.cpu, 85, 101)}">${f(x.cpu)}%</td><td class="num ${cls(x.cpuPeak, 85, 101)}">${f(x.cpuPeak)}%</td>
+      <td class="num hide-sm">${x.cpuPeakAt ? esc(fmtIn(x.cpuPeakAt, tz, { hour: 'numeric', minute: '2-digit' })) : '—'}</td>
+      <td class="num ${cls(x.asp, 80, 90)}">${x.asp == null ? '—' : `${x.asp.toFixed(2)}%`}</td><td class="num hide-sm">${f(x.active, 0)}</td>
+      <td class="num ${x.msgw ? 'warn' : ''}">${f(x.msgw, 0)}</td><td class="num ${x.replies ? 'crit' : ''}">${f(x.replies, 0)}</td>
+      <td class="num hide-sm">${Math.round((x.covered / x.intervals) * 100)}%</td></tr>`; }).join('')}</tbody>`;
+  labelStacks();
+}
+
+async function reportExport() {
+  const c = reportCache, R = S.report, go = $('#rp-go'), status = $('#rp-status');
+  if (!c.rows) return;
+  go.disabled = true;
+  status.className = 'status-line';
+  status.innerHTML = `<span class="spinner"></span>Building the ${R.format === 'csv' ? 'CSV file' : 'workbook'}…`;
+  try {
+    const m = await reportModules();
+    const d = c.data;
+    const out = await m.makeReport({ samples: d.samples, from: d.from, to: d.to, stepMs: R.interval * 60e3, tz: R.tz, format: R.format, system: d.system || S.data?.system, source: d.source, version: S.data?.health?.version });
+    const url = URL.createObjectURL(new Blob([out.bytes], { type: out.type }));
+    const a = Object.assign(document.createElement('a'), { href: url, download: out.name });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10e3);
+    status.className = 'status-line ok';
+    status.innerHTML = `${glyph('ok', 16)}<span>Saved <span class="mono">${esc(out.name)}</span>, ${esc(out.bytes.length > 1048576 ? `${(out.bytes.length / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(out.bytes.length / 1024))} KB`)}.</span>`;
+  } catch (e) {
+    status.className = 'status-line err';
+    status.textContent = `Could not build the file: ${e.message}`;
+  } finally { go.disabled = false; }
+}
+
 // ---------- chrome ----------
 function renderAccount() {
   const el = $('#account');
@@ -504,7 +711,7 @@ function renderNav(d) {
   } : {};
   $('#nav').innerHTML = NAV.map(([g, items]) => `<div class="nav-group"><p>${g}</p>${items.map(([k, l]) => {
     const [n, sev] = counts[k] || [0];
-    return `<a href="#${k}" ${S.view === k ? 'aria-current="page"' : ''}>${icon(NAV_ICON[k], 18)}<span>${l}</span>${n ? `<span class="count ${sev}" aria-label="${n} need attention">${n}</span>` : ''}</a>`;
+    return `<a href="#${k}" title="${esc(l)}" ${S.view === k ? 'aria-current="page"' : ''}>${icon(NAV_ICON[k], 18)}<span class="label">${l}</span>${n ? `<span class="count ${sev}" aria-label="${n} need attention">${n}</span>` : ''}</a>`;
   }).join('')}</div>`).join('');
 }
 
@@ -512,10 +719,11 @@ function renderChrome(d) {
   renderNav(d);
   $('#brand-sys').textContent = `${d.system.name}, ${d.system.release}`;
   const src = $('#source');
-  if (S.error || d.stale) src.innerHTML = `<b><i class="down"></i>Connection lost</b>Showing data from ${esc(clock(d.timestamp))}.`;
-  else if (d.source === 'live') src.innerHTML = `<b><i></i>Live</b>Reading IBM i SQL services every ${esc(span(d.integrations?.intervalMs || 15000))}.`;
-  else if (d.integrations?.simulated) src.innerHTML = '<b><i class="demo"></i>Demo data</b>Simulated in your browser. Run Lookout with your IBM i details for live data.';
-  else src.innerHTML = '<b><i class="demo"></i>Demo data</b>The Lookout server has no IBM i details yet. Add them to .env to see live data.';
+  const box = (dot, title, text) => `<b title="${esc(title)}"><span class="dot ${dot}"></span><span class="text">${esc(title)}</span></b><span class="text">${esc(text)}</span>`;
+  if (S.error || d.stale) src.innerHTML = box('down', 'Connection lost', `Showing data from ${clock(d.timestamp)}.`);
+  else if (d.source === 'live') src.innerHTML = box('live', 'Live', `Reading IBM i SQL services every ${span(d.integrations?.intervalMs || 15000)}.`);
+  else if (d.integrations?.simulated) src.innerHTML = box('demo', 'Demo data', 'Simulated in your browser. Run Lookout with your IBM i details for live data.');
+  else src.innerHTML = box('demo', 'Demo data', 'The Lookout server has no IBM i details yet. Add them to .env to see live data.');
   $('#updated').textContent = S.paused ? `Paused at ${clock(d.timestamp)}` : `Updated ${clock(d.timestamp)}`;
   const firing = d.alerts.firing.length;
   document.title = firing ? `(${firing}) ${d.system.name} – Lookout` : `${d.system.name} – Lookout`;
@@ -523,6 +731,7 @@ function renderChrome(d) {
 
 function labelStacks() {
   for (const t of $$('table.stack')) {
+    if (!t.tHead || !t.tBodies[0]) continue;
     const heads = [...t.tHead.rows[0].cells].map((c) => c.textContent.replace(/[↑↓]/g, '').trim());
     for (const r of t.tBodies[0].rows) [...r.cells].forEach((c, i) => { c.dataset.l = heads[i] || ''; });
   }
@@ -549,7 +758,10 @@ function render() {
     const fresh = el.cloneNode(false); // drop listeners from the previous view
     el.replaceWith(fresh);
     v.mount(fresh);
+    const first = S.mounted == null;
     S.mounted = S.view;
+    fresh.querySelectorAll(':scope > .grid > *').forEach((c, i) => c.style.setProperty('--i', Math.min(i, 8)));
+    if (!first) { fresh.classList.add('view-in'); window.scrollTo({ top: 0 }); }
   }
   v.update(d);
   labelStacks();
@@ -558,11 +770,51 @@ function render() {
 function route() {
   const v = location.hash.slice(1);
   S.view = VIEWS[v] ? v : 'overview';
+  setDrawer(false);
   renderNav(S.data);
   if (S.data) { loadHistory().then(render); render(); }
 }
 
+// ---------- sidebar ----------
+const mobile = () => matchMedia('(max-width: 860px)').matches;
+function setCollapsed(collapsed, animate = true) {
+  const sb = $('#sidebar');
+  if (animate) { sb.classList.add('animate'); setTimeout(() => sb.classList.remove('animate'), 400); }
+  document.documentElement.classList.toggle('sb-collapsed', collapsed);
+  S.sidebar = collapsed ? 'collapsed' : 'expanded';
+  remember('sidebar', S.sidebar);
+  const b = $('#sb-collapse');
+  b.setAttribute('aria-expanded', String(!collapsed));
+  b.title = collapsed ? 'Show sidebar (Ctrl+\\)' : 'Hide sidebar (Ctrl+\\)';
+  b.querySelector('.sr').textContent = collapsed ? 'Show sidebar' : 'Hide sidebar';
+  setTimeout(() => window.dispatchEvent(new Event('resize')), 320);
+}
+function setDrawer(open) {
+  if (!mobile() && open) return;
+  document.documentElement.classList.toggle('drawer-open', open);
+  $('#scrim').hidden = !open;
+  $('#sb-open').setAttribute('aria-expanded', String(open));
+  if (open) $('#nav a[aria-current]')?.focus();
+}
+function toggleSidebar() {
+  if (mobile()) setDrawer(!document.documentElement.classList.contains('drawer-open'));
+  else setCollapsed(S.sidebar !== 'collapsed');
+}
+
 {
+  setCollapsed(S.sidebar === 'collapsed', false);
+  $('#sb-collapse').addEventListener('click', () => (mobile() ? setDrawer(false) : toggleSidebar()));
+  $('#sb-open').addEventListener('click', () => setDrawer(true));
+  $('#scrim').addEventListener('click', () => setDrawer(false));
+  document.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === '\\') { e.preventDefault(); toggleSidebar(); }
+    else if (e.key === 'Escape' && document.documentElement.classList.contains('drawer-open')) { setDrawer(false); $('#sb-open').focus(); }
+  });
+  themeMenu($('#theme'), { onChange: () => setTimeout(() => window.dispatchEvent(new Event('resize')), 50) });
+  // The entrance plays once, then normal view changes take over.
+  setTimeout(() => document.body.classList.remove('entering'), 1200);
+  reportModules();
+
   window.addEventListener('hashchange', route);
   window.addEventListener('scroll', () => $('#toolbar').classList.toggle('scrolled', window.scrollY > 40), { passive: true });
   const sel = $('#interval');
