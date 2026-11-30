@@ -35,6 +35,7 @@ services:
       TRUST_PROXY: "true"
       COOKIE_SECURE: "true"
       ALERTMANAGER_URL: http://alertmanager:9093
+      PROMETHEUS_URL: http://prometheus:9090
       GRAFANA_URL: https://${LOOKOUT_HOSTNAME}/grafana/d/lookout-ibmi
     expose: ["8080"]
     restart: unless-stopped

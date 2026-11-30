@@ -44,6 +44,8 @@ externalSecret:
 
 logLevel: info
 alertmanagerUrl: ""
+# Reports read weeks of history from Prometheus; without it, only the last 24 hours.
+prometheusUrl: ""
 grafanaUrl: ""
 extraEnv: []
 
