@@ -92,6 +92,9 @@ export function createDemo(scenarioKey = 'incident') {
         diskIO: Math.floor(rand(10, 90_000)),
         threads: t.type === 'PJ' ? 1 : Math.floor(rand(1, 6)),
         tempMB: Math.round(rand(1, t.type === 'BCH' ? 900 : 80)),
+        // When the job became active. Batch and system jobs have run for a while; interactive
+        // and prestart jobs come and go, so they are younger.
+        activeSince: Date.now() - (t.type === 'BCH' ? rand(20 * MIN, 5 * HOUR) : t.type === 'SYS' || t.type === 'SBS' ? rand(6 * HOUR, 72 * HOUR) : t.type === 'INT' ? rand(1 * MIN, 90 * MIN) : rand(30 * MIN, 24 * HOUR)),
       });
     }
   }
@@ -180,7 +183,7 @@ export function createDemo(scenarioKey = 'incident') {
         aspTotalGB: disks.reduce((s, d) => s + d.capacityGB, 0),
         tempStorageMB: Math.round(jobs.reduce((s, j) => s + j.tempMB, 0) + 14_200),
       },
-      jobs: jobs.map(({ _t, _w, ...j }) => ({ ...j })),
+      jobs: jobs.map(({ _t, _w, activeSince, ...j }) => ({ ...j, elapsedMs: Math.max(0, t - activeSince) })),
       messages: messages.filter((m) => sc.inquiries || (m.id !== 'CPA5305' && m.id !== 'CPA3394')).map((m) => ({ ...m })),
       disks: disks.map((d) => ({ ...d, pctUsed: +d.pctUsed.toFixed(2), busyPct: +d.busyPct.toFixed(1) })),
       subsystems: SUBSYSTEMS.map((s) => ({ ...s, active: s.status === 'ACTIVE' ? (activeBySbs[s.name] || 0) : 0 })),

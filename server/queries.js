@@ -32,7 +32,7 @@ export const QUERIES = {
   jobs: `
     SELECT JOB_NAME, AUTHORIZATION_NAME, SUBSYSTEM, JOB_TYPE, FUNCTION_TYPE, FUNCTION,
            JOB_STATUS, ELAPSED_CPU_PERCENTAGE, CPU_TIME, TOTAL_DISK_IO_COUNT,
-           THREAD_COUNT, TEMPORARY_STORAGE
+           THREAD_COUNT, TEMPORARY_STORAGE, JOB_ACTIVE_TIME
       FROM TABLE(QSYS2.ACTIVE_JOB_INFO(RESET_STATISTICS => 'YES', DETAILED_INFO => 'NONE')) X
      ORDER BY ELAPSED_CPU_PERCENTAGE DESC
      FETCH FIRST 300 ROWS ONLY`,
@@ -110,6 +110,7 @@ export function mapSnapshot(r) {
         status: str(j.JOB_STATUS), cpuPct: +num(j.ELAPSED_CPU_PERCENTAGE).toFixed(2),
         cpuTimeMs: num(j.CPU_TIME), diskIO: num(j.TOTAL_DISK_IO_COUNT),
         threads: num(j.THREAD_COUNT), tempMB: num(j.TEMPORARY_STORAGE),
+        elapsedMs: j.JOB_ACTIVE_TIME ? Math.max(0, Date.now() - new Date(j.JOB_ACTIVE_TIME).getTime()) : null,
       };
     }),
     messages: r.messages.map((m) => ({
