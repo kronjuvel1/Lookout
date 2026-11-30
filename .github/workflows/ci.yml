@@ -94,7 +94,8 @@ jobs:
   deploy-demo:
     name: Deploy demo to Vercel
     needs: [test]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Push to main, or "Run workflow" on main (handy after adding the VERCEL_TOKEN secret)
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     env:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
