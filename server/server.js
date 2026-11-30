@@ -28,6 +28,9 @@ const GRAFANA_URL = env.GRAFANA_URL || null;
 const TRUST_PROXY = env.TRUST_PROXY === '1' || env.TRUST_PROXY === 'true';
 const COOKIE_SECURE = env.COOKIE_SECURE === '1' || env.COOKIE_SECURE === 'true';
 const SESSION_COOKIE = 'lookout_session';
+// Behind an ingress, refuse /metrics on requests that came through the proxy, so
+// Prometheus can scrape inside the cluster while the internet cannot.
+const METRICS_DENY_PROXIED = env.METRICS_DENY_PROXIED === '1' || env.METRICS_DENY_PROXIED === 'true';
 
 // ---------- sign-in ----------
 let auth = null;
@@ -236,6 +239,7 @@ const server = createServer(async (req, res) => {
 
   switch (url.pathname) {
     case '/metrics':
+      if (METRICS_DENY_PROXIED && (req.headers['x-forwarded-for'] || req.headers.forwarded)) return send(res, 404, 'Not found', 'text/plain');
       lastScrape = Date.now();
       return send(res, 200, renderMetrics(engine), 'text/plain; version=0.0.4; charset=utf-8');
     case '/healthz':

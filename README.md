@@ -157,6 +157,7 @@ Lookout reads only. To act on what it shows (reply to a message, end or hold a j
 | `AUTH_REQUIRED` | | `true` refuses to start without users (the office deployment sets it) |
 | `TRUST_PROXY`, `COOKIE_SECURE` | | Set behind an HTTPS proxy (the office deployment sets both) |
 | `LOOKOUT_HOSTNAME`, `LOOKOUT_TLS` | `lookout.local`, `internal` | Office deployment: site name and certificate |
+| `METRICS_DENY_PROXIED` | | `true` answers 404 to `/metrics` requests that carry `X-Forwarded-For` or `Forwarded`, so an ingress does not publish metrics (the Helm chart sets it) |
 | `DEMO` | | `1` forces demo data |
 
 ## Endpoints
