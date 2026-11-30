@@ -16,6 +16,7 @@ const S = {
   range: recall('range', '6h'), history: null, historyKey: '', historyAt: 0,
   alertTab: 'firing', openAlerts: new Set(),
   incStore: null, incidents: [], incById: new Map(), openIncidents: new Set(), incFilter: { status: 'all', sev: 'all', q: '' },
+  fleet: [], envFilter: 'all',
   sort: recall('sort', { key: 'cpuPct', dir: -1 }), q: '', type: recall('type', 'all'),
   charts: {}, ringsShown: false,
   sidebar: recall('sidebar', 'expanded'), ovHistory: null, ovHistoryAt: 0,
@@ -23,12 +24,12 @@ const S = {
 };
 
 const NAV = [
-  ['Monitor', [['overview', 'Overview'], ['alerts', 'Alerts'], ['incidents', 'Incidents'], ['trends', 'Trends'], ['capacity', 'Capacity']]],
+  ['Monitor', [['systems', 'Systems'], ['overview', 'Overview'], ['alerts', 'Alerts'], ['incidents', 'Incidents'], ['trends', 'Trends'], ['capacity', 'Capacity']]],
   ['IBM i', [['jobs', 'Active jobs'], ['messages', 'Operator messages'], ['storage', 'Storage'], ['work', 'Subsystems and queues']]],
   ['Reports', [['reports', 'Export data']]],
   ['Platform', [['health', 'Collector health']]],
 ];
-const NAV_ICON = { overview: 'overview', alerts: 'alerts', incidents: 'incidents', trends: 'trends', capacity: 'capacity', jobs: 'jobs', messages: 'messages', storage: 'storage', work: 'work', reports: 'report', health: 'health' };
+const NAV_ICON = { systems: 'systems', overview: 'overview', alerts: 'alerts', incidents: 'incidents', trends: 'trends', capacity: 'capacity', jobs: 'jobs', messages: 'messages', storage: 'storage', work: 'work', reports: 'report', health: 'health' };
 
 const ALERT_TITLES = {
   IBMiDown: 'IBM i unreachable', LookoutNotScraped: 'Lookout not scraped', IBMiInquiryWaiting: 'Inquiry message waiting',
@@ -72,67 +73,86 @@ function liveProvider() {
 }
 
 async function demoProvider() {
-  const [{ createDemo, DEMO_SCENARIOS }, { createEngine, RANGES }] = await Promise.all([import('./demo.js'), import('./engine.js')]);
+  const [{ createDemo, DEMO_SYSTEMS, DEMO_SCENARIOS }, { createEngine, RANGES }] = await Promise.all([import('./demo.js'), import('./engine.js')]);
   const notes = Object.fromEntries(DEMO_SCENARIOS.map((x) => [x.key, x.note]));
-  const stored = (() => { try { return JSON.parse(localStorage.getItem('lookout:scenario')); } catch { return null; } })();
-  let scenario = notes[stored] ? stored : 'incident';
-  let d, e;
-  const build = () => { d = createDemo(scenario); e = createEngine({ source: d.source, version: 'demo' }); e.seed(d.backfill()); };
-  build();
+  // One engine per demo partition, each seeded with its own day of history.
+  const systems = DEMO_SYSTEMS.map((cfg) => {
+    const demo = createDemo(cfg.scenario, cfg);
+    const engine = createEngine({ source: demo.source, version: 'demo' });
+    engine.seed(demo.backfill());
+    return { cfg, demo, engine };
+  });
+  const stored = (() => { try { return JSON.parse(localStorage.getItem('lookout:system')); } catch { return null; } })();
+  let activeId = systems.some((x) => x.cfg.id === stored) ? stored : systems[0].cfg.id;
+  const active = () => systems.find((x) => x.cfg.id === activeId) || systems[0];
+  const collectAll = () => Promise.all(systems.map((x) => x.engine.collect().catch(() => {})));
+
   return {
     kind: 'demo',
-    scenarios: DEMO_SCENARIOS,
-    get scenario() { return scenario; },
-    setScenario(key) { if (notes[key]) { scenario = key; build(); } },
+    get systems() { return systems.map((x) => ({ ...x.cfg })); },
+    get activeSystem() { return activeId; },
+    setSystem(id) { if (systems.some((x) => x.cfg.id === id)) activeId = id; },
+    fleet() {
+      return systems.map((x) => ({ ...x.cfg, snapshot: x.engine.snapshot() }));
+    },
     async snapshot() {
-      await e.collect();
-      const s = e.snapshot();
+      await collectAll();
+      const x = active();
+      const s = x.engine.snapshot();
       s.source = 'demo';
-      s.scenario = scenario;
-      s.scenarioNote = notes[scenario];
+      s.scenario = x.cfg.scenario;
+      s.scenarioNote = `Simulated ${x.cfg.env} partition. ${notes[x.cfg.scenario] || ''}`.trim();
       s.integrations = { prometheus: { lastScrape: null }, alertmanager: { configured: false }, grafana: { url: null }, intervalMs: S.interval, simulated: true };
       return s;
     },
-    history: async (r) => e.series(RANGES[r]),
+    history: async (r) => active().engine.series(RANGES[r]),
     async reportData(q) {
       const { demoSamples, rawStep, periodRange } = await import('./report/series.js');
       const stepMs = q.interval * 60e3;
       const { from, to } = periodRange(q.period, { tz: q.tz, fromDate: q.from, toDate: q.to });
-      return { source: 'demo', from, to, stepMs, tz: q.tz, system: e.snapshot()?.system, samples: demoSamples(from, to, { stepMs: rawStep(stepMs), tz: q.tz }) };
+      return { source: 'demo', from, to, stepMs, tz: q.tz, system: active().engine.snapshot()?.system, samples: demoSamples(from, to, { stepMs: rawStep(stepMs), tz: q.tz }) };
     },
   };
 }
 
-async function ensureScenarioPicker() {
-  const isDemo = S.provider?.kind === 'demo' && typeof S.provider.setScenario === 'function';
-  let el = $('#scenario-wrap');
+function switchSystem(id) {
+  if (!S.provider?.setSystem) return;
+  S.provider.setSystem(id); remember('system', id);
+  // The active partition changed, so every cached history is from the old system.
+  S.ovHistoryAt = 0; S.historyAt = 0; S.history = null; S.capHistoryAt = 0; S.capHistory = null;
+  S.incStore = null; S.incidents = []; S.incById = new Map();
+  tick();
+}
+
+async function ensureSystemPicker() {
+  const isDemo = S.provider?.kind === 'demo' && typeof S.provider.setSystem === 'function' && S.provider.systems.length > 1;
+  let el = $('#system-wrap');
   if (!isDemo) { el?.remove(); return; }
-  if (el) return;
-  el = document.createElement('label');
-  el.className = 'popup scenario';
-  el.id = 'scenario-wrap';
-  el.title = 'Switch the simulated situation (demo only)';
-  el.innerHTML = `<span class="sr">Demo scenario</span><span class="scenario-tag" aria-hidden="true">Demo</span>`
-    + `<select id="scenario">${S.provider.scenarios.map((x) => `<option value="${esc(x.key)}">${esc(x.label)}</option>`).join('')}</select>`;
-  $('#toolbar .toolbar-right').prepend(el);
-  const sel = $('#scenario', el);
-  sel.value = S.provider.scenario;
-  sel.addEventListener('change', () => {
-    S.provider.setScenario(sel.value); remember('scenario', sel.value);
-    // The scenario rebuilt the engine, so every cached history is from the old data.
-    S.ovHistoryAt = 0; S.historyAt = 0; S.history = null; S.capHistoryAt = 0; S.capHistory = null;
-    tick();
-  });
+  const systems = S.provider.systems;
+  if (!el) {
+    el = document.createElement('label');
+    el.className = 'popup scenario';
+    el.id = 'system-wrap';
+    el.title = 'Switch the active partition (demo fleet)';
+    const byEnv = {};
+    for (const sysx of systems) (byEnv[sysx.env] ||= []).push(sysx);
+    el.innerHTML = `<span class="sr">Active system</span><span class="scenario-tag" aria-hidden="true">Demo</span>`
+      + `<select id="system">${Object.entries(byEnv).map(([env, list]) => `<optgroup label="${esc(env)}">${list.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</optgroup>`).join('')}</select>`;
+    $('#toolbar .toolbar-right').prepend(el);
+    $('#system', el).addEventListener('change', (e) => switchSystem(e.target.value));
+  }
+  $('#system', el).value = S.provider.activeSystem;
 }
 
 async function tick() {
   clearTimeout(S.timer);
   try {
     S.provider ??= await makeProvider();
-    await ensureScenarioPicker();
+    await ensureSystemPicker();
     S.incStore ??= makeIncidentStore();
     await S.incStore.load();
     S.data = await S.provider.snapshot();
+    S.fleet = buildFleet();
     S.incidents = S.incStore.sync(S.data);
     S.incById = new Map(S.incidents.map((i) => [i.key, i]));
     S.error = null;
@@ -164,6 +184,21 @@ const empty = (state, title, text) => `<div class="empty">${glyph(state, 30)}<b>
 const levelColor = (l) => ({ ok: 'var(--blue)', warning: 'var(--orange)', critical: 'var(--red)' }[l]);
 const alertState = (a) => (a.state === 'firing' ? a.severity : a.state);
 const jobId = (j) => `${j.number}/${j.user}/${j.name}`;
+
+function buildFleet() {
+  if (S.provider?.fleet) return S.provider.fleet();
+  if (S.data) { const sys = S.data.system; return [{ id: sys.name, name: sys.name, env: sys.environment || 'PROD', release: sys.release, model: sys.model, snapshot: S.data }]; }
+  return [];
+}
+
+// Health of one fleet member, from its snapshot.
+function systemHealth(sys) {
+  const s = sys.snapshot;
+  if (!s) return { state: 'pending', connected: false };
+  if (s.stale) return { state: 'critical', connected: false };
+  const o = overall(s);
+  return { state: o.state, connected: true };
+}
 
 function overall(d) {
   const f = d.alerts.firing;
@@ -260,7 +295,7 @@ function makeIncidentStore() {
     const post = (path, body) => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     return createIncidentStore({ backend: 'api', get, post, actor: incActor });
   }
-  return createIncidentStore({ backend: 'local', actor: incActor });
+  return createIncidentStore({ backend: 'local', actor: incActor, storageKey: `lookout:incidents:${S.provider?.activeSystem || 'demo'}` });
 }
 
 const incStatusBadge = (i) => i.silenced ? badge('pending', 'Silenced')
@@ -355,6 +390,24 @@ async function onIncidentAction(e) {
 
 // ---------- views ----------
 const VIEWS = {
+  systems: {
+    title: () => 'Systems',
+    subtitle: () => 'Every IBM i partition Lookout is watching, grouped by environment. Select one to drill in.',
+    mount(el) {
+      el.innerHTML = `<div class="fleet-summary" id="fl-summary"></div>
+        <div class="bar-row" id="fl-filter"></div>
+        <div id="fl-groups"></div>
+        <section class="card"><div class="card-head"><h2>Compare partitions</h2><p>CPU, system ASP and work side by side</p></div><div id="fl-compare"></div></section>`;
+      el.addEventListener('click', (e) => {
+        const seg = e.target.closest('#fl-env [data-k]');
+        if (seg) { S.envFilter = seg.dataset.k; render(); return; }
+        const card = e.target.closest('[data-system]');
+        if (card) { switchSystem(card.dataset.system); location.hash = '#overview'; }
+      });
+    },
+    update() { renderFleet(); },
+  },
+
   overview: {
     title: () => 'Overview',
     subtitle: (d) => `${d.system.name}, ${d.system.release} on ${d.system.model}`,
@@ -792,6 +845,59 @@ const VIEWS = {
   },
 };
 
+function fleetTile(ic, c, label, big, sub) {
+  return `<div class="fl-tile" style="--c:${c}"><span class="fl-h">${icon(ic, 15)}${esc(label)}</span><b>${esc(String(big))}</b><span class="fl-sub">${esc(sub)}</span></div>`;
+}
+
+function systemCard(sys) {
+  const s = sys.snapshot; if (!s) return '';
+  const hs = systemHealth(sys), st = s.status;
+  const msgw = s.jobs.filter((j) => j.status === 'MSGW').length;
+  const activeNow = sys.id === S.provider?.activeSystem;
+  return `<button type="button" class="fleet-card ${hs.state}${activeNow ? ' active' : ''}" data-system="${esc(sys.id)}">
+    <div class="fc-top">${glyph(hs.state, 18)}<div class="fc-name"><b>${esc(sys.name)}</b><span>${esc(sys.model || '')}</span></div>${badge(hs.connected ? 'ok' : 'critical', hs.connected ? 'Connected' : 'Lost')}</div>
+    <div class="fc-metrics">
+      <div><span>CPU</span><b>${esc(pct(st.cpuPct))}</b></div>
+      <div><span>System ASP</span><b>${esc(pct(st.aspUsedPct))}</b></div>
+      <div><span>Active jobs</span><b>${esc(n0(st.activeJobs))}</b></div>
+      <div><span>In MSGW</span><b>${esc(n0(msgw))}</b></div>
+    </div>
+    <div class="fc-foot"><span class="mono">${esc(sys.release)}</span><span>${s.health?.lastSuccess ? `updated ${esc(ago(s.health.lastSuccess))}` : '\u2014'}</span></div>
+  </button>`;
+}
+
+function compareTable(fleet) {
+  return `<div class="scroll"><table class="stack"><thead><tr><th>System</th><th>Env</th><th class="num">CPU</th><th class="num">System ASP</th><th class="num">Active jobs</th><th class="num">MSGW</th><th class="num">Firing</th></tr></thead><tbody>${fleet.map((sys) => {
+    const s = sys.snapshot; if (!s) return '';
+    const st = s.status, msgw = s.jobs.filter((j) => j.status === 'MSGW').length, f = s.alerts.firing.length, hs = systemHealth(sys);
+    return `<tr class="${sys.id === S.provider?.activeSystem ? 'active' : ''}"><td><button type="button" class="linklike" data-system="${esc(sys.id)}">${glyph(hs.state, 14)} ${esc(sys.name)}</button></td><td>${esc(sys.env)}</td><td class="num">${esc(pct(st.cpuPct))}</td><td class="num">${esc(pct(st.aspUsedPct))}</td><td class="num">${esc(n0(st.activeJobs))}</td><td class="num">${esc(n0(msgw))}</td><td class="num">${f || '\u2014'}</td></tr>`;
+  }).join('')}</tbody></table></div>`;
+}
+
+function renderFleet() {
+  const fleet = S.fleet || [];
+  if (!fleet.length) { $('#fl-groups').innerHTML = empty('info', 'No systems', 'No partitions are configured.'); return; }
+  const h = fleet.map(systemHealth);
+  const healthy = h.filter((x) => x.state === 'ok').length;
+  const warn = h.filter((x) => x.state === 'warning').length;
+  const crit = h.filter((x) => x.state === 'critical').length;
+  const firing = fleet.reduce((a, s) => a + (s.snapshot?.alerts.firing.length || 0), 0);
+  $('#fl-summary').innerHTML = [
+    fleetTile('systems', 'var(--blue)', 'Systems', fleet.length, 'partitions watched'),
+    fleetTile('health', 'var(--green)', 'Healthy', healthy, healthy === fleet.length ? 'all clear' : 'within thresholds'),
+    fleetTile('alerts', 'var(--orange)', 'With warnings', warn, warn ? 'need a look' : 'none'),
+    fleetTile('alerts', 'var(--red)', 'Critical', crit, crit ? 'act now' : 'none'),
+    fleetTile('incidents', 'var(--purple)', 'Firing alerts', firing, 'across the fleet'),
+  ].join('');
+  const envs = [...new Set(fleet.map((s) => s.env))];
+  $('#fl-filter').innerHTML = segmented('fl-env', [['all', `All ${fleet.length}`], ...envs.map((e) => [e, `${e} ${fleet.filter((s) => s.env === e).length}`])], S.envFilter, 'Environment');
+  const shown = fleet.filter((s) => S.envFilter === 'all' || s.env === S.envFilter);
+  const byEnv = {};
+  for (const s of shown) (byEnv[s.env] ||= []).push(s);
+  $('#fl-groups').innerHTML = Object.entries(byEnv).map(([env, list]) => `<div class="fleet-group"><h2 class="fleet-env">${esc(env)} <span>${list.length}</span></h2><div class="fleet-cards">${list.map(systemCard).join('')}</div></div>`).join('');
+  $('#fl-compare').innerHTML = compareTable(fleet);
+}
+
 function renderCapacity(d) {
   const CAP = [80, 90, 95];
   const s = d.status;
@@ -971,6 +1077,7 @@ function renderNav(d) {
   const counts = d ? {
     alerts: [d.alerts.firing.length, d.alerts.firing.some((a) => a.severity === 'critical') ? 'critical' : 'warning'],
     incidents: [S.incidents.filter((i) => i.status === 'firing' && !i.silenced).length, S.incidents.some((i) => i.status === 'firing' && !i.silenced && i.severity === 'critical') ? 'critical' : 'warning'],
+    systems: [S.fleet.filter((x) => systemHealth(x).state !== 'ok').length, S.fleet.some((x) => systemHealth(x).state === 'critical') ? 'critical' : 'warning'],
     messages: [d.messages.filter((m) => m.needsReply).length, 'critical'],
     jobs: [d.jobs.filter((j) => j.status === 'MSGW').length, 'warning'],
     work: [d.jobQueues.filter((q) => q.status === 'HELD' && q.waiting > 0).length, 'warning'],

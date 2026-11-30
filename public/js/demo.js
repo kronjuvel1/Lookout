@@ -73,12 +73,27 @@ const SCENARIOS = {
 };
 export const DEMO_SCENARIOS = Object.entries(SCENARIOS).map(([key, v]) => ({ key, label: v.label, note: v.note }));
 
+// A demo fleet of IBM i partitions across environments, each on its own scenario and with a
+// small baseline shift so same-scenario systems still look distinct. The server, with a real
+// IBM i, reports a fleet of one.
+export const DEMO_SYSTEMS = [
+  { id: 'PROD01', name: 'PROD01', env: 'PROD', release: 'V7R5M0', model: 'Power10 S1014 (9105-41B)', cpus: 4, mainStorageGB: 256, scenario: 'incident' },
+  { id: 'PROD02', name: 'PROD02', env: 'PROD', release: 'V7R5M0', model: 'Power10 S1022 (9105-22A)', cpus: 8, mainStorageGB: 512, scenario: 'batch', cpuShift: 4 },
+  { id: 'UAT01', name: 'UAT01', env: 'UAT', release: 'V7R4M0', model: 'Power9 S914 (9009-41A)', cpus: 2, mainStorageGB: 128, scenario: 'capacity', aspShift: -1.2 },
+  { id: 'DEV01', name: 'DEV01', env: 'DEV', release: 'V7R5M0', model: 'Power9 S914 (9009-41A)', cpus: 2, mainStorageGB: 64, scenario: 'healthy', cpuShift: -6, aspShift: -9 },
+  { id: 'DR01', name: 'DR01', env: 'DR', release: 'V7R5M0', model: 'Power10 S1014 (9105-41B)', cpus: 4, mainStorageGB: 256, scenario: 'healthy', cpuShift: -10, aspShift: 6 },
+];
+export const DEMO_ENVIRONMENTS = ['PROD', 'UAT', 'DEV', 'TEST', 'DR'];
+
 const MIN = 60e3, HOUR = 60 * MIN;
 const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
 const QUERY_SHARE = { system: 0.12, release: 0.03, jobs: 0.42, messages: 0.16, disks: 0.08, subsystems: 0.1, jobQueues: 0.09 };
 
-export function createDemo(scenarioKey = 'incident') {
+export function createDemo(scenarioKey = 'incident', system = null) {
   const sc = SCENARIOS[scenarioKey] || SCENARIOS.incident;
+  const sys = { ...SYSTEM, ...(system || {}) };
+  const cpuBase = clamp(sc.cpuBase + (sys.cpuShift || 0), 8, 80);
+  const aspStart = clamp(sc.aspStart + (sys.aspShift || 0), 40, 97);
   let jobNumber = 418200;
   const nextNumber = () => String(jobNumber += Math.floor(rand(1, 40))).padStart(6, '0');
 
@@ -131,16 +146,16 @@ export function createDemo(scenarioKey = 'incident') {
   }));
 
   // CPU walks around a slowly moving baseline with occasional bursts.
-  let cpu = sc.cpuBase, base = sc.cpuBase, burst = 0;
+  let cpu = cpuBase, base = cpuBase, burst = 0;
   const stepCpu = () => {
-    base = clamp(base + rand(-1.2, 1.2), sc.cpuBase - 16, sc.cpuBase + 20);
+    base = clamp(base + rand(-1.2, 1.2), cpuBase - 16, cpuBase + 20);
     if (burst <= 0 && Math.random() < 0.03) burst = Math.floor(rand(4, 10));
     const target = burst > 0 ? base + rand(25, 40) : base;
     burst--;
     cpu = clamp(cpu + (target - cpu) * 0.45 + rand(-3, 3), 3, 99);
     return cpu;
   };
-  let aspUsed = sc.aspStart;
+  let aspUsed = aspStart;
 
   function build(t, v) {
     for (const j of jobs) {
@@ -153,7 +168,7 @@ export function createDemo(scenarioKey = 'incident') {
     const totalW = jobs.reduce((s, j) => s + j._w, 0) || 1;
     for (const j of jobs) {
       j.cpuPct = +(v * 0.94 * (j._w / totalW)).toFixed(2);
-      j.cpuTimeMs += Math.floor(j.cpuPct * 50 * SYSTEM.cpus);
+      j.cpuTimeMs += Math.floor(j.cpuPct * 50 * sys.cpus);
       j.diskIO += Math.floor(j.cpuPct * rand(5, 40));
     }
     if (sc.msgw) { msgwJob.status = 'MSGW'; msgwJob.cpuPct = 0; writerJob.cpuPct = 0; }
@@ -171,14 +186,14 @@ export function createDemo(scenarioKey = 'incident') {
     return {
       source: 'demo',
       timestamp: t,
-      system: { ...SYSTEM },
+      system: { ...sys },
       status: {
         cpuPct: +v.toFixed(1),
-        totalJobs: 2184 + Math.floor(rand(-6, 6)),
-        activeJobs: jobs.length + 214,
+        totalJobs: Math.round((1400 + sys.cpus * 200) + rand(-6, 6)),
+        activeJobs: Math.round(jobs.length + 80 + sys.cpus * 34 + rand(-5, 5)),
         interactiveJobs: jobs.filter((j) => j.type === 'INT').length,
         batchRunning: jobs.filter((j) => j.type === 'BCH' && j.status === 'RUN').length,
-        activeThreads: 1890 + Math.floor(rand(-20, 20)),
+        activeThreads: Math.round((1100 + sys.cpus * 200) + rand(-20, 20)),
         aspUsedPct: +aspUsed.toFixed(2),
         aspTotalGB: disks.reduce((s, d) => s + d.capacityGB, 0),
         tempStorageMB: Math.round(jobs.reduce((s, j) => s + j.tempMB, 0) + 14_200),
@@ -209,7 +224,7 @@ export function createDemo(scenarioKey = 'incident') {
     const cpuAt = (t) => {
       const h = hourOf(t);
       walk = clamp(walk + gauss() * 1.2, -8, 8);
-      let v = (sc.cpuBase - 13) + walk;
+      let v = (cpuBase - 13) + walk;
       if (h >= 8 && h < 18) v += 12 + 6 * Math.sin(((h - 8) / 10) * Math.PI);
       if (h >= 1 && h < 2.4) v = sc.batchPeak + gauss() * 1.6; // nightly batch window
       if (h >= 11.5 && h < 11.8) v += 28;
@@ -222,7 +237,7 @@ export function createDemo(scenarioKey = 'incident') {
       const h = hourOf(t);
       points.push({
         t, cpu: +cpuAt(t).toFixed(1),
-        asp: +((sc.aspStart - 0.83) + 0.15 * (i / total) + sc.dayAspRise * Math.max(0, (t - (end - 80 * MIN)) / (80 * MIN)) + gauss() * 0.01).toFixed(2),
+        asp: +((aspStart - 0.83) + 0.15 * (i / total) + sc.dayAspRise * Math.max(0, (t - (end - 80 * MIN)) / (80 * MIN)) + gauss() * 0.01).toFixed(2),
         active: Math.round(236 + (h >= 8 && h < 18 ? 22 : 0) + (h >= 1 && h < 2.4 ? 9 : 0) + gauss() * 3),
         msgw: sc.msgw && t >= msgwFrom && t < msgwTo ? 1 : 0, replies: sc.msgw && t >= msgwFrom && t < msgwTo ? 1 : 0,
       });
@@ -234,7 +249,7 @@ export function createDemo(scenarioKey = 'incident') {
       const msgw = t >= end - 24 * MIN ? 1 : 0;
       const liveMsgw = sc.msgw ? msgw + (t >= end - 7 * MIN ? 1 : 0) : 0;
       const liveReplies = sc.msgw ? (t >= end - 23 * MIN ? 1 : 0) + (t >= end - 7 * MIN ? 1 : 0) : 0;
-      points.push({ t, cpu: +clamp(join + (cpu - join) * f + gauss() * 3, 3, 99).toFixed(1), asp: +(sc.aspStart + 0.05).toFixed(2), active: 251, msgw: liveMsgw, replies: liveReplies });
+      points.push({ t, cpu: +clamp(join + (cpu - join) * f + gauss() * 3, 3, 99).toFixed(1), asp: +(aspStart + 0.05).toFixed(2), active: 251, msgw: liveMsgw, replies: liveReplies });
     }
     for (let t = start; t < end; t += 30e3) {
       const outage = t >= outageAt && t < outageAt + 3 * MIN;
@@ -270,8 +285,8 @@ export function createDemo(scenarioKey = 'incident') {
       alerts.push(firing('IBMiJobInMSGW', 'warning', mj, { job: mj, subsystem: 'ORDERS' }, `${msgwJob.name} is stopped and waiting on a message.`, end - 24 * MIN, 5 * MIN));
       alerts.push(firing('IBMiJobInMSGW', 'warning', wj, { job: wj, subsystem: 'QSPL' }, `${writerJob.name} is stopped and waiting on a message.`, end - 7 * MIN, 5 * MIN));
     }
-    if (sc.aspStart > 90) alerts.push(firing('IBMiASPCritical', 'critical', '', {}, `System ASP is ${sc.aspStart.toFixed(1)}% full.`, end - 30 * MIN, 5 * MIN));
-    else if (sc.aspStart > 80) alerts.push(firing('IBMiASPWarning', 'warning', '', {}, `System ASP is ${sc.aspStart.toFixed(1)}% full, over the 80% threshold.`, aspCross, 15 * MIN));
+    if (aspStart > 90) alerts.push(firing('IBMiASPCritical', 'critical', '', {}, `System ASP is ${aspStart.toFixed(1)}% full.`, end - 30 * MIN, 5 * MIN));
+    else if (aspStart > 80) alerts.push(firing('IBMiASPWarning', 'warning', '', {}, `System ASP is ${aspStart.toFixed(1)}% full, over the 80% threshold.`, aspCross, 15 * MIN));
     if (sc.queueHeld) alerts.push(firing('IBMiJobQueueHeld', 'warning', 'APPLIB/ORDERSJQ', { queue: 'APPLIB/ORDERSJQ' }, 'APPLIB/ORDERSJQ is held with 3 jobs waiting.', end - 2 * HOUR, 15 * MIN));
     return { points, runs, alerts, resolved };
   }
