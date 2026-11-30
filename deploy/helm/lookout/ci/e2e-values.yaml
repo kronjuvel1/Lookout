@@ -1,0 +1,7 @@
+# Used by CI to install the chart into a kind cluster. Demo data, image built in CI.
+image:
+  repository: lookout
+  tag: e2e
+  pullPolicy: Never
+networkPolicy:
+  enabled: true

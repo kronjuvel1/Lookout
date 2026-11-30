@@ -1,0 +1,16 @@
+{{- if .Values.metrics.prometheusRule.enabled }}
+{{- /* files/lookout.rules.yml is a copy of ops/prometheus/rules/lookout.rules.yml; CI checks they match. */}}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "lookout.fullname" . }}
+  labels:
+    {{- include "lookout.labels" . | nindent 4 }}
+    {{- with .Values.metrics.prometheusRule.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  {{- $rules := .Files.Get "files/lookout.rules.yml" | fromYaml }}
+  groups:
+    {{- toYaml $rules.groups | nindent 4 }}
+{{- end }}

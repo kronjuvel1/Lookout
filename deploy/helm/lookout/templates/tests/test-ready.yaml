@@ -1,0 +1,41 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "lookout.fullname" . }}-test
+  labels:
+    {{- include "lookout.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": test
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    seccompProfile: { type: RuntimeDefault }
+  containers:
+    - name: check
+      # The Lookout image has Node, so the test needs no extra image.
+      image: {{ include "lookout.image" . }}
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: { drop: [ALL] }
+      command:
+        - node
+        - -e
+        - |
+          const base = 'http://{{ include "lookout.fullname" . }}:{{ .Values.service.port }}';
+          const check = async (p, want) => {
+            const r = await fetch(base + p);
+            const body = await r.text();
+            if (r.status !== 200 || !body.includes(want)) throw new Error(p + ' answered ' + r.status);
+            console.log(p, 'ok');
+          };
+          await check('/readyz', 'ready');
+          await check('/metrics', 'ibmi_up');
+      resources:
+        limits: { memory: 64Mi }
+        requests: { cpu: 10m, memory: 32Mi }
