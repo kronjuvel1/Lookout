@@ -263,3 +263,39 @@ footer a { color: var(--label-2); text-decoration: underline; text-underline-off
   .sheet-body { grid-template-columns: minmax(0, 1fr); }
   .sheet-table th:nth-child(n+5), .sheet-table td:nth-child(n+5) { display: none; }
 }
+
+/* ---------- Capabilities: the eight areas Lookout covers ---------- */
+.caps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.cap { padding: 22px 20px; border-radius: 20px; background: var(--card); box-shadow: var(--shadow), var(--ring-card); display: grid; gap: 8px; align-content: start; }
+.cap .ci { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; color: #fff; }
+.cap .ci svg { width: 19px; height: 19px; }
+.cap h3 { margin: 4px 0 0; font: 650 16px/1.25 var(--display); letter-spacing: -.01em; }
+.cap p { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--label-2); }
+@media (max-width: 960px) { .caps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .caps { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- Architecture: read-only path from the IBM i to your screen ---------- */
+.arch-flow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; align-items: stretch; }
+.arch-col { display: grid; gap: 12px; align-content: start; position: relative; }
+.arch-node { padding: 16px; border-radius: 18px; background: var(--card); box-shadow: var(--shadow), var(--ring-card); display: grid; gap: 6px; }
+.arch-node .an-head { display: flex; align-items: center; gap: 10px; }
+.arch-node .an-ic { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; color: #fff; flex: none; }
+.arch-node .an-ic svg { width: 17px; height: 17px; }
+.arch-node h3 { margin: 0; font: 650 15px/1.2 var(--display); letter-spacing: -.01em; }
+.arch-node p { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--label-2); }
+.arch-node .an-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px; }
+.arch-node .an-tags span { font: 500 11px var(--mono, var(--text)); padding: 2px 7px; border-radius: 6px; background: var(--card-2); color: var(--label-2); }
+.arch-stage { font: 600 12px var(--text); color: var(--label-3); text-transform: uppercase; letter-spacing: .04em; text-align: center; margin-bottom: 2px; }
+/* Arrow from each column to the next. */
+.arch-col:not(:last-child)::after { content: ""; position: absolute; top: 50%; right: -14px; width: 14px; height: 2px; background: var(--sep-strong); z-index: 1; }
+.arch-col:not(:last-child)::before { content: ""; position: absolute; top: 50%; right: -17px; transform: translateY(-50%); border: 5px solid transparent; border-left-color: var(--sep-strong); z-index: 2; }
+.arch-read { margin: 22px auto 0; max-width: 680px; text-align: center; font-size: 14px; color: var(--label-2); }
+.arch-read b { color: var(--green); }
+@media (max-width: 860px) {
+  .arch-flow { grid-template-columns: minmax(0, 1fr); gap: 30px; }
+  .arch-col:not(:last-child)::after { top: auto; right: auto; left: 50%; bottom: -22px; width: 2px; height: 22px; transform: translateX(-50%); }
+  .arch-col:not(:last-child)::before { top: auto; right: auto; left: 50%; bottom: -24px; transform: translateX(-50%) rotate(90deg); }
+  .arch-stage { text-align: left; }
+}
+
+.window-bar .win-demo { margin-left: auto; font: 700 10px var(--text); letter-spacing: .04em; text-transform: uppercase; color: var(--orange); background: color-mix(in srgb, var(--orange) 18%, transparent); padding: 2px 7px; border-radius: 6px; }

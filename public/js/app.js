@@ -68,16 +68,24 @@ function liveProvider() {
 }
 
 async function demoProvider() {
-  const [{ createDemo }, { createEngine, RANGES }] = await Promise.all([import('./demo.js'), import('./engine.js')]);
-  const d = createDemo();
-  const e = createEngine({ source: d.source, version: 'demo' });
-  e.seed(d.backfill());
+  const [{ createDemo, DEMO_SCENARIOS }, { createEngine, RANGES }] = await Promise.all([import('./demo.js'), import('./engine.js')]);
+  const notes = Object.fromEntries(DEMO_SCENARIOS.map((x) => [x.key, x.note]));
+  const stored = (() => { try { return JSON.parse(localStorage.getItem('lookout:scenario')); } catch { return null; } })();
+  let scenario = notes[stored] ? stored : 'incident';
+  let d, e;
+  const build = () => { d = createDemo(scenario); e = createEngine({ source: d.source, version: 'demo' }); e.seed(d.backfill()); };
+  build();
   return {
     kind: 'demo',
+    scenarios: DEMO_SCENARIOS,
+    get scenario() { return scenario; },
+    setScenario(key) { if (notes[key]) { scenario = key; build(); } },
     async snapshot() {
       await e.collect();
       const s = e.snapshot();
       s.source = 'demo';
+      s.scenario = scenario;
+      s.scenarioNote = notes[scenario];
       s.integrations = { prometheus: { lastScrape: null }, alertmanager: { configured: false }, grafana: { url: null }, intervalMs: S.interval, simulated: true };
       return s;
     },
@@ -91,10 +99,28 @@ async function demoProvider() {
   };
 }
 
+async function ensureScenarioPicker() {
+  const isDemo = S.provider?.kind === 'demo' && typeof S.provider.setScenario === 'function';
+  let el = $('#scenario-wrap');
+  if (!isDemo) { el?.remove(); return; }
+  if (el) return;
+  el = document.createElement('label');
+  el.className = 'popup scenario';
+  el.id = 'scenario-wrap';
+  el.title = 'Switch the simulated situation (demo only)';
+  el.innerHTML = `<span class="sr">Demo scenario</span><span class="scenario-tag" aria-hidden="true">Demo</span>`
+    + `<select id="scenario">${S.provider.scenarios.map((x) => `<option value="${esc(x.key)}">${esc(x.label)}</option>`).join('')}</select>`;
+  $('#toolbar .toolbar-right').prepend(el);
+  const sel = $('#scenario', el);
+  sel.value = S.provider.scenario;
+  sel.addEventListener('change', () => { S.provider.setScenario(sel.value); remember('scenario', sel.value); S.ovHistoryAt = 0; tick(); });
+}
+
 async function tick() {
   clearTimeout(S.timer);
   try {
     S.provider ??= await makeProvider();
+    await ensureScenarioPicker();
     S.data = await S.provider.snapshot();
     S.error = null;
   } catch (e) {
@@ -735,7 +761,7 @@ function renderChrome(d) {
   const box = (dot, title, text) => `<b title="${esc(title)}"><span class="dot ${dot}"></span><span class="text">${esc(title)}</span></b><span class="text">${esc(text)}</span>`;
   if (S.error || d.stale) src.innerHTML = box('down', 'Connection lost', `Showing data from ${clock(d.timestamp)}.`);
   else if (d.source === 'live') src.innerHTML = box('live', 'Live', `Reading IBM i SQL services every ${span(d.integrations?.intervalMs || 15000)}.`);
-  else if (d.integrations?.simulated) src.innerHTML = box('demo', 'Demo data', 'Simulated in your browser. Run Lookout with your IBM i details for live data.');
+  else if (d.integrations?.simulated) src.innerHTML = box('demo', 'Demo data', d.scenarioNote || 'Simulated in your browser. Run Lookout with your IBM i details for live data.');
   else src.innerHTML = box('demo', 'Demo data', 'The Lookout server has no IBM i details yet. Add them to .env to see live data.');
   $('#updated').textContent = S.paused ? `Paused at ${clock(d.timestamp)}` : `Updated ${clock(d.timestamp)}`;
   const firing = d.alerts.firing.length;

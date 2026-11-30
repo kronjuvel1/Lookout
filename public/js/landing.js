@@ -415,6 +415,7 @@ if (motion) {
     gsap.from(el, { y: 40, opacity: 0, duration: 0.9, delay: i * 0.1, ease: 'power3.out', scrollTrigger: { trigger: el, start: 'top 88%' } });
     ST.create({ trigger: el, start: 'top 88%', once: true, onEnter: () => countUp($('b', el), i * 0.1 + 0.15) });
   });
+  gsap.from('.arch-col', { y: 40, opacity: 0, stagger: 0.12, duration: 0.8, ease: 'power3.out', scrollTrigger: { trigger: '#architecture', start: 'top 78%' } });
   gsap.from('.step', { y: 40, opacity: 0, stagger: 0.15, duration: 0.8, ease: 'power3.out', scrollTrigger: { trigger: '#steps', start: 'top 82%' } });
   gsap.fromTo('.steps-line', { scaleX: 0, transformOrigin: '0 50%' }, { scaleX: 1, ease: 'none', scrollTrigger: { trigger: '#steps', start: 'top 78%', end: 'top 38%', scrub: 0.5 } });
   gsap.from(['.closing h2', '.closing p', '.closing .ctas'], { y: 30, opacity: 0, stagger: 0.12, duration: 0.9, ease: 'power3.out', scrollTrigger: { trigger: '.closing', start: 'top 78%' } });
