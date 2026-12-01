@@ -201,7 +201,36 @@ function snapshotPayload() {
 
 // ---------- http ----------
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
-const SECURITY = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY' };
+// Content-Security-Policy. The app is self-contained: no CDNs, fonts or third-party scripts, so
+// everything is 'self'. script-src is hash-locked — the only inline scripts are the tiny theme/
+// sidebar bootstraps in the HTML pages, pinned by sha256 so nothing else inline can run (no
+// 'unsafe-inline', no 'unsafe-eval'). Inline style attributes are used throughout the rendered
+// views, so style-src allows them; they can't execute script. If you edit an inline <script> in
+// app.html, login.html or index.html, regenerate its hash (see docs/security-controls.md).
+const CSP = [
+  "default-src 'self'",
+  "base-uri 'self'",
+  "object-src 'none'",
+  "frame-ancestors 'none'",
+  "form-action 'self'",
+  "img-src 'self' data:",
+  "font-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "connect-src 'self'",
+  "manifest-src 'self'",
+  "script-src 'self' 'sha256-7wDW2AjIUWPetzPJC/6urHbkpppdBfqyNetYC8d6C6E=' 'sha256-at2iW3xDupPp///+3htkZdeeXOsPz4OfKMMIyNiB7Ss=' 'sha256-wkvoCQA+qdgtMK0RbmsY3YzAzn6fgMPJB+83aKvqims='",
+].join('; ');
+// Deny powerful browser features the dashboard never uses.
+const PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), accelerometer=(), gyroscope=(), magnetometer=(), browsing-topics=()';
+const SECURITY = {
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'no-referrer',
+  'x-frame-options': 'DENY',
+  'content-security-policy': CSP,
+  'permissions-policy': PERMISSIONS_POLICY,
+  'cross-origin-opener-policy': 'same-origin',
+  'cross-origin-resource-policy': 'same-origin',
+};
 const send = (res, code, body, type, extra = {}) => {
   res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', ...SECURITY, ...extra });
   res.end(body);
