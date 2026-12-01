@@ -5,7 +5,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/dashboard-dark.png">
-  <img src="docs/img/dashboard-light.png" alt="The Lookout dashboard: a status sentence, activity rings for CPU, system ASP and error budget, tiles for jobs and operator messages, and a CPU chart.">
+  <img src="docs/img/dashboard-light.png" alt="The Lookout dashboard: a status sentence, vital-sign gauges for CPU, system ASP and error budget, tiles for jobs and operator messages, and a CPU chart.">
 </picture>
 
 Lookout is an open-source monitoring and observability stack for IBM i (AS/400). It reads the system through IBM i SQL services and does four things with what it reads:
@@ -65,6 +65,17 @@ The same engine (`public/js/engine.js`) runs in the server against a real IBM i 
 | Logging | Structured JSON logs, one object per line, with request timing |
 | Delivery | Multi-stage Dockerfile with the IBM i Access ODBC driver, Docker Compose stack, GitHub Actions CI, image published to GHCR, demo deployed to Vercel, Dependabot |
 | Tests | Unit tests for alert state changes, SLO maths, metrics format, SQL mapping, reports, the executive summary digest and scheduled reports (`node --test`); generated workbooks are opened and checked with openpyxl in CI |
+
+## What this project demonstrates
+
+Lookout is a portfolio project, built to exercise the full path from an IBM i partition to a running, observable, deployable service. The skills it shows, with where to find them:
+
+- **Observability / SRE** — a from-scratch Prometheus exposition endpoint (no client library), alert rules with severity routing and inhibition ([`ops/`](ops/)), service level objectives with burn-rate alerts ([SLOs](#service-level-objectives)), self-monitoring, written runbooks ([Alerts and runbooks](#alerts-and-runbooks)), and a [game-day exercise](docs/gameday.md) and [postmortems](docs/postmortems/).
+- **Platform / DevOps** — one multi-arch image deployed four ways: laptop, Docker Compose, single-node k3s ([lite](docs/lite.md)), and AWS EKS via Terraform, a Helm chart and Argo CD GitOps. CI/CD, container scanning and an end-to-end install into a throwaway cluster live in [`.github/workflows/`](.github/workflows/).
+- **Backend** — a dependency-free Node.js collector and HTTP/JSON API over IBM i SQL services (ODBC), scrypt password hashing, HMAC session cookies, server-side RBAC, structured JSON logging, and liveness/readiness probes.
+- **Frontend** — a no-build-step dashboard in vanilla ES modules: light/dark, responsive to a phone, charts and gauges drawn as inline SVG, with accessibility (ARIA, a skip link, keyboard operation, reduced-motion) and a hash-locked Content-Security-Policy.
+- **Security** — read-only by design (Lookout never writes to the IBM i), a documented control set ([security-controls.md](docs/security-controls.md)), and defence in depth from the SQL user profile to the browser CSP.
+- **Engineering practice** — [architecture decision records](docs/adr/), config validated in CI (Prometheus, Alertmanager, Caddy, Helm, Terraform), unit tests, and cost notes ([cost.md](docs/cost.md)).
 
 ## Quick start
 
