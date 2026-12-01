@@ -1224,7 +1224,7 @@ function renderSummary(d) {
   const anyDown = d.systems.some((r) => r.avail.downMin);
   const downtime = anyDown ? `<div class="scroll"><table class="stack"><thead><tr><th>System</th><th class="num">Downtime</th><th class="num">Uptime</th></tr></thead><tbody>${d.systems.filter((r) => r.avail.downMin).map((r) => `<tr><td>${esc(r.id)}</td><td class="num bad">${r.avail.downMin} min</td><td class="num">${sumPct(r.avail.upPct, 3)}</td></tr>`).join('')}</tbody></table></div>` : `<p class="rep-clear">${glyph('ok', 16)} No recorded downtime this period.</p>`;
 
-  return `<div class="rep-verdict ${d.verdict.level}">${glyph(d.verdict.level, 28)}<div><b>${esc(SEV_WORD[d.verdict.level])}</b><span>${esc(d.verdict.headline)}</span></div>
+  return `<div class="rep-verdict ${d.verdict.level}">${glyph(d.verdict.level, 20)}<div><b>${esc(SEV_WORD[d.verdict.level])}</b><span>${esc(d.verdict.headline)}</span></div>
       <span class="rep-meta">${esc(d.typeLabel)} · ${esc(d.audience)}${d.live ? '' : ' · demo data'}</span></div>
     <div class="rep-fleetline"><b>${d.fleet.total}</b> partitions · <b>${d.fleet.critical}</b> critical · <b>${d.fleet.warning}</b> warning · <b>${d.fleet.ok}</b> healthy · availability <b>${sumPct(d.fleet.availability, 3)}</b></div>
     <div class="grid" style="margin-top:4px">
