@@ -1,5 +1,12 @@
 # Lookout office deployment: HTTPS in front of Lookout and Grafana.
 # LOOKOUT_HOSTNAME and LOOKOUT_TLS come from .env (see compose.office.yml).
+
+# Browsers send no server name (SNI) when you open an IP address, so tell Caddy which
+# certificate to use then. Without this, https://<ip> fails with ERR_SSL_PROTOCOL_ERROR.
+{
+	default_sni {$LOOKOUT_HOSTNAME:lookout.local}
+}
+
 {$LOOKOUT_HOSTNAME:lookout.local} {
 	tls {$LOOKOUT_TLS:internal}
 	encode zstd gzip
