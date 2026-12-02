@@ -70,10 +70,15 @@ export const RULES = [
   },
   {
     name: 'IBMiSubsystemDown', severity: 'critical', forMs: 2 * MIN,
-    expr: `ibmi_subsystem_active{subsystem=~"${CRITICAL_SUBSYSTEMS.join('|')}"} == 0`,
-    match: ({ s }) => s.subsystems.filter((x) => CRITICAL_SUBSYSTEMS.includes(x.name) && x.status !== 'ACTIVE').map((x) => ({
-      id: x.name, labels: { subsystem: `${x.library}/${x.name}` }, value: 0, summary: `Subsystem ${x.library}/${x.name} is not active.`,
-    })),
+    // A name can exist in several libraries (QINMEDIA keeps inactive copies from the install media),
+    // so a subsystem is down only when no description of that name is active.
+    expr: `max without (library) (ibmi_subsystem_active{subsystem=~"${CRITICAL_SUBSYSTEMS.join('|')}"}) == 0`,
+    match: ({ s }) => CRITICAL_SUBSYSTEMS.flatMap((name) => {
+      const all = s.subsystems.filter((x) => x.name === name);
+      if (!all.length || all.some((x) => x.status === 'ACTIVE')) return [];
+      const x = all.find((y) => y.library === 'QSYS') || all[0];
+      return [{ id: name, labels: { subsystem: `${x.library}/${x.name}` }, value: 0, summary: `Subsystem ${x.library}/${x.name} is not active.` }];
+    }),
   },
 ];
 
