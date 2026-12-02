@@ -8,7 +8,7 @@ import { extname, join, normalize, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createEngine, RANGES } from '../public/js/engine.js';
 import { createDemo } from '../public/js/demo.js';
-import { QUERIES, OPTIONAL, SYSTEM_FALLBACK, mapSnapshot } from './queries.js';
+import { QUERIES, OPTIONAL, FALLBACKS, mapSnapshot } from './queries.js';
 import { renderMetrics } from './metrics.js';
 import { log } from './log.js';
 import { createAuth, parseUsers, readCookie } from './auth.js';
@@ -89,14 +89,17 @@ if (LIVE) {
           rows[name] = await run(name, sql);
         } catch (e) {
           const msg = e.odbcErrors?.[0]?.message || e.message;
-          if (name === 'system') {
-            // Older releases, or profiles without authority to the table function.
-            rows.system = await run('system', SYSTEM_FALLBACK);
-            queryErrors.system = `Using QSYS2.SYSTEM_STATUS_INFO instead: ${msg}`;
+          // Older releases, or profiles without authority: try each fallback in turn.
+          let used = null, lastErr = e;
+          for (const [label, alt] of FALLBACKS[name] || []) {
+            try { rows[name] = await run(name, alt); used = label; break; } catch (e2) { lastErr = e2; }
+          }
+          if (used) {
+            queryErrors[name] = `Using ${used} instead: ${msg}`;
           } else if (OPTIONAL.has(name)) {
             rows[name] = [];
-            queryErrors[name] = msg;
-          } else throw e;
+            queryErrors[name] = lastErr.odbcErrors?.[0]?.message || lastErr.message;
+          } else throw lastErr;
         }
         timings[name] = +(performance.now() - t0).toFixed(1);
       }

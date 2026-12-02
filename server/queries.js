@@ -15,6 +15,31 @@ export const SYSTEM_FALLBACK = `
            CONFIGURED_CPUS, MAIN_STORAGE_SIZE
       FROM QSYS2.SYSTEM_STATUS_INFO`;
 
+// Older-release variants, tried in order when a query in QUERIES fails.
+// Each entry is [label, sql]; the label is shown in the dashboard and in check-ibmi.
+export const FALLBACKS = {
+  system: [
+    // Older releases accept only 'ALL' or 'BASIC' for DETAILED_INFO; the default works everywhere.
+    ['SYSTEM_STATUS without DETAILED_INFO', `
+    SELECT HOST_NAME, ELAPSED_CPU_USED, TOTAL_JOBS_IN_SYSTEM, ACTIVE_JOBS_IN_SYSTEM,
+           INTERACTIVE_JOBS_IN_SYSTEM, BATCH_RUNNING, ACTIVE_THREADS_IN_SYSTEM,
+           SYSTEM_ASP_USED, SYSTEM_ASP_STORAGE, CURRENT_TEMPORARY_STORAGE,
+           CONFIGURED_CPUS, MAIN_STORAGE_SIZE
+      FROM TABLE(QSYS2.SYSTEM_STATUS(RESET_STATISTICS => 'YES')) X`],
+    ['QSYS2.SYSTEM_STATUS_INFO', SYSTEM_FALLBACK],
+  ],
+  release: [
+    // Older releases have no MACHINE_TYPE / MACHINE_MODEL columns; read the model from QMODEL.
+    ['ENV_SYS_INFO with the QMODEL system value', `
+    SELECT OS_VERSION, OS_RELEASE,
+           (SELECT TRIM(CURRENT_CHARACTER_VALUE) FROM QSYS2.SYSTEM_VALUE_INFO
+             WHERE SYSTEM_VALUE_NAME = 'QMODEL') AS MACHINE_MODEL
+      FROM SYSIBMADM.ENV_SYS_INFO`],
+    ['ENV_SYS_INFO, release only', `
+    SELECT OS_VERSION, OS_RELEASE FROM SYSIBMADM.ENV_SYS_INFO`],
+  ],
+};
+
 export const QUERIES = {
   // RESET_STATISTICS => 'YES' makes the ELAPSED_* columns cover the time since this
   // connection's previous call, which is what we want for a polling monitor.
@@ -38,15 +63,15 @@ export const QUERIES = {
      FETCH FIRST 300 ROWS ONLY`,
 
   // Inquiry messages that have no reply row yet are the ones a person must answer.
+  // A LEFT JOIN rather than NOT EXISTS inside CASE, which older releases reject (SQL0104).
   messages: `
     SELECT M.MESSAGE_KEY, M.MESSAGE_ID, M.MESSAGE_TYPE, M.SEVERITY, M.MESSAGE_TEXT,
            M.MESSAGE_TIMESTAMP, M.FROM_USER, M.FROM_JOB,
-           CASE WHEN M.MESSAGE_TYPE = 'INQUIRY' AND NOT EXISTS (
-                  SELECT 1 FROM QSYS2.MESSAGE_QUEUE_INFO R
-                   WHERE R.MESSAGE_QUEUE_LIBRARY = 'QSYS' AND R.MESSAGE_QUEUE_NAME = 'QSYSOPR'
-                     AND R.MESSAGE_TYPE = 'REPLY' AND R.ASSOCIATED_MESSAGE_KEY = M.MESSAGE_KEY)
-                THEN 1 ELSE 0 END AS NEEDS_REPLY
+           CASE WHEN M.MESSAGE_TYPE = 'INQUIRY' AND R.MESSAGE_KEY IS NULL THEN 1 ELSE 0 END AS NEEDS_REPLY
       FROM QSYS2.MESSAGE_QUEUE_INFO M
+      LEFT JOIN QSYS2.MESSAGE_QUEUE_INFO R
+        ON R.MESSAGE_QUEUE_LIBRARY = 'QSYS' AND R.MESSAGE_QUEUE_NAME = 'QSYSOPR'
+       AND R.MESSAGE_TYPE = 'REPLY' AND R.ASSOCIATED_MESSAGE_KEY = M.MESSAGE_KEY
      WHERE M.MESSAGE_QUEUE_LIBRARY = 'QSYS' AND M.MESSAGE_QUEUE_NAME = 'QSYSOPR'
        AND M.MESSAGE_TYPE <> 'REPLY'
      ORDER BY M.MESSAGE_TIMESTAMP DESC
@@ -85,7 +110,8 @@ export function mapSnapshot(r) {
     timestamp: Date.now(),
     system: {
       name: str(sys.HOST_NAME) || 'IBM i',
-      model: rel.MACHINE_TYPE ? `${str(rel.MACHINE_TYPE)}-${str(rel.MACHINE_MODEL)}` : 'IBM Power',
+      model: rel.MACHINE_TYPE ? `${str(rel.MACHINE_TYPE)}-${str(rel.MACHINE_MODEL)}`
+        : rel.MACHINE_MODEL ? `IBM Power model ${str(rel.MACHINE_MODEL)}` : 'IBM Power',
       release: rel.OS_VERSION ? `V${str(rel.OS_VERSION)}R${str(rel.OS_RELEASE)}` : '',
       cpus,
       mainStorageGB: Math.round(num(sys.MAIN_STORAGE_SIZE) / 1024 / 1024), // reported in KB
