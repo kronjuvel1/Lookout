@@ -1,7 +1,7 @@
 // Checks the IBM i connection and every query Lookout uses, then exits.
 //   npm run check-ibmi
 // Reads IBMI_HOST, IBMI_USER and IBMI_PASSWORD (or IBMI_CONNECTION_STRING) from .env.
-import { QUERIES, OPTIONAL, SYSTEM_FALLBACK } from '../server/queries.js';
+import { QUERIES, OPTIONAL, FALLBACKS } from '../server/queries.js';
 
 const env = process.env;
 const cs = env.IBMI_CONNECTION_STRING || (env.IBMI_HOST
@@ -44,14 +44,14 @@ for (const [name, sql] of Object.entries(QUERIES)) {
   try {
     const rows = await conn.query(sql);
     ok(`${name.padEnd(11)} ${String(rows.length).padStart(4)} rows  ${Math.round(performance.now() - t)} ms`);
-  } catch (e) {
-    if (name === 'system') {
-      try {
-        await conn.query(SYSTEM_FALLBACK);
-        warn(`${name.padEnd(11)} using QSYS2.SYSTEM_STATUS_INFO instead (${why(e)})`);
-        continue;
-      } catch (e2) { bad(`${name.padEnd(11)} ${why(e2)}`); required++; continue; }
+  } catch (err) {
+    let e = err;
+    let used = null, lastErr = e;
+    for (const [label, alt] of FALLBACKS[name] || []) {
+      try { const rows = await conn.query(alt); used = `${label}, ${rows.length} rows`; break; } catch (e2) { lastErr = e2; }
     }
+    if (used) { warn(`${name.padEnd(11)} using ${used} (${why(e)})`); continue; }
+    e = lastErr;
     if (OPTIONAL.has(name)) { warn(`${name.padEnd(11)} ${why(e)}`); optional++; } else { bad(`${name.padEnd(11)} ${why(e)}`); required++; }
   }
 }
