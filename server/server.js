@@ -73,6 +73,8 @@ const LIVE = Boolean(connectionString) && env.DEMO !== '1';
 const withTimeout = (p, ms, what) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(`${what} timed out after ${ms} ms`)), ms))]);
 
 let source, conn = null, odbc = null, demo = null, lastFailed = '';
+// Which variant of each query works on this system (0 = the query itself), and why the first failed.
+const preferred = {}, fallbackWhy = {};
 if (LIVE) {
   try { odbc = (await import('odbc')).default; } catch {
     log.error('odbc package missing', { hint: 'Run npm install odbc and install the IBM i Access ODBC driver.' });
@@ -81,25 +83,36 @@ if (LIVE) {
   source = async () => {
     try {
       conn ??= await withTimeout(odbc.connect(connectionString), QUERY_TIMEOUT, 'Connecting');
-      const rows = {}, timings = {}, queryErrors = {};
+      const rows = {}, timings = {}, queryErrors = {}, queryFallbacks = {};
       const run = (name, sql) => withTimeout(conn.query(sql), QUERY_TIMEOUT, `Query ${name}`);
       for (const [name, sql] of Object.entries(QUERIES)) {
         const t0 = performance.now();
-        try {
-          rows[name] = await run(name, sql);
-        } catch (e) {
-          const msg = e.odbcErrors?.[0]?.message || e.message;
-          // Older releases, or profiles without authority: try each fallback in turn.
-          let used = null, lastErr = e;
-          for (const [label, alt] of FALLBACKS[name] || []) {
-            try { rows[name] = await run(name, alt); used = label; break; } catch (e2) { lastErr = e2; }
+        // The query itself, then its older-release variants. Start with the one that worked last
+        // time, so a system that needs a fallback doesn't run a failing query on every collection.
+        const variants = [[null, sql], ...(FALLBACKS[name] || [])];
+        const order = [preferred[name] || 0, ...variants.keys()].filter((i, k, a) => a.indexOf(i) === k);
+        let done = false, firstErr = null, lastErr = null;
+        for (const i of order) {
+          const [label, q] = variants.at(i);
+          try {
+            rows[name] = await run(name, q);
+            if (label) {
+              queryFallbacks[name] = `Using ${label}${fallbackWhy[name] ? `: ${fallbackWhy[name]}` : ''}`;
+              if (preferred[name] !== i) log.info('using an older-release query', { query: name, variant: label, reason: fallbackWhy[name] || null });
+            }
+            preferred[name] = i;
+            done = true;
+            break;
+          } catch (e) {
+            const msg = e.odbcErrors?.[0]?.message || e.message;
+            if (i === 0) fallbackWhy[name] = msg;
+            firstErr ??= msg; lastErr = e;
           }
-          if (used) {
-            queryErrors[name] = `Using ${used} instead: ${msg}`;
-          } else if (OPTIONAL.has(name)) {
-            rows[name] = [];
-            queryErrors[name] = lastErr.odbcErrors?.[0]?.message || lastErr.message;
-          } else throw lastErr;
+        }
+        if (!done) {
+          if (!OPTIONAL.has(name)) throw lastErr;
+          rows[name] = [];
+          queryErrors[name] = fallbackWhy[name] || firstErr;
         }
         timings[name] = +(performance.now() - t0).toFixed(1);
       }
@@ -109,7 +122,7 @@ if (LIVE) {
         else if (lastFailed) log.info('all queries succeeding again');
         lastFailed = failed;
       }
-      return { snapshot: mapSnapshot(rows), timings, queryErrors };
+      return { snapshot: mapSnapshot(rows), timings, queryErrors, queryFallbacks };
     } catch (e) {
       const c = conn; conn = null; // reconnect next time
       try { await c?.close(); } catch {}

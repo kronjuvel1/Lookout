@@ -21,7 +21,7 @@ export function createEngine({ source, now = () => Date.now(), version = 'dev', 
   const runs = []; // { t, ok, ms }
   const active = new Map(); // alert key -> alert
   let resolved = [];
-  let latest = null, up = false, lastSuccess = null, lastError = null, queryMs = {}, queryErrors = {};
+  let latest = null, up = false, lastSuccess = null, lastError = null, queryMs = {}, queryErrors = {}, queryFallbacks = {};
   // Cumulative counters for /metrics. These only ever go up, as Prometheus expects.
   const counters = { ok: 0, error: 0, sumSeconds: 0, buckets: DURATION_BUCKETS.map(() => 0) };
 
@@ -78,7 +78,7 @@ export function createEngine({ source, now = () => Date.now(), version = 'dev', 
     try {
       const r = await source();
       const ms = r.durationMs ?? perf() - start;
-      latest = r.snapshot; up = true; lastSuccess = t; queryMs = r.timings || {}; queryErrors = r.queryErrors || {};
+      latest = r.snapshot; up = true; lastSuccess = t; queryMs = r.timings || {}; queryErrors = r.queryErrors || {}; queryFallbacks = r.queryFallbacks || {};
       runs.push({ t, ok: true, ms });
       countRun(true, ms);
       record(latest, t);
@@ -117,7 +117,7 @@ export function createEngine({ source, now = () => Date.now(), version = 'dev', 
     const sorted = runs.filter((r) => r.ok).map((r) => r.ms).sort((a, b) => a - b);
     const q = (p) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))] : 0);
     return {
-      version, startedAt, up, lastSuccess, lastError, queryMs, queryErrors,
+      version, startedAt, up, lastSuccess, lastError, queryMs, queryErrors, queryFallbacks,
       collections: total, failures: total - ok,
       availability, latency,
       availabilityBudget: budget(availability, SLO.availabilityTarget),
@@ -169,7 +169,7 @@ export function createEngine({ source, now = () => Date.now(), version = 'dev', 
   const samples = (from, to) => history.filter((p) => p.t >= from && p.t < to);
   const oldest = () => history[0]?.t ?? null;
 
-  const state = () => ({ latest, up, lastSuccess, lastError, queryMs, queryErrors, counters, startedAt, version, alerts: alerts() });
+  const state = () => ({ latest, up, lastSuccess, lastError, queryMs, queryErrors, queryFallbacks, counters, startedAt, version, alerts: alerts() });
 
   return { collect, snapshot, series, health, alerts, seed, state, samples, oldest };
 }

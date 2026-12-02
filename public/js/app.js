@@ -911,9 +911,9 @@ const VIEWS = {
       }
       const q = Object.entries(h.queryMs || {}).sort((a, b) => b[1] - a[1]);
       const qmax = Math.max(1, ...q.map(([, v]) => v));
-      const qe = h.queryErrors || {};
-      $('#hl-q').innerHTML = q.length ? `<ul class="list">${q.map(([k, v]) => (qe[k]
-        ? `<li>${glyph('warning')}<div class="grow"><p class="title mono">${esc(k)}</p><p class="sub">${esc(qe[k])}</p></div><span class="end">${esc(ms(v))}</span></li>`
+      const qe = h.queryErrors || {}, qf = h.queryFallbacks || {};
+      $('#hl-q').innerHTML = q.length ? `<ul class="list">${q.map(([k, v]) => (qe[k] || qf[k]
+        ? `<li>${glyph(qe[k] ? 'warning' : 'info')}<div class="grow"><p class="title mono">${esc(k)}</p><p class="sub">${esc(qe[k] || qf[k])}</p></div><span class="end">${esc(ms(v))}</span></li>`
         : `<li><span class="mono" style="width:92px">${esc(k)}</span><div class="grow">${meter((v / qmax) * 100)}</div><span class="end">${esc(ms(v))}</span></li>`)).join('')}</ul>` : empty('info', 'No timings yet', 'Timings appear after the first collection.');
       const it = d.integrations || {};
       $('#hl-svc').innerHTML = [
