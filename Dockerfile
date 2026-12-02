@@ -26,7 +26,9 @@ RUN apt-get update \
         > /etc/apt/sources.list.d/ibmi-acs-1.1.0.list \
       && apt-get update && apt-get install -y --no-install-recommends ibm-iaccess; \
     else echo "Skipping the IBM i Access ODBC driver on $arch"; fi \
- && apt-get purge -y curl && apt-get autoremove -y && rm -rf /var/lib/apt/lists/*
+ && apt-get purge -y curl && apt-get autoremove -y && rm -rf /var/lib/apt/lists/* \
+ # Lookout runs with node alone; drop npm (and its bundled dependencies) from the runtime image.
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json ./
