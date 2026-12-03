@@ -1,85 +1,11 @@
 /*
-  Lookout, shadcn/ui look. Loaded last by the dashboard and the sign-in page; the landing page keeps its own look.
-    Neutral    zinc grays, one near-black primary; colour only for state (red, amber, green) and the CPU series.
-    Sidebar    shadcn's default sidebar: a muted rail with a hairline border; content sits on the plain page.
-    Components shadcn's shapes: 6px controls, muted tab lists, outline buttons, Geist type.
+  Lookout dashboard and sign-in components. Tokens, fonts and base elements are in tokens.css.
     Layout     Stephen Few's rules: status and key measures upper left, exceptions highlighted only when a line is
                crossed, normal data in gray, white space and hairlines instead of boxes, one type scale (12/13/14/15/20/24).
-    Readable   every text colour passes WCAG AA (4.5:1) on the surface it sits on, in light and dark.
+    Workflow   every number and alert links to the view where it is investigated, already filtered.
+    Controls   6px corners, outline buttons, muted tab lists; the Lookout accent marks the one primary action,
+               links and the current selection.
 */
-@font-face { font-family: 'Geist'; src: url('/fonts/Geist-Variable.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
-@font-face { font-family: 'Geist Mono'; src: url('/fonts/GeistMono-Variable.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
-
-:root {
-  /* shadcn zinc palette */
-  --bg: light-dark(#fcfcfc, #09090b);              /* a slightly off-white page */
-  --chart-1: light-dark(#3f5f86, #8fb0d8);         /* muted series colour for normal data */
-  --bg-2: var(--bg);
-  --card: light-dark(#ffffff, #111113);
-  --card-2: light-dark(#f4f4f5, #18181b);          /* muted */
-  --elevated: light-dark(#ffffff, #18181b);        /* popover */
-  --bar: var(--bg);
-  --side: light-dark(#f5f5f6, #111113);            /* sidebar */
-  --label: light-dark(#09090b, #fafafa);           /* foreground */
-  --label-2: light-dark(#65656e, #a1a1aa);         /* muted text: >= 4.9:1 on page, sidebar, tints and fills */
-  --label-3: light-dark(#a1a1aa, #52525b);         /* icons and rules only */
-  --tab-text: light-dark(#52525b, #a1a1aa);        /* inactive text on muted fills, where #71717a would dip below 4.5:1 */
-  --sep: light-dark(#e4e4e7, #27272a);             /* border */
-  --sep-strong: light-dark(#d4d4d8, #3f3f46);      /* input */
-  --fill: light-dark(#f4f4f5, #27272a);            /* accent */
-  --fill-2: light-dark(rgb(244 244 245 / .6), rgb(39 39 42 / .5));
-  --hover: light-dark(#f4f4f5, #18181b);
-  --thumb: var(--bg);
-
-  --primary: light-dark(#18181b, #fafafa);
-  --primary-fg: light-dark(#fafafa, #18181b);
-  --ring: light-dark(#18181b, #d4d4d8);
-
-  /* State colours (Tailwind 600/700 in light, 400 in dark) chosen to pass AA as text. */
-  --blue: light-dark(#2563eb, #60a5fa);
-  --accent-fill: var(--primary);
-  --blue-text: light-dark(#1d4ed8, #93c5fd);
-  --indigo: light-dark(#4f46e5, #818cf8);
-  --purple: light-dark(#9333ea, #c084fc);
-  --teal: light-dark(#0d9488, #2dd4bf);
-  --cyan: light-dark(#0891b2, #22d3ee);
-  --green: light-dark(#16a34a, #4ade80);
-  --green-text: light-dark(#15803d, #4ade80);
-  --orange: light-dark(#d97706, #fbbf24);
-  --orange-text: light-dark(#b45309, #fbbf24);
-  --red: light-dark(#dc2626, #f87171);
-  --red-text: light-dark(#b91c1c, #f87171);
-  --red-fill: #dc2626;
-  --pink: light-dark(#db2777, #f472b6);
-  --gray: light-dark(#a1a1aa, #71717a);
-  --tint-red: light-dark(#fef2f2, rgb(248 113 113 / .12));
-  --tint-orange: light-dark(#fffbeb, rgb(251 191 36 / .12));
-  --tint-blue: light-dark(#eff6ff, rgb(96 165 250 / .12));
-  --tint-green: light-dark(#f0fdf4, rgb(74 222 128 / .12));
-
-  --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / .05);
-  --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / .08), 0 1px 2px -1px rgb(0 0 0 / .08);
-  --shadow: var(--shadow-xs);
-  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / .1), 0 4px 6px -4px rgb(0 0 0 / .1);
-  --ring-card: none;
-
-  --text: 'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-  --display: var(--text);
-  --rounded: var(--text);
-  --mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-
-  --r-card: 12px;
-  --r-ctl: 6px;
-  --sb-w: 256px;
-  --sb-rail: 56px;
-  --page-x: clamp(16px, 3vw, 32px);
-}
-
-body { background: var(--bg); font: 14px/1.5 var(--text); letter-spacing: 0; font-feature-settings: 'ss01' off; }
-::selection { background: light-dark(#e4e4e7, #3f3f46); }
-:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 6px; }
-.skip-link { background: var(--primary); color: var(--primary-fg); border-radius: 6px; }
-.skip-link:focus { outline: 2px solid var(--ring); }
 .mono, code, .chip { font-family: var(--mono); }
 .num, td.num, .tile b, .vital-val, .fl-tile b, .insight b, .fc-metrics b { font-variant-numeric: tabular-nums; }
 * { scrollbar-width: thin; scrollbar-color: var(--sep-strong) transparent; }
@@ -161,7 +87,7 @@ a:hover { text-decoration-color: currentColor; }
 .nav a .ic { width: 16px; height: 16px; color: var(--label-2); }
 .nav a:hover { background: var(--fill); text-decoration: none; }
 .nav a[aria-current=page] { background: var(--fill); color: var(--label); font-weight: 500; box-shadow: none; }
-.nav a[aria-current=page] .ic { color: var(--label); }
+.nav a[aria-current=page] .ic { color: var(--accent); }
 .nav .count, .nav a[aria-current=page] .count { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 6px; font-size: 12px; font-weight: 500; color: var(--label); background: var(--bg); box-shadow: inset 0 0 0 1px var(--sep); }
 .nav .count.critical, .nav a[aria-current=page] .count.critical { color: #fff; background: var(--red-fill); box-shadow: none; }
 .nav .count.warning, .nav a[aria-current=page] .count.warning { color: var(--orange-text); background: var(--tint-orange); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--orange) 35%, transparent); }
@@ -183,7 +109,7 @@ a:hover { text-decoration-color: currentColor; }
 .main { background: var(--bg); }
 .toolbar { height: 52px; padding: 0 16px; gap: 8px; background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; border-bottom: 1px solid var(--sep); }
 .toolbar.scrolled { border-bottom-color: var(--sep); }
-/* The page name sits in the header after a separator, as in shadcn's dashboard. */
+/* The page name sits in the header, after a separator when the sidebar button is shown. */
 .toolbar-title { display: flex; align-items: center; gap: 12px; opacity: 1; transform: none; transition: none; font-size: 14px; font-weight: 500; color: var(--label); }
 .toolbar-title::before { content: ''; width: 1px; height: 16px; background: var(--sep); display: none; }
 .toolbar-right { gap: 8px; }
