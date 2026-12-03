@@ -44,6 +44,18 @@ const ALERT_TITLES = {
   LookoutErrorBudgetFastBurn: 'Error budget burning fast', LookoutErrorBudgetSlowBurn: 'Error budget burning', LookoutSlowCollections: 'Slow collections',
 };
 const alertTitle = (a) => ALERT_TITLES[a.name] || a.name;
+// The view where an alert is investigated, opened at the right filter.
+const jobName = (id) => String(id || '').split('/').pop();
+function alertTarget(a) {
+  const n = a.name || '';
+  if (n === 'IBMiInquiryWaiting') return { href: '#messages', label: 'Open QSYSOPR' };
+  if (n === 'IBMiJobInMSGW') return { href: `#jobs?q=${encodeURIComponent(jobName(a.labels?.job))}`, label: 'Open job' };
+  if (n === 'IBMiHighCPU') return { href: '#jobs?type=all', label: 'Jobs by CPU' };
+  if (n.startsWith('IBMiASP')) return { href: '#capacity', label: 'Capacity' };
+  if (n.startsWith('IBMiDiskUnit')) return { href: '#storage', label: 'Disk units' };
+  if (n === 'IBMiJobQueueHeld' || n === 'IBMiSubsystemDown') return { href: '#work', label: n === 'IBMiJobQueueHeld' ? 'Job queues' : 'Subsystems' };
+  return { href: '#health', label: 'Collector health' };
+}
 const JOB_TYPES = { BCH: 'Batch', BCI: 'Batch immediate', INT: 'Interactive', PJ: 'Prestart', ASJ: 'Autostart', SBS: 'Subsystem monitor', SYS: 'System', RDR: 'Spool reader', WTR: 'Spool writer', PDJ: 'Print driver' };
 const TYPE_FILTERS = [['all', 'All'], ['BCH', 'Batch'], ['INT', 'Interactive'], ['PJ', 'Prestart'], ['SYS', 'System'], ['MSGW', 'In MSGW'], ['LCKW', 'In LCKW']];
 const JOB_STATUS_FILTERS = new Set(['MSGW', 'LCKW']);
@@ -268,7 +280,8 @@ function alertRow(a, compact = false) {
     : a.state === 'pending' ? `pending ${span(Date.now() - a.since)}`
       : `ended ${ago(a.endsAt)}`;
   if (compact) {
-    return `<li>${glyph(st)}<div class="grow"><p class="title">${esc(alertTitle(a))}</p><p class="sub">${esc(a.summary)}</p></div><span class="end">${esc(when)}</span></li>`;
+    const go = alertTarget(a);
+    return `<li>${glyph(st)}<div class="grow"><p class="title"><a href="#alerts?open=${encodeURIComponent(a.key)}">${esc(alertTitle(a))}</a></p><p class="sub">${esc(a.summary)}</p></div><div class="end"><span>${esc(when)}</span><a class="next" href="${go.href}">${esc(go.label)}${icon('chevron', 14)}</a></div></li>`;
   }
   const labels = Object.entries(a.labels || {}).map(([k, v]) => `<span class="chip">${esc(k)}=${esc(v)}</span>`).join('');
   const steps = RUNBOOKS[a.name];
@@ -281,9 +294,10 @@ function alertRow(a, compact = false) {
   return `<li><details data-key="${esc(a.key)}" ${S.openAlerts.has(a.key) ? 'open' : ''}>
     <summary>${glyph(st)}<div><p class="alert-name">${esc(alertTitle(a))}</p><p class="alert-sum">${esc(a.summary)}</p></div><span class="alert-when">${esc(when)}</span><span class="chev">${icon('chevron', 16)}</span></summary>
     <div class="alert-body">
+      ${steps ? `<div><h3>What to do</h3><ol>${steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol></div>` : ''}
+      <div><a class="btn sm" href="${alertTarget(a).href}">${esc(alertTarget(a).label)}${icon('chevron', 14)}</a></div>
       <ul class="list kv">${rows.map(([k, v]) => `<li><span>${esc(k)}</span><span>${esc(v)}</span></li>`).join('')}<li><span>Rule</span><span class="mono">${esc(a.name)}</span></li></ul>
       ${labels ? `<div><h3>Labels</h3><div class="chips">${labels}</div></div>` : ''}
-      ${steps ? `<div><h3>What to do</h3><ol>${steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol></div>` : ''}
       ${a.expr ? `<div><h3>Prometheus expression</h3><code>${esc(a.expr)}</code></div>` : ''}
       ${incidentInline(a)}
     </div></details></li>`;
@@ -420,15 +434,14 @@ const VIEWS = {
     title: () => 'Overview',
     subtitle: (d) => `${d.system.name}, ${d.system.release} on ${d.system.model}`,
     mount(el) {
-      // Read order: is anything wrong, the measures that say how wrong, what needs a person, then detail.
+      // One screen, read in investigation order: is anything wrong; which measure; what needs a person;
+      // and for CPU, who is using it. Every number links to the view where you act on it.
       el.innerHTML = `<div class="grid">
         <section class="status s12" id="ov-hero" aria-label="System status"><div class="status-text" id="ov-state"></div><a class="btn sm" id="ov-status-link" href="#alerts">Review alerts</a></section>
         <section class="kpis s12" id="ov-kpis" aria-label="Key measures"></section>
         <section class="card s7"><div class="card-head"><h2>Needs attention</h2><a href="#alerts">All alerts${icon('chevron', 14)}</a></div><div id="ov-alerts"></div></section>
         <section class="card s5"><div class="card-head"><h2>CPU</h2><p id="ov-cpu-note"></p></div><div class="chart short" id="ov-cpu" role="img" aria-label="CPU over the last 10 minutes. Use the arrow keys to read values."></div>
-          <details class="data"><summary>Show as a table</summary><div class="scroll"><table><thead><tr><th>Time</th><th class="num">CPU</th></tr></thead><tbody id="ov-cpu-table"></tbody></table></div></details></section>
-        <section class="card s8"><div class="card-head"><h2>Busiest jobs</h2><a href="#jobs">All jobs${icon('chevron', 14)}</a></div><div id="ov-jobs"></div></section>
-        <section class="card s4"><div class="card-head"><h2 id="ov-sys-name">Partition</h2><a href="#health">Collector${icon('chevron', 14)}</a></div><ul class="list kv" id="ov-facts"></ul></section>
+          <div class="sub-head"><h3>Using the most CPU now</h3><a href="#jobs?type=all">All jobs${icon('chevron', 14)}</a></div><ul class="consumers" id="ov-top"></ul></section>
       </div>`;
       S.charts.cpu = lineChart($('#ov-cpu'), { series: [], yMax: 100, yFmt: (v, tip) => (tip ? pct(v) : `${Math.round(v)}%`), thresholds: [{ v: 85, label: 'Alert at 85%', color: 'var(--orange)' }], nowLabel: true, liveDot: true, tipTime: clock });
     },
@@ -441,20 +454,23 @@ const VIEWS = {
 
       const st = d.status, H = S.ovHistory?.points || [];
       const sp = (k) => H.map((p) => ({ t: p.t, v: p[k] }));
-      const msgw = d.jobs.filter((j) => j.status === 'MSGW').length, replies = d.messages.filter((m) => m.needsReply).length;
-      const busy = d.disks.length ? d.disks.reduce((a, x) => a + x.busyPct, 0) / d.disks.length : 0;
+      const byCpu = [...d.jobs].sort((a, b) => b.cpuPct - a.cpuPct);
+      const msgwJobs = d.jobs.filter((j) => j.status === 'MSGW');
+      const waiting = d.messages.filter((m) => m.needsReply).sort((a, b) => a.time - b.time);
+      const held = d.jobQueues.filter((q) => q.status === 'HELD' && q.waiting > 0);
       const cpuL = level(st.cpuPct, THRESHOLDS.cpu), aspL = level(st.aspUsedPct, THRESHOLDS.asp);
       const free = st.aspTotalGB * (1 - st.aspUsedPct / 100);
       // Normal data stays gray; colour appears only on a measure that has crossed a line.
       const ink = (lvl) => (lvl === 'ok' ? 'var(--label-3)' : levelColor(lvl));
-      const count = (n) => (n > 0 ? 'warning' : 'ok');
+      const names = (list, f) => list.slice(0, 2).map(f).join(', ') + (list.length > 2 ? ` +${list.length - 2}` : '');
       const kpis = [
-        { href: '#trends', label: 'CPU', v: n1(st.cpuPct), unit: '%', lvl: cpuL, bar: st.cpuPct, tick: THRESHOLDS.cpu[1], cap: `${d.system.cpus} processors · alert at ${THRESHOLDS.cpu[1]}%`, spark: sparkline(d.cpuHistory, ink(cpuL), { min: 0, max: 100 }) },
-        { href: '#storage', label: 'System ASP', v: n1(st.aspUsedPct), unit: '%', lvl: aspL, bar: st.aspUsedPct, tick: THRESHOLDS.asp[0], cap: `${gb(free)} free of ${gb(st.aspTotalGB)}` },
-        { href: '#jobs', label: 'Active jobs', v: n0(st.activeJobs), lvl: 'ok', cap: `${n0(st.batchRunning)} batch · ${n0(st.interactiveJobs)} interactive`, spark: sparkline(sp('active'), ink('ok')) },
-        { href: '#jobs', label: 'Jobs in MSGW', v: n0(msgw), lvl: count(msgw), cap: msgw ? 'waiting on a message' : 'none stopped' },
-        { href: '#messages', label: 'Replies waiting', v: n0(replies), lvl: replies ? 'critical' : 'ok', cap: replies ? 'in QSYSOPR' : 'nothing to answer' },
-        { href: '#storage', label: 'Disk busy', v: n1(busy), unit: '%', lvl: 'ok', cap: `average of ${d.disks.length} units` },
+        { href: '#jobs?type=all', label: 'CPU', v: n1(st.cpuPct), unit: '%', lvl: cpuL, bar: st.cpuPct, tick: THRESHOLDS.cpu[1],
+          cap: byCpu[0] ? `Top: ${byCpu[0].name} ${pct(byCpu[0].cpuPct)}` : `${d.system.cpus} processors`, spark: sparkline(d.cpuHistory, ink(cpuL), { min: 0, max: 100 }) },
+        { href: '#capacity', label: 'System ASP', v: n1(st.aspUsedPct), unit: '%', lvl: aspL, bar: st.aspUsedPct, tick: THRESHOLDS.asp[0], cap: `${gb(free)} free · warn at ${THRESHOLDS.asp[0]}%` },
+        { href: '#jobs?type=MSGW', label: 'Jobs in MSGW', v: n0(msgwJobs.length), lvl: msgwJobs.length ? 'warning' : 'ok', cap: msgwJobs.length ? names(msgwJobs, (j) => j.name) : 'none stopped' },
+        { href: '#messages', label: 'Replies waiting', v: n0(waiting.length), lvl: waiting.length ? 'critical' : 'ok', cap: waiting.length ? `Oldest ${waiting[0].id}, ${ago(waiting[0].time).replace(/ ago$/, '')}` : 'nothing to answer' },
+        { href: '#work', label: 'Held job queues', v: n0(held.length), lvl: held.length ? 'warning' : 'ok', cap: held.length ? `${held[0].name}, ${n0(held[0].waiting)} waiting` : 'all released' },
+        { href: '#jobs?type=all', label: 'Active jobs', v: n0(st.activeJobs), lvl: 'ok', cap: `${n0(st.batchRunning)} batch · ${n0(st.interactiveJobs)} interactive`, spark: sparkline(sp('active'), ink('ok')) },
       ];
       $('#ov-kpis').innerHTML = kpis.map((k) => `<a class="kpi ${k.lvl}" href="${k.href}">
           <span class="kpi-label">${esc(k.label)}${k.lvl !== 'ok' ? glyph(k.lvl, 14) : ''}</span>
@@ -467,22 +483,15 @@ const VIEWS = {
       const avg = hist.reduce((a, p) => a + p.v, 0) / (hist.length || 1);
       $('#ov-cpu-note').textContent = `Average ${pct(avg)}, last ${span(hist.length ? hist.at(-1).t - hist[0].t : 0)}`;
       S.charts.cpu.update({ series: [{ name: 'CPU', color: cpuL === 'ok' ? 'var(--chart-1)' : levelColor(cpuL), values: hist, fill: true }] });
-      $('#ov-cpu-table').innerHTML = [...hist].reverse().map((p) => `<tr><td>${esc(clock(p.t))}</td><td class="num">${esc(pct(p.v))}</td></tr>`).join('');
+      const max = Math.max(1, byCpu[0]?.cpuPct || 0);
+      $('#ov-top').innerHTML = byCpu.slice(0, 3).map((j) => `<li><a href="#jobs?q=${encodeURIComponent(j.name)}">
+          <span class="who"><b class="mono">${esc(j.name)}</b><span>${esc(j.subsystem || '—')} · ${esc(j.user)}</span></span>
+          <span class="bar-cell">${meter((j.cpuPct / max) * 100)}<span class="num">${esc(pct(j.cpuPct))}</span></span></a></li>`).join('');
+
       const f = d.alerts.firing;
       $('#ov-alerts').innerHTML = f.length
-        ? `<ul class="list">${f.slice(0, 5).map((a) => alertRow(a, true)).join('')}</ul>${f.length > 5 ? `<p class="note">${f.length - 5} more on the Alerts page.</p>` : ''}`
+        ? `<ul class="list attention">${f.slice(0, 5).map((a) => alertRow(a, true)).join('')}</ul>${f.length > 5 ? `<p class="note"><a href="#alerts">${f.length - 5} more on the Alerts page</a></p>` : ''}`
         : empty('ok', 'All clear', 'No alerts are firing.');
-      $('#ov-jobs').innerHTML = jobTable([...d.jobs].sort((a, b2) => b2.cpuPct - a.cpuPct).slice(0, 6), true);
-      const sys = d.system, h = d.health, b = h.availabilityBudget, scrape = d.integrations?.prometheus?.lastScrape;
-      $('#ov-sys-name').textContent = sys.name;
-      $('#ov-facts').innerHTML = [
-        ['Release', sys.release], ['Model', sys.model], ['Processors', sys.cpus], ['Memory', sys.mainStorageGB ? gb(sys.mainStorageGB) : null],
-        ['Temp storage', mb(st.tempStorageMB)],
-        ['Collections, 24 h', `${pct2(h.availability)} succeeded`],
-        ['Collection budget', `${Math.round(b * 100)}% left today`],
-        ['Last collection', h.lastSuccess ? ago(h.lastSuccess) : 'Not yet'],
-        ['Prometheus', d.integrations?.simulated ? 'Not connected in the demo' : scrape ? `Scraped ${ago(scrape)}` : 'Not scraped yet'],
-      ].filter(([, v]) => v != null).map(([k, v]) => `<li><span>${esc(k)}</span><span>${esc(v)}</span></li>`).join('');
     },
   },
 
@@ -1539,9 +1548,17 @@ function render() {
 }
 
 function route() {
-  const v = location.hash.slice(1);
+  // A route can carry the filter an investigation starts from: #jobs?type=MSGW, #jobs?q=INVSYNC, #alerts?open=<key>.
+  const [v, qs = ''] = location.hash.slice(1).split('?');
   S.view = VIEWS[v] ? v : 'overview';
   if (v && !VIEWS[v]) history.replaceState(null, '', '#overview');
+  const p = new URLSearchParams(qs);
+  if (S.view === 'jobs' && (p.has('type') || p.has('q'))) {
+    S.type = p.get('type') || 'all'; S.q = p.get('q') || '';
+    S.sort = { key: 'cpuPct', dir: -1 };
+    S.mounted = null; // remount so the search box and filter show the new state
+  }
+  if (S.view === 'alerts' && p.has('open')) { S.alertTab = 'firing'; S.openAlerts.add(p.get('open')); S.mounted = null; }
   setDrawer(false);
   renderNav(S.data);
   if (S.data) { loadHistory().then(render); render(); }
