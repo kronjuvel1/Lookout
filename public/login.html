@@ -4,39 +4,40 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#f5f5f7">
+  <meta name="theme-color" content="#ffffff">
   <title>Sign in · Lookout</title>
   <script>try{var t=localStorage.getItem('lookout:theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/base.css">
+  <link rel="stylesheet" href="/css/workspace.css">
   <style>
-    body { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px; position: relative; overflow: hidden; }
-    body::before { content: ''; position: fixed; inset: 0; z-index: -1; background: radial-gradient(50% 45% at 50% 22%, color-mix(in srgb, var(--blue) 14%, transparent), transparent 70%), radial-gradient(35% 35% at 62% 30%, color-mix(in srgb, var(--indigo) 12%, transparent), transparent 70%); }
-    main { width: 100%; max-width: 380px; display: grid; gap: 24px; justify-items: center; text-align: center; }
-    .icon { width: 84px; height: 84px; border-radius: 20px; box-shadow: 0 2px 6px rgb(0 0 0 / .12), 0 18px 44px color-mix(in srgb, var(--indigo) 35%, transparent); view-transition-name: lookout-logo; }
-    h1 { margin: 0; font: 700 30px/1.15 var(--display); letter-spacing: -.03em; }
-    .sub { margin: 6px 0 0; color: var(--label-2); }
-    form { width: 100%; background: var(--card); border-radius: 22px; padding: 22px; display: grid; gap: 14px; text-align: left; box-shadow: var(--shadow), var(--ring-card); }
-    label { display: grid; gap: 6px; font-size: 13px; font-weight: 500; color: var(--label-2); }
-    input { height: 46px; border: 0; border-radius: 12px; background: var(--fill); padding: 0 14px; font-size: 16px; color: var(--label); outline: none; }
-    input:focus-visible { box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 45%, transparent); }
-    form .btn { height: 46px; margin-top: 4px; font-size: 16px; }
-    .error { padding: 10px 12px; border-radius: 12px; background: var(--tint-red); color: var(--red); font-size: 14px; }
-    .foot { margin: 0; color: var(--label-2); font-size: 13px; }
-    @media (prefers-reduced-motion: no-preference) { main { animation: rise .6s var(--ease-out) both; } @keyframes rise { from { opacity: 0; transform: translateY(14px); } } }
+    body { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px; background: var(--bg); }
+    main { width: 100%; max-width: 320px; display: grid; gap: 20px; justify-items: center; text-align: center; }
+    .icon { width: 52px; height: 52px; border-radius: 8px; view-transition-name: lookout-logo; }
+    h1 { margin: 0; font: 700 26px/1.25 var(--text); }
+    .sub { margin: 4px 0 0; color: var(--label-2); font-size: 15px; }
+    form { width: 100%; display: grid; gap: 12px; text-align: left; }
+    label { display: grid; gap: 4px; font-size: 12px; font-weight: 500; color: var(--label-2); }
+    input { height: 36px; border: 0; border-radius: 6px; background: var(--card); box-shadow: inset 0 0 0 1px var(--sep-strong); padding: 0 10px; font-size: 15px; color: var(--label); outline: none; }
+    input::placeholder { color: var(--label-2); }
+    input:focus-visible { box-shadow: inset 0 0 0 1px var(--focus), 0 0 0 3px color-mix(in srgb, var(--focus) 25%, transparent); }
+    form .btn { width: 100%; height: 36px; margin-top: 4px; font-size: 14px; }
+    .error { padding: 8px 10px; border-radius: 4px; background: var(--tint-red); color: var(--red); font-size: 13px; }
+    .foot { margin: 0; padding-top: 16px; border-top: 1px solid var(--sep); width: 100%; color: var(--label-2); font-size: 12px; }
+    @media (prefers-reduced-motion: no-preference) { main { animation: fade-in .3s ease both; } @keyframes fade-in { from { opacity: 0; } } }
   </style>
 </head>
 <body>
   <main>
-    <img class="icon" src="/img/logo.svg" alt="" width="84" height="84">
+    <img class="icon" src="/img/logo.svg" alt="" width="52" height="52">
     <div>
       <h1>Sign in to Lookout</h1>
       <p class="sub">Observability for IBM i</p>
     </div>
     <form id="form" novalidate>
       <div class="error" id="error" role="alert" hidden></div>
-      <label>User name<input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus></label>
-      <label>Password<input id="password" name="password" type="password" autocomplete="current-password" required></label>
+      <label>User name<input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus placeholder="Enter your user name"></label>
+      <label>Password<input id="password" name="password" type="password" autocomplete="current-password" required placeholder="Enter your password"></label>
       <button class="btn primary" type="submit" id="submit">Sign in</button>
     </form>
     <p class="foot">Ask your Lookout administrator for an account.</p>
