@@ -267,9 +267,9 @@ function readJson(req, limit = 4096) {
 }
 // Pages and endpoints anyone may reach. /metrics, /healthz and /readyz stay open for Prometheus
 // and probes; the office deployment keeps /metrics off the network at the proxy.
-const OPEN = new Set(['/login', '/login.html', '/auth/login', '/auth/me', '/healthz', '/readyz', '/metrics', '/favicon.svg', '/manifest.webmanifest', '/css/base.css']);
+const OPEN = new Set(['/login', '/login.html', '/auth/login', '/auth/me', '/healthz', '/readyz', '/metrics', '/favicon.svg', '/manifest.webmanifest', '/css/base.css', '/css/shadcn.css']);
 // Images are public so the sign-in page can show the logo; none of them carry data.
-const OPEN_PREFIX = ['/img/'];
+const OPEN_PREFIX = ['/img/', '/fonts/'];
 const isOpen = (p) => OPEN.has(p) || OPEN_PREFIX.some((x) => p.startsWith(x));
 // Browsers send Origin on POST; refuse a sign-in posted from another site.
 const sameOrigin = (req) => {
