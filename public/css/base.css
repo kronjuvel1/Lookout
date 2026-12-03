@@ -16,7 +16,7 @@
   --bar: light-dark(rgb(245 245 247 / .78), rgb(18 18 20 / .72));
   --side: light-dark(rgb(240 240 244 / .82), rgb(28 28 30 / .74));
   --label: light-dark(#1d1d1f, #f5f5f7);
-  --label-2: light-dark(#6e6e73, #98989d);
+  --label-2: light-dark(#636366, #a1a1a6);
   --label-3: light-dark(#aeaeb2, #636366);
   --sep: light-dark(rgb(60 60 67 / .12), rgb(84 84 88 / .55));
   --sep-strong: light-dark(rgb(60 60 67 / .2), rgb(84 84 88 / .8));
@@ -24,7 +24,14 @@
   --fill-2: light-dark(rgb(118 118 128 / .07), rgb(118 118 128 / .16));
   --thumb: light-dark(#ffffff, #636366);
 
-  --blue: light-dark(#007aff, #0a84ff);
+  --blue: light-dark(#0066cc, #0a84ff);
+  /* Apple's Increase Contrast variants: the system colours as text or under white text pass WCAG AA (4.5:1). */
+  --accent-fill: light-dark(#0066cc, #0b6bcb);
+  --blue-text: light-dark(#0058b0, #6cb5ff);
+  --orange-text: light-dark(#a04800, #ff9f0a);
+  --red-text: light-dark(#d70015, #ff6961);
+  --red-fill: #d70015;
+  --green-text: light-dark(#1f7a36, #30d158);
   --indigo: light-dark(#5856d6, #5e5ce6);
   --purple: light-dark(#af52de, #bf5af2);
   --teal: light-dark(#30b0c7, #40c8e0);
@@ -64,12 +71,12 @@ button, input, select, textarea { font: inherit; color: inherit; letter-spacing:
 a { color: var(--blue); text-decoration: none; }
 a:hover { text-decoration: underline; }
 img, svg { display: block; }
-:focus-visible { outline: 3px solid color-mix(in srgb, var(--blue) 55%, transparent); outline-offset: 2px; border-radius: 8px; }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 8px; }
 [hidden] { display: none !important; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
 /* Skip link: off-screen until focused, then a visible chip at top-left for keyboard users. */
-.skip-link { position: fixed; top: 10px; left: 10px; z-index: 100; transform: translateY(-150%); background: var(--blue); color: #fff; padding: 9px 14px; border-radius: 10px; font-size: 14px; font-weight: 600; text-decoration: none; box-shadow: 0 6px 20px rgba(0,0,0,.25); transition: transform .15s ease; }
-.skip-link:focus { transform: translateY(0); outline: 2px solid #fff; outline-offset: 2px; }
+.skip-link { position: fixed; top: 10px; left: 10px; z-index: 100; transform: translateY(-150%); background: var(--accent-fill); color: #fff; padding: 9px 14px; border-radius: 10px; font-size: 14px; font-weight: 600; text-decoration: none; box-shadow: 0 6px 20px rgba(0,0,0,.25); transition: transform .15s ease; }
+.skip-link:focus { transform: translateY(0); outline: 2px solid var(--label); outline-offset: 2px; }
 #content:focus { outline: none; }
 .mono { font-family: var(--mono); font-size: .9em; letter-spacing: 0; }
 .num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
@@ -83,8 +90,8 @@ img, svg { display: block; }
   transition: transform .15s var(--ease), background-color .15s, box-shadow .15s, opacity .15s;
 }
 .btn:active { transform: scale(.97); }
-.btn.primary { background: var(--blue); color: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .1), 0 6px 18px color-mix(in srgb, var(--blue) 28%, transparent); }
-.btn.primary:hover { background: color-mix(in srgb, var(--blue) 88%, #000); }
+.btn.primary { background: var(--accent-fill); color: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .1), 0 6px 18px color-mix(in srgb, var(--blue) 28%, transparent); }
+.btn.primary:hover { background: color-mix(in srgb, var(--accent-fill) 88%, #000); }
 .btn.secondary { background: var(--fill); color: var(--blue); }
 .btn.secondary:hover { background: color-mix(in srgb, var(--fill) 140%, transparent); }
 .btn.plain { background: transparent; color: var(--blue); padding: 0 10px; }

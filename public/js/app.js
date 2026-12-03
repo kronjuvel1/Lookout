@@ -239,11 +239,11 @@ function jobTable(jobs, compact = false) {
   if (!jobs.length) return empty('info', 'No jobs match', 'Clear the search or choose another job type.');
   const cols = compact
     ? [['name', 'Job'], ['subsystem', 'Subsystem', false, 'hide-sm'], ['status', 'Status'], ['cpuPct', 'CPU', true]]
-    : [['name', 'Job'], ['subsystem', 'Subsystem'], ['type', 'Type'], ['function', 'Function'], ['status', 'Status'], ['cpuPct', 'CPU', true], ['elapsedMs', 'Running for', true], ['cpuTimeMs', 'CPU time', true], ['diskIO', 'Disk I/O', true], ['threads', 'Threads', true], ['tempMB', 'Temp storage', true]];
+    : [['name', 'Job'], ['subsystem', 'Subsystem'], ['type', 'Type', false, 'hide-sm'], ['function', 'Function', false, 'hide-sm'], ['status', 'Status'], ['cpuPct', 'CPU', true], ['elapsedMs', 'Running for', true], ['cpuTimeMs', 'CPU time', true, 'hide-sm'], ['diskIO', 'Disk I/O', true, 'hide-sm hide-md'], ['threads', 'Threads', true, 'hide-sm hide-md'], ['tempMB', 'Temp storage', true]];
   const head = cols.map(([k, label, num, extra = '']) => {
     if (compact) return `<th class="${num ? 'num' : ''} ${extra}">${label}</th>`;
     const sorted = S.sort.key === k;
-    return `<th class="${num ? 'num' : ''}" ${sorted ? `aria-sort="${S.sort.dir < 0 ? 'descending' : 'ascending'}"` : ''}><button type="button" data-sort="${k}">${label}${sorted ? (S.sort.dir < 0 ? ' ↓' : ' ↑') : ''}</button></th>`;
+    return `<th class="${num ? 'num' : ''} ${extra}" ${sorted ? `aria-sort="${S.sort.dir < 0 ? 'descending' : 'ascending'}"` : ''}><button type="button" data-sort="${k}">${label}${sorted ? (S.sort.dir < 0 ? ' ↓' : ' ↑') : ''}</button></th>`;
   }).join('');
   const max = Math.max(1, ...jobs.map((j) => j.cpuPct));
   const rows = jobs.map((j) => {
@@ -347,7 +347,7 @@ function incidentCard(i) {
     <div class="inc-top" data-inc="${esc(i.key)}" data-action="toggle" role="button" tabindex="0" aria-expanded="${open}">
       ${glyph(g, 18)}
       <div class="inc-head"><p class="inc-title">${esc(i.title)}</p><p class="inc-sum">${esc(i.summary)}</p></div>
-      ${incStatusBadge(i)}<span class="inc-when">${esc(when)}</span><span class="chev">${icon('chevron', 16)}</span>
+      <span class="inc-status">${incStatusBadge(i)}</span><span class="inc-when">${esc(when)}</span><span class="chev">${icon('chevron', 16)}</span>
     </div>
     ${open ? `<div class="inc-body">
       <ul class="list kv"><li><span>Severity</span><span>${esc(sevWord(i.severity))}</span></li><li><span>First seen</span><span>${esc(dayTime(i.firstSeen))}</span></li>${i.startedFiring ? `<li><span>Started firing</span><span>${esc(dayTime(i.startedFiring))}</span></li>` : ''}${incidentMeta(i)}<li><span>Rule</span><span class="mono">${esc(i.name)}</span></li></ul>
@@ -426,11 +426,11 @@ const VIEWS = {
           <div class="vitals" id="ov-vitals"></div>
         </section>
         <div class="s12 tiles" id="ov-tiles"></div>
-        <section class="card fill s8"><div class="card-head"><h2><span class="kicker" style="background:var(--blue)">${icon('cpu', 16)}</span>CPU</h2><p id="ov-cpu-note"></p></div><div class="chart" id="ov-cpu" role="img" aria-label="CPU over the last 10 minutes. Use the arrow keys to read values."></div>
+        <section class="card fill s8"><div class="card-head"><h2>CPU</h2><p id="ov-cpu-note"></p></div><div class="chart" id="ov-cpu" role="img" aria-label="CPU over the last 10 minutes. Use the arrow keys to read values."></div>
           <details class="data"><summary>Show as a table</summary><div class="scroll"><table><thead><tr><th>Time</th><th class="num">CPU</th></tr></thead><tbody id="ov-cpu-table"></tbody></table></div></details></section>
-        <section class="card s4"><div class="card-head"><h2><span class="kicker" style="background:var(--red)">${icon('alerts', 16)}</span>Firing alerts</h2><a href="#alerts">All alerts${icon('chevron', 14)}</a></div><div id="ov-alerts"></div></section>
-        <section class="card s8"><div class="card-head"><h2><span class="kicker" style="background:var(--teal)">${icon('jobs', 16)}</span>Busiest jobs</h2><a href="#jobs">All jobs${icon('chevron', 14)}</a></div><div id="ov-jobs"></div></section>
-        <section class="card s4"><div class="card-head"><h2><span class="kicker" style="background:var(--gray)">${icon('health', 16)}</span>Collector</h2><a href="#health">Details${icon('chevron', 14)}</a></div><ul class="list kv" id="ov-collector"></ul></section>
+        <section class="card s4"><div class="card-head"><h2>Firing alerts</h2><a href="#alerts">All alerts${icon('chevron', 14)}</a></div><div id="ov-alerts"></div></section>
+        <section class="card s8"><div class="card-head"><h2>Busiest jobs</h2><a href="#jobs">All jobs${icon('chevron', 14)}</a></div><div id="ov-jobs"></div></section>
+        <section class="card s4"><div class="card-head"><h2>Collector</h2><a href="#health">Details${icon('chevron', 14)}</a></div><ul class="list kv" id="ov-collector"></ul></section>
       </div>`;
       S.charts.cpu = lineChart($('#ov-cpu'), { series: [], yMax: 100, yFmt: (v, tip) => (tip ? pct(v) : `${Math.round(v)}%`), thresholds: [{ v: 85, label: 'Alert above 85%', color: 'var(--orange)' }], nowLabel: true, liveDot: true, tipTime: clock });
     },
@@ -467,7 +467,7 @@ const VIEWS = {
         { href: '#jobs', ic: 'hourglass', c: 'var(--orange)', label: 'Jobs in MSGW', v: n0(msgw), cap: msgw ? 'waiting on a message' : 'none stopped', spark: sparkline(sp('msgw'), 'var(--orange)', { min: 0, max: Math.max(2, ...sp('msgw').map((p) => p.v)) }) },
         { href: '#messages', ic: 'reply', c: 'var(--red)', label: 'Replies waiting', v: n0(replies), cap: replies ? 'in QSYSOPR' : 'nothing to answer', spark: sparkline(sp('replies'), 'var(--red)', { min: 0, max: Math.max(2, ...sp('replies').map((p) => p.v)) }) },
         { href: '#storage', ic: 'storage', c: 'var(--pink)', label: 'Disk busy', v: n1(busy), unit: '%', cap: `average of ${d.disks.length} units` },
-        { href: '#storage', ic: 'temp', c: 'var(--gray)', label: 'Temporary storage', v: mb(st.tempStorageMB).split(' ')[0], unit: mb(st.tempStorageMB).split(' ')[1], cap: 'in use now' },
+        { href: '#storage', ic: 'temp', c: 'var(--gray)', label: 'Temp storage', v: mb(st.tempStorageMB).split(' ')[0], unit: mb(st.tempStorageMB).split(' ')[1], cap: 'in use now' },
       ];
       $('#ov-tiles').innerHTML = tiles.map((t) => `<a class="tile" href="${t.href}" style="--c:${t.c}"><span class="tile-head">${icon(t.ic, 15)}${esc(t.label)}</span><b>${esc(t.v)}${t.unit ? `<small>${esc(t.unit)}</small>` : ''}</b><span class="cap">${esc(t.cap)}</span>${t.spark ? `<div class="spark">${t.spark}</div>` : ''}</a>`).join('');
 
@@ -642,7 +642,8 @@ const VIEWS = {
         return !q || [j.name, j.user, j.number, j.subsystem, j.function, j.status].some((v) => String(v || '').toLowerCase().includes(q));
       });
       const { key, dir } = S.sort;
-      jobs.sort((a, b) => (typeof a[key] === 'number' ? a[key] - b[key] : String(a[key]).localeCompare(String(b[key]))) * dir);
+      // Jobs stopped on a message need a person, so they stay on top whatever the sort.
+      jobs.sort((a, b) => ((b.status === 'MSGW') - (a.status === 'MSGW')) || (typeof a[key] === 'number' ? a[key] - b[key] : String(a[key]).localeCompare(String(b[key]))) * dir);
       $('#job-insights').innerHTML = jobInsights(d.jobs);
       $('#job-table').innerHTML = jobTable(jobs);
     },
@@ -742,7 +743,7 @@ const VIEWS = {
     mount(el) {
       el.innerHTML = `<div class="grid">
         <section class="card s7"><div class="card-head"><h2>Schedules</h2><p id="sch-note"></p></div><div id="sch-list"><div class="empty"><span class="spinner"></span></div></div></section>
-        <section class="card s5" id="sch-new-card"><div class="card-head"><h2><span class="kicker" style="background:var(--green)">${icon('calendar', 16)}</span>New schedule</h2></div><div id="sch-new"></div></section>
+        <section class="card s5" id="sch-new-card"><div class="card-head"><h2>New schedule</h2></div><div id="sch-new"></div></section>
       </div>`;
       el.addEventListener('click', (e) => onScheduleClick(e));
       el.addEventListener('submit', (e) => { e.preventDefault(); if (e.target.id === 'sch-form') saveSchedule(); });
@@ -765,7 +766,7 @@ const VIEWS = {
       if (!zones.includes(R.tz)) zones.unshift(R.tz);
       el.innerHTML = `<div class="grid">
         <section class="card s7">
-          <div class="card-head"><h2><span class="kicker" style="background:var(--green)">${icon('report', 16)}</span>New report</h2></div>
+          <div class="card-head"><h2>New report</h2></div>
           <form class="form" id="rp-form">
             <div class="form-row"><span class="label" id="rp-range-l">Dates</span><div class="range-wrap"><button id="rp-range" aria-describedby="rp-range-l"></button></div>
               <p class="hint">Choose a quick range, or pick a first and a last day on the calendar.</p></div>
@@ -965,7 +966,7 @@ function compareTable(fleet) {
   return `<div class="scroll"><table class="stack"><thead><tr><th>System</th><th>Env</th><th class="num">CPU</th><th class="num">System ASP</th><th class="num">Active jobs</th><th class="num">MSGW</th><th class="num">Firing</th></tr></thead><tbody>${fleet.map((sys) => {
     const s = sys.snapshot; if (!s) return '';
     const st = s.status, msgw = s.jobs.filter((j) => j.status === 'MSGW').length, f = s.alerts.firing.length, hs = systemHealth(sys);
-    return `<tr class="${sys.id === S.provider?.activeSystem ? 'active' : ''}"><td><button type="button" class="linklike" data-system="${esc(sys.id)}">${glyph(hs.state, 14)} ${esc(sys.name)}</button></td><td>${esc(sys.env)}</td><td class="num">${esc(pct(st.cpuPct))}</td><td class="num">${esc(pct(st.aspUsedPct))}</td><td class="num">${esc(n0(st.activeJobs))}</td><td class="num">${esc(n0(msgw))}</td><td class="num">${f || '\u2014'}</td></tr>`;
+    return `<tr class="${sys.id === S.provider?.activeSystem ? 'active' : ''}"><td><button type="button" class="linklike" data-system="${esc(sys.id)}">${glyph(hs.state, 14)} ${esc(sys.name)}</button></td><td>${esc(sys.env)}</td><td class="num">${esc(pct(st.cpuPct))}</td><td class="num">${esc(pct(st.aspUsedPct))}</td><td class="num">${esc(n0(st.activeJobs))}</td><td class="num">${esc(n0(msgw))}</td><td class="num">${n0(f)}</td></tr>`;
   }).join('')}</tbody></table></div>`;
 }
 
@@ -1545,6 +1546,7 @@ function render() {
 function route() {
   const v = location.hash.slice(1);
   S.view = VIEWS[v] ? v : 'overview';
+  if (v && !VIEWS[v]) history.replaceState(null, '', '#overview');
   setDrawer(false);
   renderNav(S.data);
   if (S.data) { loadHistory().then(render); render(); }

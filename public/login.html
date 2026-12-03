@@ -21,7 +21,8 @@
     input { height: 46px; border: 0; border-radius: 12px; background: var(--fill); padding: 0 14px; font-size: 16px; color: var(--label); outline: none; }
     input:focus-visible { box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 45%, transparent); }
     form .btn { height: 46px; margin-top: 4px; font-size: 16px; }
-    .error { padding: 10px 12px; border-radius: 12px; background: var(--tint-red); color: var(--red); font-size: 14px; }
+    .error { padding: 10px 12px; border-radius: 12px; background: var(--tint-red); color: var(--red-text); font-size: 14px; }
+    .caps { font-size: 12px; font-weight: 500; color: var(--orange-text); }
     .foot { margin: 0; color: var(--label-2); font-size: 13px; }
     @media (prefers-reduced-motion: no-preference) { main { animation: rise .6s var(--ease-out) both; } @keyframes rise { from { opacity: 0; transform: translateY(14px); } } }
   </style>
@@ -36,7 +37,7 @@
     <form id="form" novalidate>
       <div class="error" id="error" role="alert" hidden></div>
       <label>User name<input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus></label>
-      <label>Password<input id="password" name="password" type="password" autocomplete="current-password" required></label>
+      <label>Password<input id="password" name="password" type="password" autocomplete="current-password" required aria-describedby="caps"><span class="caps" id="caps" role="status" hidden>Caps Lock is on</span></label>
       <button class="btn primary" type="submit" id="submit">Sign in</button>
     </form>
     <p class="foot">Ask your Lookout administrator for an account.</p>
@@ -51,6 +52,10 @@
         return n.startsWith('/') && !n.startsWith('//') ? n : '/app';
       })();
       const show = (msg) => { err.textContent = msg; err.hidden = !msg; };
+      // Caps Lock is the most common reason a right password fails.
+      const caps = document.getElementById('caps');
+      form.password.addEventListener('keyup', (e) => { caps.hidden = !e.getModifierState?.('CapsLock'); });
+      form.password.addEventListener('blur', () => { caps.hidden = true; });
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
         const username = form.username.value.trim(), password = form.password.value;
