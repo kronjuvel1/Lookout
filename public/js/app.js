@@ -1525,7 +1525,10 @@ function render() {
   renderChrome(d);
   const v = VIEWS[S.view];
   $('#title').textContent = v.title(d);
-  $('#toolbar-title').textContent = v.title(d);
+  const group = NAV.find(([, items]) => items.some(([k]) => k === S.view))?.[0];
+  $('#toolbar-title').innerHTML = [esc(d.system.name), group && esc(group)].filter(Boolean).map((c) => `<span class="crumb">${c}</span><span class="crumb-sep">/</span>`).join('')
+    + `<span class="crumb here">${icon(NAV_ICON[S.view], 16)}${esc(v.title(d))}</span>`;
+  $('#page-icon').innerHTML = icon(NAV_ICON[S.view], 56);
   $('#subtitle').textContent = v.subtitle(d);
   if (S.mounted !== S.view) {
     clearCharts(); S.charts = {};
