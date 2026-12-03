@@ -9,7 +9,7 @@
   <script>try{var t=localStorage.getItem('lookout:theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/base.css">
-  <link rel="stylesheet" href="/css/notion.css">
+  <link rel="stylesheet" href="/css/workspace.css">
   <style>
     body { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px; background: var(--bg); }
     main { width: 100%; max-width: 320px; display: grid; gap: 20px; justify-items: center; text-align: center; }
@@ -18,12 +18,12 @@
     .sub { margin: 4px 0 0; color: var(--label-2); font-size: 15px; }
     form { width: 100%; display: grid; gap: 12px; text-align: left; }
     label { display: grid; gap: 4px; font-size: 12px; font-weight: 500; color: var(--label-2); }
-    input { height: 36px; border: 0; border-radius: 4px; background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--sep-strong); padding: 0 10px; font-size: 15px; color: var(--label); outline: none; }
-    input::placeholder { color: var(--label-3); }
-    input:focus-visible { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--blue) 70%, transparent), 0 0 0 3px color-mix(in srgb, var(--blue) 22%, transparent); }
+    input { height: 36px; border: 0; border-radius: 6px; background: var(--card); box-shadow: inset 0 0 0 1px var(--sep-strong); padding: 0 10px; font-size: 15px; color: var(--label); outline: none; }
+    input::placeholder { color: var(--label-2); }
+    input:focus-visible { box-shadow: inset 0 0 0 1px var(--focus), 0 0 0 3px color-mix(in srgb, var(--focus) 25%, transparent); }
     form .btn { width: 100%; height: 36px; margin-top: 4px; font-size: 14px; }
     .error { padding: 8px 10px; border-radius: 4px; background: var(--tint-red); color: var(--red); font-size: 13px; }
-    .foot { margin: 0; padding-top: 16px; border-top: 1px solid var(--sep); width: 100%; color: var(--label-3); font-size: 12px; }
+    .foot { margin: 0; padding-top: 16px; border-top: 1px solid var(--sep); width: 100%; color: var(--label-2); font-size: 12px; }
     @media (prefers-reduced-motion: no-preference) { main { animation: fade-in .3s ease both; } @keyframes fade-in { from { opacity: 0; } } }
   </style>
 </head>

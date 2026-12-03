@@ -226,7 +226,7 @@ function jobInsights(jobs) {
   const topTemp = top('tempMB');
   const waiting = jobs.filter((j) => j.status === 'MSGW' || j.status === 'LCKW').length;
   const longBatch = jobs.filter((j) => j.type === 'BCH' && j.elapsedMs != null && j.elapsedMs > LONG_RUNNING_MS).length;
-  const card = (c, ic, label, big, sub) => `<div class="insight" style="--c:${c}"><span class="insight-h">${icon(ic, 15)}${esc(label)}</span><b>${big}</b><span class="insight-sub">${sub}</span></div>`;
+  const card = (c, ic, label, big, sub) => `<div class="insight" style="--c:${c}"><span class="insight-h">${esc(label)}</span><b>${big}</b><span class="insight-sub">${sub}</span></div>`;
   return [
     card('var(--blue)', 'cpu', 'Top CPU job', `${esc(n1(topCpu.cpuPct))}%`, `<span class="mono">${esc(topCpu.name)}</span>`),
     longest ? card('var(--indigo)', 'trends', 'Longest-running', esc(span(longest.elapsedMs)), `<span class="mono">${esc(longest.name)}</span>${longBatch ? ` \u00b7 ${longBatch} long batch` : ''}`) : '',
@@ -239,11 +239,11 @@ function jobTable(jobs, compact = false) {
   if (!jobs.length) return empty('info', 'No jobs match', 'Clear the search or choose another job type.');
   const cols = compact
     ? [['name', 'Job'], ['subsystem', 'Subsystem', false, 'hide-sm'], ['status', 'Status'], ['cpuPct', 'CPU', true]]
-    : [['name', 'Job'], ['subsystem', 'Subsystem'], ['type', 'Type'], ['function', 'Function'], ['status', 'Status'], ['cpuPct', 'CPU', true], ['elapsedMs', 'Running for', true], ['cpuTimeMs', 'CPU time', true], ['diskIO', 'Disk I/O', true], ['threads', 'Threads', true], ['tempMB', 'Temp storage', true]];
+    : [['name', 'Job'], ['subsystem', 'Subsystem'], ['type', 'Type', false, 'hide-sm'], ['function', 'Function', false, 'hide-sm'], ['status', 'Status'], ['cpuPct', 'CPU', true], ['elapsedMs', 'Running for', true], ['cpuTimeMs', 'CPU time', true, 'hide-sm'], ['diskIO', 'Disk I/O', true, 'hide-sm'], ['threads', 'Threads', true, 'hide-sm'], ['tempMB', 'Temp storage', true]];
   const head = cols.map(([k, label, num, extra = '']) => {
     if (compact) return `<th class="${num ? 'num' : ''} ${extra}">${label}</th>`;
     const sorted = S.sort.key === k;
-    return `<th class="${num ? 'num' : ''}" ${sorted ? `aria-sort="${S.sort.dir < 0 ? 'descending' : 'ascending'}"` : ''}><button type="button" data-sort="${k}">${label}${sorted ? (S.sort.dir < 0 ? ' ↓' : ' ↑') : ''}</button></th>`;
+    return `<th class="${num ? 'num' : ''} ${extra}" ${sorted ? `aria-sort="${S.sort.dir < 0 ? 'descending' : 'ascending'}"` : ''}><button type="button" data-sort="${k}">${label}${sorted ? (S.sort.dir < 0 ? ' ↓' : ' ↑') : ''}</button></th>`;
   }).join('');
   const max = Math.max(1, ...jobs.map((j) => j.cpuPct));
   const rows = jobs.map((j) => {
@@ -279,7 +279,7 @@ function alertRow(a, compact = false) {
     a.endsAt ? ['Resolved', `${dayTime(a.endsAt)}, after ${span(a.endsAt - (a.startsAt || a.since))}`] : null,
   ].filter(Boolean);
   return `<li><details data-key="${esc(a.key)}" ${S.openAlerts.has(a.key) ? 'open' : ''}>
-    <summary>${glyph(st)}<div><p class="alert-name">${esc(alertTitle(a))}</p><p class="alert-sum">${esc(a.summary)}</p></div><span class="alert-when">${esc(when)}</span><span class="chev">${icon('chevron', 16)}</span></summary>
+    <summary>${glyph(st)}<div><h2 class="alert-name">${esc(alertTitle(a))}</h2><p class="alert-sum">${esc(a.summary)}</p></div><span class="alert-when">${esc(when)}</span><span class="chev">${icon('chevron', 16)}</span></summary>
     <div class="alert-body">
       <ul class="list kv">${rows.map(([k, v]) => `<li><span>${esc(k)}</span><span>${esc(v)}</span></li>`).join('')}<li><span>Rule</span><span class="mono">${esc(a.name)}</span></li></ul>
       ${labels ? `<div><h3>Labels</h3><div class="chips">${labels}</div></div>` : ''}
@@ -426,11 +426,11 @@ const VIEWS = {
           <div class="vitals" id="ov-vitals"></div>
         </section>
         <div class="s12 tiles" id="ov-tiles"></div>
-        <section class="card fill s8"><div class="card-head"><h2><span class="kicker" style="background:var(--blue)">${icon('cpu', 16)}</span>CPU</h2><p id="ov-cpu-note"></p></div><div class="chart" id="ov-cpu" role="img" aria-label="CPU over the last 10 minutes. Use the arrow keys to read values."></div>
+        <section class="card fill s8"><div class="card-head"><h2>CPU</h2><p id="ov-cpu-note"></p></div><div class="chart" id="ov-cpu" role="img" aria-label="CPU over the last 10 minutes. Use the arrow keys to read values."></div>
           <details class="data"><summary>Show as a table</summary><div class="scroll"><table><thead><tr><th>Time</th><th class="num">CPU</th></tr></thead><tbody id="ov-cpu-table"></tbody></table></div></details></section>
-        <section class="card s4"><div class="card-head"><h2><span class="kicker" style="background:var(--red)">${icon('alerts', 16)}</span>Firing alerts</h2><a href="#alerts">All alerts${icon('chevron', 14)}</a></div><div id="ov-alerts"></div></section>
-        <section class="card s8"><div class="card-head"><h2><span class="kicker" style="background:var(--teal)">${icon('jobs', 16)}</span>Busiest jobs</h2><a href="#jobs">All jobs${icon('chevron', 14)}</a></div><div id="ov-jobs"></div></section>
-        <section class="card s4"><div class="card-head"><h2><span class="kicker" style="background:var(--gray)">${icon('health', 16)}</span>Collector</h2><a href="#health">Details${icon('chevron', 14)}</a></div><ul class="list kv" id="ov-collector"></ul></section>
+        <section class="card s4"><div class="card-head"><h2>Firing alerts</h2><a href="#alerts">All alerts${icon('chevron', 14)}</a></div><div id="ov-alerts"></div></section>
+        <section class="card s8"><div class="card-head"><h2>Busiest jobs</h2><a href="#jobs">All jobs${icon('chevron', 14)}</a></div><div id="ov-jobs"></div></section>
+        <section class="card s4"><div class="card-head"><h2>Collector</h2><a href="#health">Details${icon('chevron', 14)}</a></div><ul class="list kv" id="ov-collector"></ul></section>
       </div>`;
       S.charts.cpu = lineChart($('#ov-cpu'), { series: [], yMax: 100, yFmt: (v, tip) => (tip ? pct(v) : `${Math.round(v)}%`), thresholds: [{ v: 85, label: 'Alert above 85%', color: 'var(--orange)' }], nowLabel: true, liveDot: true, tipTime: clock });
     },
@@ -469,7 +469,7 @@ const VIEWS = {
         { href: '#storage', ic: 'storage', c: 'var(--pink)', label: 'Disk busy', v: n1(busy), unit: '%', cap: `average of ${d.disks.length} units` },
         { href: '#storage', ic: 'temp', c: 'var(--gray)', label: 'Temporary storage', v: mb(st.tempStorageMB).split(' ')[0], unit: mb(st.tempStorageMB).split(' ')[1], cap: 'in use now' },
       ];
-      $('#ov-tiles').innerHTML = tiles.map((t) => `<a class="tile" href="${t.href}" style="--c:${t.c}"><span class="tile-head">${icon(t.ic, 15)}${esc(t.label)}</span><b>${esc(t.v)}${t.unit ? `<small>${esc(t.unit)}</small>` : ''}</b><span class="cap">${esc(t.cap)}</span>${t.spark ? `<div class="spark">${t.spark}</div>` : ''}</a>`).join('');
+      $('#ov-tiles').innerHTML = tiles.map((t) => `<a class="tile" href="${t.href}" style="--c:${t.c}"><span class="tile-head">${esc(t.label)}</span><b>${esc(t.v)}${t.unit ? `<small>${esc(t.unit)}</small>` : ''}</b><span class="cap">${esc(t.cap)}</span>${t.spark ? `<div class="spark">${t.spark}</div>` : ''}</a>`).join('');
 
       const hist = d.cpuHistory;
       const avg = hist.reduce((a, p) => a + p.v, 0) / (hist.length || 1);
@@ -522,7 +522,7 @@ const VIEWS = {
           <label class="search">${icon('search', 16)}<span class="sr">Search incidents</span><input id="inc-q" type="search" placeholder="Search incidents, rules and notes" autocomplete="off"></label>
           <div class="inc-segs"><div id="inc-status"></div><div id="inc-sev"></div></div>
         </div>
-        <section class="card"><ul class="inc-list" id="inc-list"></ul></section>`;
+        <section class="card"><h2 class="sr">Incident log</h2><ul class="inc-list" id="inc-list"></ul></section>`;
       const q = $('#inc-q', el); q.value = S.incFilter.q;
       el.addEventListener('input', (e) => { if (e.target.id === 'inc-q') { S.incFilter.q = e.target.value; renderIncidentList(); } });
       el.addEventListener('click', (e) => {
@@ -742,7 +742,7 @@ const VIEWS = {
     mount(el) {
       el.innerHTML = `<div class="grid">
         <section class="card s7"><div class="card-head"><h2>Schedules</h2><p id="sch-note"></p></div><div id="sch-list"><div class="empty"><span class="spinner"></span></div></div></section>
-        <section class="card s5" id="sch-new-card"><div class="card-head"><h2><span class="kicker" style="background:var(--green)">${icon('calendar', 16)}</span>New schedule</h2></div><div id="sch-new"></div></section>
+        <section class="card s5" id="sch-new-card"><div class="card-head"><h2>New schedule</h2></div><div id="sch-new"></div></section>
       </div>`;
       el.addEventListener('click', (e) => onScheduleClick(e));
       el.addEventListener('submit', (e) => { e.preventDefault(); if (e.target.id === 'sch-form') saveSchedule(); });
@@ -765,7 +765,7 @@ const VIEWS = {
       if (!zones.includes(R.tz)) zones.unshift(R.tz);
       el.innerHTML = `<div class="grid">
         <section class="card s7">
-          <div class="card-head"><h2><span class="kicker" style="background:var(--green)">${icon('report', 16)}</span>New report</h2></div>
+          <div class="card-head"><h2>New report</h2></div>
           <form class="form" id="rp-form">
             <div class="form-row"><span class="label" id="rp-range-l">Dates</span><div class="range-wrap"><button id="rp-range" aria-describedby="rp-range-l"></button></div>
               <p class="hint">Choose a quick range, or pick a first and a last day on the calendar.</p></div>
@@ -941,7 +941,7 @@ const VIEWS = {
 };
 
 function fleetTile(ic, c, label, big, sub) {
-  return `<div class="fl-tile" style="--c:${c}"><span class="fl-h">${icon(ic, 15)}${esc(label)}</span><b>${esc(String(big))}</b><span class="fl-sub">${esc(sub)}</span></div>`;
+  return `<div class="fl-tile" style="--c:${c}"><span class="fl-h">${esc(label)}</span><b>${esc(String(big))}</b><span class="fl-sub">${esc(sub)}</span></div>`;
 }
 
 function systemCard(sys) {
@@ -1528,7 +1528,6 @@ function render() {
   const group = NAV.find(([, items]) => items.some(([k]) => k === S.view))?.[0];
   $('#toolbar-title').innerHTML = [esc(d.system.name), group && esc(group)].filter(Boolean).map((c) => `<span class="crumb">${c}</span><span class="crumb-sep">/</span>`).join('')
     + `<span class="crumb here">${icon(NAV_ICON[S.view], 16)}${esc(v.title(d))}</span>`;
-  $('#page-icon').innerHTML = icon(NAV_ICON[S.view], 56);
   $('#subtitle').textContent = v.subtitle(d);
   if (S.mounted !== S.view) {
     clearCharts(); S.charts = {};
