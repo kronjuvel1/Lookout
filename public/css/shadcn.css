@@ -2,8 +2,9 @@
   Lookout, shadcn/ui look. Loaded last by the dashboard and the sign-in page; the landing page keeps its own look.
     Neutral    zinc grays, one near-black primary; colour only for state (red, amber, green) and the CPU series.
     Sidebar    shadcn's default sidebar: a muted rail with a hairline border; content sits on the plain page.
-    Components shadcn's shapes: 6px controls, 12px cards with a hairline border and a whisper of shadow,
-               muted tab lists, outline buttons, Geist type.
+    Components shadcn's shapes: 6px controls, muted tab lists, outline buttons, Geist type.
+    Layout     Stephen Few's rules: status and key measures upper left, exceptions highlighted only when a line is
+               crossed, normal data in gray, white space and hairlines instead of boxes, one type scale (12/13/14/15/20/24).
     Readable   every text colour passes WCAG AA (4.5:1) on the surface it sits on, in light and dark.
 */
 @font-face { font-family: 'Geist'; src: url('/fonts/Geist-Variable.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
@@ -11,15 +12,16 @@
 
 :root {
   /* shadcn zinc palette */
-  --bg: light-dark(#ffffff, #09090b);
+  --bg: light-dark(#fcfcfc, #09090b);              /* a slightly off-white page */
+  --chart-1: light-dark(#3f5f86, #8fb0d8);         /* muted series colour for normal data */
   --bg-2: var(--bg);
-  --card: light-dark(#ffffff, #09090b);
+  --card: light-dark(#ffffff, #111113);
   --card-2: light-dark(#f4f4f5, #18181b);          /* muted */
   --elevated: light-dark(#ffffff, #18181b);        /* popover */
   --bar: var(--bg);
-  --side: light-dark(#fafafa, #111113);            /* sidebar and the page behind the inset panel */
+  --side: light-dark(#f5f5f6, #111113);            /* sidebar */
   --label: light-dark(#09090b, #fafafa);           /* foreground */
-  --label-2: light-dark(#71717a, #a1a1aa);         /* muted-foreground: 4.8:1 on white, 4.6:1 on #fafafa */
+  --label-2: light-dark(#65656e, #a1a1aa);         /* muted text: >= 4.9:1 on page, sidebar, tints and fills */
   --label-3: light-dark(#a1a1aa, #52525b);         /* icons and rules only */
   --tab-text: light-dark(#52525b, #a1a1aa);        /* inactive text on muted fills, where #71717a would dip below 4.5:1 */
   --sep: light-dark(#e4e4e7, #27272a);             /* border */
@@ -46,7 +48,7 @@
   --orange: light-dark(#d97706, #fbbf24);
   --orange-text: light-dark(#b45309, #fbbf24);
   --red: light-dark(#dc2626, #f87171);
-  --red-text: light-dark(#dc2626, #f87171);
+  --red-text: light-dark(#b91c1c, #f87171);
   --red-fill: #dc2626;
   --pink: light-dark(#db2777, #f472b6);
   --gray: light-dark(#a1a1aa, #71717a);
@@ -156,7 +158,7 @@ a:hover { text-decoration-color: currentColor; }
 .nav-group { gap: 1px; padding: 0; }
 .nav-group > p { display: flex; align-items: center; height: 28px; margin: 0; padding: 0 8px; font-size: 12px; font-weight: 500; color: var(--label-2); letter-spacing: 0; }
 .nav a { gap: 8px; min-height: 30px; padding: 0 8px; border-radius: 6px; color: var(--label); font-size: 14px; font-weight: 400; box-shadow: none; transition: background-color .1s; }
-.nav a .ic { width: 16px; height: 16px; color: var(--label); }
+.nav a .ic { width: 16px; height: 16px; color: var(--label-2); }
 .nav a:hover { background: var(--fill); text-decoration: none; }
 .nav a[aria-current=page] { background: var(--fill); color: var(--label); font-weight: 500; box-shadow: none; }
 .nav a[aria-current=page] .ic { color: var(--label); }
@@ -187,71 +189,86 @@ a:hover { text-decoration-color: currentColor; }
 .toolbar-right { gap: 8px; }
 .updated { font-size: 12px; color: var(--label-2); }
 
-/* ---------- Page ---------- */
-.content { max-width: none; padding: 24px var(--page-x) 48px; }
-.content > * { max-width: 1440px; }
-.titlebar { margin: 0 0 24px; }
-.titlebar h1 { font: 600 24px/1.25 var(--text); letter-spacing: -.02em; color: var(--label); }
-.subtitle { margin: 4px 0 0; font-size: 14px; color: var(--label-2); max-width: 75ch; }
-.banner { margin: 0 0 16px; padding: 12px 16px; gap: 12px; border-radius: 8px; background: var(--bg); color: var(--red-text); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--red) 40%, transparent); font-size: 14px; align-items: center; }
-.banner.info { color: var(--label); box-shadow: inset 0 0 0 1px var(--sep); }
+/* ---------- Page ----------
+   Hierarchy comes from position, weight and white space; borders are thin, light and few (Few, "Information
+   Dashboard Design"). Sections are not boxed: a heading with a hairline under it opens each one. */
+.content { max-width: none; padding: 20px var(--page-x) 56px; }
+.content > * { max-width: 1320px; }
+.titlebar { margin: 4px 0 20px; }
+.titlebar h1 { font: 600 20px/1.3 var(--text); letter-spacing: -.015em; color: var(--label); }
+.subtitle { margin: 2px 0 0; font-size: 13px; color: var(--label-2); max-width: 80ch; }
+.banner { margin: 0 0 16px; padding: 10px 14px; gap: 10px; border-radius: 8px; background: var(--tint-red); color: var(--label); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--red) 30%, transparent); font-size: 13px; align-items: center; }
+.banner.info { background: var(--bg); box-shadow: inset 0 0 0 1px var(--sep); }
 .banner a { color: inherit; }
 
-.grid { gap: 16px; }
-.card { border-radius: var(--r-card); padding: 20px 24px; background: var(--card); box-shadow: inset 0 0 0 1px var(--sep), var(--shadow-xs); }
-.card-head { margin-bottom: 16px; align-items: center; }
-.card-head h2 { font: 600 16px/1.25 var(--text); letter-spacing: -.01em; }
-.card-head p, .note { font-size: 13px; color: var(--label-2); }
-.card-head a { min-height: 32px; padding: 0 10px; margin: -6px -10px -6px 0; border-radius: 6px; color: var(--label); font-size: 13px; font-weight: 500; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
-.card-head a:hover { background: var(--fill); text-decoration: none; }
+.grid { gap: 36px 40px; }
+.card { border-radius: 0; padding: 0; background: none; box-shadow: none; }
+.card-head { min-height: 36px; margin: 0 0 4px; padding-bottom: 8px; border-bottom: 1px solid var(--sep); align-items: end; flex-wrap: nowrap; }
+.card-head h2 { font: 600 14px/1.4 var(--text); letter-spacing: 0; color: var(--label); }
+.card-head p, .note { font-size: 12px; color: var(--label-2); }
+.card-head a { min-height: 28px; padding: 0 8px; margin: 0 -8px -4px 0; border-radius: 6px; color: var(--label-2); font-size: 12px; font-weight: 500; text-decoration: none; display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
+.card-head a:hover { background: var(--fill); color: var(--label); text-decoration: none; }
+.card-head a .ic { width: 14px; height: 14px; }
 .kicker { display: none; }
+/* Pages whose whole body is one list or form keep a light frame, so it does not float. */
+.card.framed, #sm-body > .card, .rep-controls { padding: 16px 20px; border-radius: 10px; background: var(--card); box-shadow: inset 0 0 0 1px var(--sep); }
 
-/* Hero: a card that leads with the verdict; its vitals are a divided column, not a card in a card. */
-.hero { gap: 32px; padding: 24px; align-items: stretch; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--state, var(--green)) 35%, var(--sep)), var(--shadow-xs); }
-.hero::before { display: none; }
-.hero-state { gap: 12px; }
-.hero > div:first-child { align-self: center; }
-.hero-state .glyph { width: 22px; height: 22px; margin-top: 2px; }
-.hero h2 { font: 600 20px/1.3 var(--text); letter-spacing: -.02em; }
-.hero p { margin-top: 4px; color: var(--label-2); font-size: 14px; }
-.facts { display: flex; flex-wrap: wrap; gap: 6px 20px; max-width: none; margin-top: 16px; font-size: 13px; color: var(--label-2); }
-.facts b { color: var(--label); font-weight: 500; }
-.vitals { gap: 16px; padding: 0 0 0 32px; border-radius: 0; background: none; box-shadow: inset 1px 0 0 var(--sep); }
-.vital-label, .vital-sub { color: var(--label-2); }
-.vital-label { font-size: 13px; font-weight: 500; }
-.vital-val { font: 600 20px/1 var(--text); letter-spacing: -.02em; }
-.vital-bar { height: 8px; border-radius: 999px; background: var(--fill); }
-.vital-bar > i { border-radius: 999px; }
-.vital-tick { background: var(--label-2); }
+/* Status line: one sentence, upper left. Tinted only when something is wrong. */
+.status { display: flex; align-items: center; gap: 16px; padding: 12px 16px; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--sep); background: var(--card); }
+.status[data-state=warning] { background: var(--tint-orange); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--orange) 35%, transparent); }
+.status[data-state=critical] { background: var(--tint-red); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--red) 30%, transparent); }
+.status-text { flex: 1; display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
+.status-text .glyph { margin-top: 2px; flex: none; }
+.status h2 { margin: 0; font: 600 15px/1.4 var(--text); letter-spacing: -.01em; }
+.status p { margin: 1px 0 0; font-size: 13px; color: var(--label-2); overflow-wrap: anywhere; }
+.status .btn { flex: none; background: var(--card); }
 
-/* Stat cards, shadcn dashboard style */
-.tiles, .job-insights, .fleet-summary { gap: 16px; }
-.tile, .insight, .fl-tile, .fleet-card, .rep-tile { border-radius: 12px; background: var(--card); box-shadow: inset 0 0 0 1px var(--sep), var(--shadow-xs); border: 0; }
-.tile { padding: 16px 18px 14px; gap: 4px; text-decoration: none; }
-a.tile { transition: background-color .15s; }
-a.tile:hover { background: var(--hover); box-shadow: inset 0 0 0 1px var(--sep), var(--shadow-xs); }
-.insight, .fl-tile { padding: 16px 18px; gap: 4px; }
-.tile-head, .insight-h, .fl-h { justify-content: space-between; flex-direction: row-reverse; font-size: 13px; font-weight: 500; color: var(--label); }
-.tile-head .ic, .insight-h .ic, .fl-h .ic { width: 16px; height: 16px; color: var(--label-2); }
-.tile b { font: 600 24px/1.2 var(--text); letter-spacing: -.02em; }
-.tile b small { font: 500 13px var(--text); color: var(--label-2); }
-.insight b, .fl-tile b { font: 600 22px/1.2 var(--text); letter-spacing: -.02em; }
-.tile .cap, .insight-sub, .fl-sub { font-size: 12px; color: var(--label-2); }
-.figure b { font: 700 36px/1 var(--text); letter-spacing: -.03em; }
+/* Key measures: one band, cells divided by hairlines; value first, context under it. */
+.kpis, .tiles, .job-insights, .fleet-summary { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; border-block: 1px solid var(--sep); }
+.job-insights { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.fleet-summary { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.kpi, .tile, .insight, .fl-tile { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 14px 18px 14px 18px; border: 0; border-radius: 0; background: none;
+  box-shadow: inset -1px 0 0 var(--sep); color: inherit; text-decoration: none; }
+.kpi:first-child, .tile:first-child, .insight:first-child, .fl-tile:first-child { padding-left: 2px; }
+.kpi:last-child, .tile:last-child, .insight:last-child, .fl-tile:last-child { box-shadow: none; }
+a.kpi, a.tile { transition: background-color .15s; }
+a.kpi:hover, a.tile:hover { background: var(--fill-2); text-decoration: none; }
+.kpi-label, .tile-head, .insight-h, .fl-h { display: flex; align-items: center; gap: 6px; justify-content: flex-start; flex-direction: row; font-size: 12px; font-weight: 500; color: var(--label-2); }
+.tile-head .ic, .insight-h .ic, .fl-h .ic { display: none; }
+.kpi-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.kpi-val, .tile b, .insight b, .fl-tile b { font: 600 24px/1.15 var(--text); letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--label); }
+.kpi-val small, .tile b small { margin-left: 2px; font: 500 13px var(--text); color: var(--label-2); letter-spacing: 0; }
+.kpi.warning .kpi-val { color: var(--orange-text); }
+.kpi.critical .kpi-val { color: var(--red-text); }
+.kpi-spark { flex: 0 1 72px; height: 24px; min-width: 40px; }
+.kpi-spark svg { width: 100%; height: 100%; overflow: visible; }
+.kpi-bar { position: relative; height: 4px; margin: 4px 0 2px; border-radius: 2px; background: var(--fill); }
+.kpi-bar > i { display: block; height: 100%; border-radius: 2px; background: var(--label-3); }
+.kpi.warning .kpi-bar > i { background: var(--orange); }
+.kpi.critical .kpi-bar > i { background: var(--red); }
+.kpi-tick { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--label); border-radius: 1px; }
+.kpi-cap, .tile .cap, .insight-sub, .fl-sub { font-size: 12px; color: var(--label-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile .spark { height: 24px; margin-top: 4px; }
+
+.figure b { font: 600 32px/1 var(--text); letter-spacing: -.02em; }
 .cap-th, .fc-metrics b { font-family: var(--text); }
 
-.fleet-card { padding: 18px; gap: 14px; transition: background-color .15s; }
-.fleet-card:hover { transform: none; background: var(--hover); box-shadow: inset 0 0 0 1px var(--sep), var(--shadow-xs); }
-.fleet-card.active { outline: 0; box-shadow: inset 0 0 0 2px var(--primary), var(--shadow-xs); }
-.fc-name b { font-weight: 600; }
+/* Systems: partitions are objects you open, so they keep a light card. */
+.fleet-card { padding: 16px; gap: 12px; border: 0; border-radius: 10px; background: var(--card); box-shadow: inset 0 0 0 1px var(--sep); transition: background-color .15s, box-shadow .15s; }
+.fleet-card:hover { transform: none; background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--sep-strong); }
+.fleet-card.active { outline: 0; box-shadow: inset 0 0 0 1.5px var(--label); }
+.fc-name b { font-weight: 600; font-size: 15px; }
 .fc-name span, .fc-metrics span, .fc-foot { color: var(--label-2); }
-.fleet-env { color: var(--label); font-size: 14px; font-weight: 600; }
-.fleet-env span { color: var(--label-2); }
+.fc-metrics b { font-size: 17px; font-weight: 600; }
+.fleet-env { margin-bottom: 8px; color: var(--label); font-size: 13px; font-weight: 600; }
+.fleet-env span { color: var(--label-2); font-weight: 500; }
 
-/* Summary report: the sections are the cards; fleet tiles inside one are a divided row. */
-#sm-body { background: none; box-shadow: none; padding: 0; }
-.card .rep-tile { border-radius: 0; box-shadow: 1px 0 0 var(--sep); background: transparent; }
-.rep-verdict { border: 0; border-radius: 12px; background: var(--card); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sev, var(--blue)) 40%, var(--sep)), var(--shadow-xs); }
+/* Summary report */
+#sm-body { background: none; box-shadow: none; padding: 0; display: grid; gap: 28px; }
+.rep-strip { gap: 0; border-block: 1px solid var(--sep); }
+.rep-tile, .card .rep-tile { border: 0; border-radius: 0; box-shadow: inset -1px 0 0 var(--sep); background: none; padding: 12px 16px; }
+.rep-tile:last-child { box-shadow: none; }
+.rep-verdict { border: 0; border-radius: 10px; background: var(--card); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sev, var(--blue)) 35%, var(--sep)); }
 .rep-verdict span, .rep-verdict .rep-meta, .rep-fleetline, .rep-kv { color: var(--label-2); }
 
 /* Charts */
@@ -291,17 +308,18 @@ a.tile:hover { background: var(--hover); box-shadow: inset 0 0 0 1px var(--sep),
 .meter.ok-green i { background: var(--green); }
 .ops-notice .ic { color: var(--label-2); }
 
-/* Tables */
-table { font-size: 14px; }
-th { height: 40px; padding: 0 8px; font-size: 13px; font-weight: 500; color: var(--label-2); border-bottom: 1px solid var(--sep); }
+/* Tables: quiet header, row rules only, numbers right-aligned in tabular figures. */
+table { font-size: 13px; }
+th { height: 34px; padding: 0 10px; font-size: 12px; font-weight: 500; color: var(--label-2); border-bottom: 1px solid var(--sep); }
 th button { min-height: 28px; align-items: center; }
 th[aria-sort] button { color: var(--label); }
-td { padding: 8px; border-bottom: 1px solid var(--sep); }
+td { height: 40px; padding: 6px 10px; border-bottom: 1px solid var(--sep); }
+th:first-child, td:first-child { padding-left: 2px; }
 tbody tr:last-child td { border-bottom: 0; }
 tbody tr:hover td { background: var(--fill-2); }
 tr.msgw td { background: var(--tint-orange); }
 tr.active td { background: var(--fill-2); }
-.jobname span:last-child, td .dim { color: var(--label-2); }
+.jobname span:last-child, td .dim { color: var(--label-2); font-size: 12px; }
 .jobname span:first-child { font-weight: 500; }
 
 /* Forms and reports */
@@ -344,27 +362,53 @@ tr.active td { background: var(--fill-2); }
 }
 
 /* ---------- Responsive ---------- */
+@media (max-width: 1280px) {
+  .kpis, .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .kpis > :nth-child(3n), .tiles > :nth-child(3n) { box-shadow: none; }
+  .kpis > :nth-child(n+4), .tiles > :nth-child(n+4) { border-top: 1px solid var(--sep); }
+  .kpis > :nth-child(3n+1), .tiles > :nth-child(3n+1) { padding-left: 2px; }
+}
 @media (max-width: 1180px) {
-  .vitals { padding: 20px 0 0; box-shadow: inset 0 1px 0 var(--sep); }
+  .s7, .s5 { grid-column: span 12; }
 }
 @media (max-width: 860px) {
   .toolbar { padding: 0 12px; }
   .toolbar-title { display: flex; }
   .toolbar-title::before { display: block; }
   .sidebar { background: var(--side); box-shadow: var(--shadow-lg); }
-  .content { padding-top: 20px; }
+  .content { padding-top: 16px; }
+  .grid { gap: 28px; }
+  .job-insights, .fleet-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .job-insights > :nth-child(2n), .fleet-summary > :nth-child(2n) { box-shadow: none; }
+  .job-insights > :nth-child(n+3), .fleet-summary > :nth-child(n+3) { border-top: 1px solid var(--sep); }
+  .job-insights > :nth-child(2n+1), .fleet-summary > :nth-child(2n+1) { padding-left: 2px; }
 }
 @media (max-width: 600px) {
   .toolbar-title { display: none; }
-  .card { padding: 16px; }
-  .hero { padding: 18px 16px; }
-  .tiles, .job-insights, .fleet-summary { gap: 12px; }
+  .kpis, .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kpis > *, .tiles > * { box-shadow: inset -1px 0 0 var(--sep) !important; padding-left: 14px !important; border-top: 0 !important; }
+  .kpis > :nth-child(2n), .tiles > :nth-child(2n) { box-shadow: none !important; }
+  .kpis > :nth-child(2n+1), .tiles > :nth-child(2n+1) { padding-left: 2px !important; }
+  .kpis > :nth-child(n+3), .tiles > :nth-child(n+3) { border-top: 1px solid var(--sep) !important; }
+  .status { flex-wrap: wrap; }
+  .card.framed, #sm-body > .card, .rep-controls { padding: 14px; }
 }
 @media print {
-  .card, .tile { box-shadow: inset 0 0 0 1px #ddd; }
+  .status, .fleet-card { box-shadow: inset 0 0 0 1px #ddd; }
 }
 
 /* Systems: wide enough that a model name and machine type stay on one line. */
 #fl-groups .fleet-card { width: 330px; }
 @media (max-width: 600px) { #fl-groups .fleet-card { width: 100%; } }
 .fc-foot .mono { font-size: 12px; }
+
+/* Data in tables is gray until it crosses a line; the CPU meter leads with the number, not a black bar. */
+.meter { height: 6px; }
+.meter i { background: var(--label-3); }
+.meter.warning i { background: var(--orange); }
+.meter.critical i { background: var(--red); }
+.bar-cell { grid-template-columns: minmax(48px, 1fr) 52px; }
+.list > li { min-height: 36px; padding: 8px 0; font-size: 13px; }
+.list .title { font-size: 14px; }
+.kv > li { padding: 7px 0; }
+.kpi-spark { flex: 0 0 64px; }

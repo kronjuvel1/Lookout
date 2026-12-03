@@ -420,74 +420,69 @@ const VIEWS = {
     title: () => 'Overview',
     subtitle: (d) => `${d.system.name}, ${d.system.release} on ${d.system.model}`,
     mount(el) {
+      // Read order: is anything wrong, the measures that say how wrong, what needs a person, then detail.
       el.innerHTML = `<div class="grid">
-        <section class="card hero s12" id="ov-hero" aria-label="System status">
-          <div><div class="hero-state" id="ov-state"></div><ul class="facts" id="ov-facts"></ul></div>
-          <div class="vitals" id="ov-vitals"></div>
-        </section>
-        <div class="s12 tiles" id="ov-tiles"></div>
-        <section class="card fill s8"><div class="card-head"><h2>CPU</h2><p id="ov-cpu-note"></p></div><div class="chart" id="ov-cpu" role="img" aria-label="CPU over the last 10 minutes. Use the arrow keys to read values."></div>
+        <section class="status s12" id="ov-hero" aria-label="System status"><div class="status-text" id="ov-state"></div><a class="btn sm" id="ov-status-link" href="#alerts">Review alerts</a></section>
+        <section class="kpis s12" id="ov-kpis" aria-label="Key measures"></section>
+        <section class="card s7"><div class="card-head"><h2>Needs attention</h2><a href="#alerts">All alerts${icon('chevron', 14)}</a></div><div id="ov-alerts"></div></section>
+        <section class="card s5"><div class="card-head"><h2>CPU</h2><p id="ov-cpu-note"></p></div><div class="chart short" id="ov-cpu" role="img" aria-label="CPU over the last 10 minutes. Use the arrow keys to read values."></div>
           <details class="data"><summary>Show as a table</summary><div class="scroll"><table><thead><tr><th>Time</th><th class="num">CPU</th></tr></thead><tbody id="ov-cpu-table"></tbody></table></div></details></section>
-        <section class="card s4"><div class="card-head"><h2>Firing alerts</h2><a href="#alerts">All alerts${icon('chevron', 14)}</a></div><div id="ov-alerts"></div></section>
         <section class="card s8"><div class="card-head"><h2>Busiest jobs</h2><a href="#jobs">All jobs${icon('chevron', 14)}</a></div><div id="ov-jobs"></div></section>
-        <section class="card s4"><div class="card-head"><h2>Collector</h2><a href="#health">Details${icon('chevron', 14)}</a></div><ul class="list kv" id="ov-collector"></ul></section>
+        <section class="card s4"><div class="card-head"><h2 id="ov-sys-name">Partition</h2><a href="#health">Collector${icon('chevron', 14)}</a></div><ul class="list kv" id="ov-facts"></ul></section>
       </div>`;
-      S.charts.cpu = lineChart($('#ov-cpu'), { series: [], yMax: 100, yFmt: (v, tip) => (tip ? pct(v) : `${Math.round(v)}%`), thresholds: [{ v: 85, label: 'Alert above 85%', color: 'var(--orange)' }], nowLabel: true, liveDot: true, tipTime: clock });
+      S.charts.cpu = lineChart($('#ov-cpu'), { series: [], yMax: 100, yFmt: (v, tip) => (tip ? pct(v) : `${Math.round(v)}%`), thresholds: [{ v: 85, label: 'Alert at 85%', color: 'var(--orange)' }], nowLabel: true, liveDot: true, tipTime: clock });
     },
     update(d) {
       const o = overall(d);
       const hero = $('#ov-hero');
-      hero.style.setProperty('--state', { ok: 'var(--green)', warning: 'var(--orange)', critical: 'var(--red)' }[o.state]);
-      $('#ov-state').innerHTML = `${glyph(o.state, 36)}<div><h2>${esc(o.title)}</h2><p>${esc(o.text)}</p></div>`;
-      const sys = d.system;
-      $('#ov-facts').innerHTML = [['System', sys.name], ['Release', sys.release], ['Model', sys.model], ['Processors', sys.cpus], ['Memory', sys.mainStorageGB ? gb(sys.mainStorageGB) : null]]
-        .filter(([, v]) => v != null).map(([k, v]) => `<li>${esc(k)} <b>${esc(v)}</b></li>`).join('');
-
-      const cpuL = level(d.status.cpuPct, THRESHOLDS.cpu), aspL = level(d.status.aspUsedPct, THRESHOLDS.asp);
-      const b = d.health.availabilityBudget;
-      const free = d.status.aspTotalGB * (1 - d.status.aspUsedPct / 100);
-      const vitals = [
-        { label: 'CPU', val: d.status.cpuPct, disp: pct(d.status.cpuPct), sub: `${d.system.cpus} processors`, color: cpuL === 'ok' ? 'var(--blue)' : levelColor(cpuL), tick: THRESHOLDS.cpu[1], tickLabel: `alert ${THRESHOLDS.cpu[1]}%` },
-        { label: 'System ASP', val: d.status.aspUsedPct, disp: pct(d.status.aspUsedPct), sub: `${gb(free)} free of ${gb(d.status.aspTotalGB)}`, color: aspL === 'ok' ? 'var(--purple)' : levelColor(aspL), tick: THRESHOLDS.asp[0], tickLabel: `warn ${THRESHOLDS.asp[0]}%` },
-        { label: 'Error budget', val: b * 100, disp: `${Math.round(b * 100)}%`, sub: 'left today', color: b < 0.25 ? 'var(--red)' : b < 0.5 ? 'var(--orange)' : 'var(--green)' },
-      ];
-      $('#ov-vitals').innerHTML = vitals.map((v) => `<div class="vital">
-          <div class="vital-top"><span class="vital-label">${esc(v.label)}</span><b class="vital-val">${esc(v.disp)}</b></div>
-          <div class="vital-bar"><i style="width:${Math.max(0, Math.min(100, v.val)).toFixed(1)}%;background:${v.color}"></i>${v.tick ? `<span class="vital-tick" style="left:${v.tick}%" title="${esc(v.tickLabel)}"></span>` : ''}</div>
-          <span class="vital-sub">${esc(v.sub)}</span>
-        </div>`).join('');
+      hero.dataset.state = o.state;
+      $('#ov-state').innerHTML = `${glyph(o.state, 20)}<div><h2>${esc(o.title)}</h2><p>${esc(o.text)}</p></div>`;
+      $('#ov-status-link').hidden = !d.alerts.firing.length;
 
       const st = d.status, H = S.ovHistory?.points || [];
       const sp = (k) => H.map((p) => ({ t: p.t, v: p[k] }));
       const msgw = d.jobs.filter((j) => j.status === 'MSGW').length, replies = d.messages.filter((m) => m.needsReply).length;
       const busy = d.disks.length ? d.disks.reduce((a, x) => a + x.busyPct, 0) / d.disks.length : 0;
-      const tiles = [
-        { href: '#jobs', ic: 'jobs', c: 'var(--teal)', label: 'Active jobs', v: n0(st.activeJobs), cap: `of ${n0(st.totalJobs)} in the system`, spark: sparkline(sp('active'), 'var(--teal)') },
-        { href: '#jobs', ic: 'bolt', c: 'var(--green)', label: 'Batch running', v: n0(st.batchRunning), cap: `${n0(st.interactiveJobs)} interactive, ${n0(st.activeThreads)} threads` },
-        { href: '#jobs', ic: 'hourglass', c: 'var(--orange)', label: 'Jobs in MSGW', v: n0(msgw), cap: msgw ? 'waiting on a message' : 'none stopped', spark: sparkline(sp('msgw'), 'var(--orange)', { min: 0, max: Math.max(2, ...sp('msgw').map((p) => p.v)) }) },
-        { href: '#messages', ic: 'reply', c: 'var(--red)', label: 'Replies waiting', v: n0(replies), cap: replies ? 'in QSYSOPR' : 'nothing to answer', spark: sparkline(sp('replies'), 'var(--red)', { min: 0, max: Math.max(2, ...sp('replies').map((p) => p.v)) }) },
-        { href: '#storage', ic: 'storage', c: 'var(--pink)', label: 'Disk busy', v: n1(busy), unit: '%', cap: `average of ${d.disks.length} units` },
-        { href: '#storage', ic: 'temp', c: 'var(--gray)', label: 'Temp storage', v: mb(st.tempStorageMB).split(' ')[0], unit: mb(st.tempStorageMB).split(' ')[1], cap: 'in use now' },
+      const cpuL = level(st.cpuPct, THRESHOLDS.cpu), aspL = level(st.aspUsedPct, THRESHOLDS.asp);
+      const free = st.aspTotalGB * (1 - st.aspUsedPct / 100);
+      // Normal data stays gray; colour appears only on a measure that has crossed a line.
+      const ink = (lvl) => (lvl === 'ok' ? 'var(--label-3)' : levelColor(lvl));
+      const count = (n) => (n > 0 ? 'warning' : 'ok');
+      const kpis = [
+        { href: '#trends', label: 'CPU', v: n1(st.cpuPct), unit: '%', lvl: cpuL, bar: st.cpuPct, tick: THRESHOLDS.cpu[1], cap: `${d.system.cpus} processors · alert at ${THRESHOLDS.cpu[1]}%`, spark: sparkline(d.cpuHistory, ink(cpuL), { min: 0, max: 100 }) },
+        { href: '#storage', label: 'System ASP', v: n1(st.aspUsedPct), unit: '%', lvl: aspL, bar: st.aspUsedPct, tick: THRESHOLDS.asp[0], cap: `${gb(free)} free of ${gb(st.aspTotalGB)}` },
+        { href: '#jobs', label: 'Active jobs', v: n0(st.activeJobs), lvl: 'ok', cap: `${n0(st.batchRunning)} batch · ${n0(st.interactiveJobs)} interactive`, spark: sparkline(sp('active'), ink('ok')) },
+        { href: '#jobs', label: 'Jobs in MSGW', v: n0(msgw), lvl: count(msgw), cap: msgw ? 'waiting on a message' : 'none stopped' },
+        { href: '#messages', label: 'Replies waiting', v: n0(replies), lvl: replies ? 'critical' : 'ok', cap: replies ? 'in QSYSOPR' : 'nothing to answer' },
+        { href: '#storage', label: 'Disk busy', v: n1(busy), unit: '%', lvl: 'ok', cap: `average of ${d.disks.length} units` },
       ];
-      $('#ov-tiles').innerHTML = tiles.map((t) => `<a class="tile" href="${t.href}" style="--c:${t.c}"><span class="tile-head">${icon(t.ic, 15)}${esc(t.label)}</span><b>${esc(t.v)}${t.unit ? `<small>${esc(t.unit)}</small>` : ''}</b><span class="cap">${esc(t.cap)}</span>${t.spark ? `<div class="spark">${t.spark}</div>` : ''}</a>`).join('');
+      $('#ov-kpis').innerHTML = kpis.map((k) => `<a class="kpi ${k.lvl}" href="${k.href}">
+          <span class="kpi-label">${esc(k.label)}${k.lvl !== 'ok' ? glyph(k.lvl, 14) : ''}</span>
+          <span class="kpi-row"><b class="kpi-val">${esc(k.v)}${k.unit ? `<small>${esc(k.unit)}</small>` : ''}</b>${k.spark ? `<span class="kpi-spark">${k.spark}</span>` : ''}</span>
+          ${k.bar != null ? `<span class="kpi-bar"><i style="width:${Math.max(0, Math.min(100, k.bar)).toFixed(1)}%"></i><span class="kpi-tick" style="left:${k.tick}%"></span></span>` : ''}
+          <span class="kpi-cap">${esc(k.cap)}</span>
+        </a>`).join('');
 
       const hist = d.cpuHistory;
       const avg = hist.reduce((a, p) => a + p.v, 0) / (hist.length || 1);
-      $('#ov-cpu-note').textContent = `Now ${pct(d.status.cpuPct)}, average ${pct(avg)} over ${span(hist.length ? hist.at(-1).t - hist[0].t : 0)}`;
-      S.charts.cpu.update({ series: [{ name: 'CPU', color: 'var(--blue)', values: hist, fill: true }] });
+      $('#ov-cpu-note').textContent = `Average ${pct(avg)}, last ${span(hist.length ? hist.at(-1).t - hist[0].t : 0)}`;
+      S.charts.cpu.update({ series: [{ name: 'CPU', color: cpuL === 'ok' ? 'var(--chart-1)' : levelColor(cpuL), values: hist, fill: true }] });
       $('#ov-cpu-table').innerHTML = [...hist].reverse().map((p) => `<tr><td>${esc(clock(p.t))}</td><td class="num">${esc(pct(p.v))}</td></tr>`).join('');
       const f = d.alerts.firing;
       $('#ov-alerts').innerHTML = f.length
         ? `<ul class="list">${f.slice(0, 5).map((a) => alertRow(a, true)).join('')}</ul>${f.length > 5 ? `<p class="note">${f.length - 5} more on the Alerts page.</p>` : ''}`
         : empty('ok', 'All clear', 'No alerts are firing.');
       $('#ov-jobs').innerHTML = jobTable([...d.jobs].sort((a, b2) => b2.cpuPct - a.cpuPct).slice(0, 6), true);
-      const h = d.health, scrape = d.integrations?.prometheus?.lastScrape;
-      $('#ov-collector').innerHTML = [
-        ['Succeeded, 24 h', pct2(h.availability)],
-        ['Collection time, p95', ms(h.p95)],
+      const sys = d.system, h = d.health, b = h.availabilityBudget, scrape = d.integrations?.prometheus?.lastScrape;
+      $('#ov-sys-name').textContent = sys.name;
+      $('#ov-facts').innerHTML = [
+        ['Release', sys.release], ['Model', sys.model], ['Processors', sys.cpus], ['Memory', sys.mainStorageGB ? gb(sys.mainStorageGB) : null],
+        ['Temp storage', mb(st.tempStorageMB)],
+        ['Collections, 24 h', `${pct2(h.availability)} succeeded`],
+        ['Collection budget', `${Math.round(b * 100)}% left today`],
         ['Last collection', h.lastSuccess ? ago(h.lastSuccess) : 'Not yet'],
         ['Prometheus', d.integrations?.simulated ? 'Not connected in the demo' : scrape ? `Scraped ${ago(scrape)}` : 'Not scraped yet'],
-      ].map(([k, v]) => `<li><span>${esc(k)}</span><span>${esc(v)}</span></li>`).join('');
+      ].filter(([, v]) => v != null).map(([k, v]) => `<li><span>${esc(k)}</span><span>${esc(v)}</span></li>`).join('');
     },
   },
 
