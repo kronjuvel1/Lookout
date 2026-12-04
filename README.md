@@ -5,12 +5,12 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/dashboard-dark.png">
-  <img src="docs/img/dashboard-light.png" alt="The Lookout dashboard: a status sentence, vital-sign gauges for CPU, system ASP and error budget, tiles for jobs and operator messages, and a CPU chart.">
+  <img src="docs/img/dashboard-light.png" alt="The Lookout Overview: resource health (CPU with its live trace, system ASP against its threshold, active jobs by type) beside what is blocked on a person, then the Needs attention feed with a link to where each alert is fixed, and the jobs using the most CPU.">
 </picture>
 
 Lookout is an open-source monitoring and observability stack for IBM i (AS/400). It reads the system through IBM i SQL services and does four things with what it reads:
 
-1. **Shows it** in a browser dashboard designed for operators: CPU, active jobs, QSYSOPR messages, storage, subsystems, job queues, alerts and trends, in light or dark appearance.
+1. **Shows it** in a browser dashboard designed for triage: what is wrong, what is blocked on a person, and a link straight to where you fix it, across CPU, active jobs, QSYSOPR messages, storage, subsystems, job queues, alerts and trends, in light or dark appearance.
 2. **Reports it** as an Excel workbook (an overview, one sheet per day with its own charts, and all the data) or as CSV, for any period and interval.
 3. **Exports it** as Prometheus metrics, with alert rules, Alertmanager routing and a Grafana dashboard ready to run.
 4. **Watches itself.** Lookout measures its own collections against service level objectives (SLOs) and exposes its health to Prometheus and Kubernetes-style probes.
@@ -50,8 +50,10 @@ The same engine (`public/js/engine.js`) runs in the server against a real IBM i 
 
 | Area | What you get |
 |---|---|
-| Landing page | `/` introduces Lookout with a live preview; `/app` is the dashboard |
-| Dashboard | Light, dark or automatic appearance, a collapsible sidebar (icon rail on desktop, drawer on phones). Systems (a fleet overview grouped by environment, with per-partition drill-down), Overview with system status and vital-sign gauges, Alerts with runbooks, Incidents (acknowledge, assign, note, resolve, silence), Trends (1 h, 6 h, 24 h), Capacity planning (ASP growth rate and days-to-threshold forecast for 80/90/95%), Active jobs with top-CPU / longest-running / MSGW / LCKW insights, Operator messages, Storage, Subsystems and queues, System history, HA / MIMIX, Backups, Audit log, Users, Collector health |
+| Landing page | `/` introduces Lookout with a live preview of the Overview; `/app` is the dashboard |
+| Design | Lookout's own look, shared by the landing page, dashboard and sign-in from one token file (`public/css/tokens.css`): IBM Plex Sans and Plex Mono (self-hosted), cool grays, the logo's blue for links, the current page and the one primary action, and red, amber and green kept for state. Normal data stays gray until it crosses a line. Every text colour passes WCAG AA in light and dark, with 44 px touch targets on touch screens |
+| Triage links | Every number and alert opens the view where it is worked, already filtered: `#jobs?type=MSGW`, `#jobs?q=INVSYNC`, `#alerts?open=…`. The Overview's blocker counts filter its feed in place, and a thin line under the header shows each refresh |
+| Dashboard | Light, dark or automatic appearance, a collapsible sidebar (icon rail on desktop, drawer on phones). Systems (a fleet overview grouped by environment, with per-partition drill-down), Overview built for triage (resource health beside what is blocked on a person, a Needs attention feed with a fix-it link per alert, and the jobs using the most CPU), Alerts with runbooks, Incidents (acknowledge, assign, note, resolve, silence), Trends (1 h, 6 h, 24 h), Capacity planning (ASP growth rate and days-to-threshold forecast for 80/90/95%), Active jobs with top-CPU / longest-running / MSGW / LCKW insights, Operator messages, Storage, Subsystems and queues, System history, HA / MIMIX, Backups, Audit log, Users, Collector health |
 | Reports | An at-a-glance **Summary** (verdict, traffic lights and an exception list, with capacity, SLO and incidents) as print-ready PDF, CSV or JSON, in daily, weekly and monthly types, and **scheduled** to generate on a cadence. Plus **Export data**: Excel workbooks with native charts and live formulas, or CSV, for any period from one day to three months |
 | Metrics | 30+ Prometheus metric families for IBM i and for Lookout itself, written to the text exposition format with no dependencies |
 | Alerting | 10 IBM i rules built in, mirrored as Prometheus rules, plus SLO burn-rate alerts. Alertmanager config with severity routing and inhibition |
@@ -73,7 +75,7 @@ Lookout is a portfolio project, built to exercise the full path from an IBM i pa
 - **Observability / SRE** — a from-scratch Prometheus exposition endpoint (no client library), alert rules with severity routing and inhibition ([`ops/`](ops/)), service level objectives with burn-rate alerts ([SLOs](#service-level-objectives)), self-monitoring, written runbooks ([Alerts and runbooks](#alerts-and-runbooks)), and a [game-day exercise](docs/gameday.md) and [postmortems](docs/postmortems/).
 - **Platform / DevOps** — one multi-arch image deployed four ways: laptop, Docker Compose, single-node k3s ([lite](docs/lite.md)), and AWS EKS via Terraform, a Helm chart and Argo CD GitOps. CI/CD, container scanning and an end-to-end install into a throwaway cluster live in [`.github/workflows/`](.github/workflows/).
 - **Backend** — a dependency-free Node.js collector and HTTP/JSON API over IBM i SQL services (ODBC), scrypt password hashing, HMAC session cookies, server-side RBAC, structured JSON logging, and liveness/readiness probes.
-- **Frontend** — a no-build-step dashboard in vanilla ES modules: light/dark, responsive to a phone, charts and gauges drawn as inline SVG, with accessibility (ARIA, a skip link, keyboard operation, reduced-motion) and a hash-locked Content-Security-Policy.
+- **Frontend** — a no-build-step dashboard in vanilla ES modules with its own design tokens (IBM Plex, one accent, state colours only for state): light/dark, responsive to a phone, charts drawn as inline SVG, deep links that carry filters, and accessibility (WCAG AA contrast, ARIA, a skip link, keyboard operation, reduced-motion) under a hash-locked Content-Security-Policy.
 - **Security** — read-only by design (Lookout never writes to the IBM i), a documented control set ([security-controls.md](docs/security-controls.md)), and defence in depth from the SQL user profile to the browser CSP.
 - **Engineering practice** — [architecture decision records](docs/adr/), config validated in CI (Prometheus, Alertmanager, Caddy, Helm, Terraform), unit tests, and cost notes ([cost.md](docs/cost.md)).
 
@@ -450,7 +452,7 @@ docs/              cloud walkthrough, ADRs, cost, security controls, game day
 | Connection refused / timeout | The host database server (port 8471) is unreachable. Check the host name, that the partition is up, and any firewall between Lookout and the IBM i. Start the host servers on the IBM i with `STRHOSTSVR *DATABASE` if they are down. |
 | Signed in but most panels are empty | The monitor profile lacks `*JOBCTL` (you see only your own jobs) or `*USE` on `QSYSOPR`. Run `npm run check-ibmi` to see exactly which queries are refused; Collector health shows the same. |
 | `SQL0204 … in QSYS2 type *FILE not found` | A service is missing on your release. Apply the current Db2 PTF group, or accept that panel staying empty on an older release. |
-| Dashboard shows *Demo data* against a real IBM i | `IBMI_HOST`/`IBMI_USER`/`IBMI_PASSWORD` are not set, or `DEMO=1` is forcing demo mode. Fill them in (or unset `DEMO`) and restart. |
+| The header shows a *Demo* pill against a real IBM i | `IBMI_HOST`/`IBMI_USER`/`IBMI_PASSWORD` are not set, or `DEMO=1` is forcing demo mode. Fill them in (or unset `DEMO`) and restart. |
 | Browser warns the certificate is untrusted | With `LOOKOUT_TLS=internal`, Caddy issues its own certificate — install its root (see *Office deployment*), or supply a company certificate. |
 | Everyone is signed out after a restart | `SESSION_SECRET` is regenerating each start. Set it to a fixed value (`openssl rand -hex 32`). |
 

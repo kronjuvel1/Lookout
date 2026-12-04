@@ -2,8 +2,7 @@
 // the scroll; a small canvas draws the radar. Without GSAP, or with reduced motion, every
 // section shows its finished state, so nothing depends on animation to be read.
 import { themeMenu } from './theme.js';
-import { sparkline } from './charts.js';
-import { icon, pct, n0 } from './util.js';
+import { icon, pct, n0, esc } from './util.js';
 import { createDemo } from './demo.js';
 import { createEngine } from './engine.js';
 import { demoSamples, intervals, wall, periodRange, MIN, HOUR, DAY } from './report/series.js';
@@ -197,8 +196,10 @@ if (motion) {
 }
 
 // ---------- live mini dashboard ----------
-$('#mini-side').innerHTML = `<b>PROD01</b>${[['systems', 'Systems'], ['overview', 'Overview', true], ['alerts', 'Alerts'], ['incidents', 'Incidents'], ['capacity', 'Capacity'], ['jobs', 'Active jobs'], ['backup', 'Backups']]
-  .map(([ic, l, on]) => `<span class="${on ? 'on' : ''}">${icon(ic, 14)}${l}</span>`).join('')}`;
+// The same rail as the dashboard: one triage badge, on Alerts.
+const miniSide = (firing, crit) => `<b>PROD01</b>${[['systems', 'Systems'], ['overview', 'Overview', true], ['alerts', 'Alerts', false, firing], ['incidents', 'Incidents'], ['capacity', 'Capacity'], ['jobs', 'Active jobs'], ['backup', 'Backups']]
+  .map(([ic, l, on, n]) => `<span class="${on ? 'on' : ''}">${icon(ic, 14)}${l}${n ? `<em class="${crit ? 'crit' : 'warn'}">${n}</em>` : ''}</span>`).join('')}`;
+$('#mini-side').innerHTML = miniSide(0, false);
 // A one-time sheen sweeps across the preview as it comes into view.
 {
   const win = $('#window');
@@ -212,7 +213,7 @@ engine.seed(demo.backfill());
 function liveChart(el) {
   const N = 48;
   let values = [];
-  el.innerHTML = '<svg aria-hidden="true"><defs><linearGradient id="live-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--blue);stop-opacity:.3"/><stop offset="1" style="stop-color:var(--blue);stop-opacity:0"/></linearGradient><clipPath id="live-clip"><rect x="0" y="-10" width="100%" height="200%"/></clipPath></defs><g clip-path="url(#live-clip)"><g class="lc-move"><path class="lc-area" fill="url(#live-g)"/><path class="lc-line" fill="none" style="stroke:var(--blue)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></g></g><circle class="lc-halo" r="4" fill="none" style="stroke:var(--blue)" stroke-width="2" opacity="0"/><circle class="lc-dot" r="4" style="fill:var(--blue);stroke:var(--card)" stroke-width="2.5"/></svg>';
+  el.innerHTML = '<svg aria-hidden="true"><defs><linearGradient id="live-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--chart-1);stop-opacity:.25"/><stop offset="1" style="stop-color:var(--blue);stop-opacity:0"/></linearGradient><clipPath id="live-clip"><rect x="0" y="-10" width="100%" height="200%"/></clipPath></defs><g clip-path="url(#live-clip)"><g class="lc-move"><path class="lc-area" fill="url(#live-g)"/><path class="lc-line" fill="none" style="stroke:var(--chart-1)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></g></g><circle class="lc-halo" r="4" fill="none" style="stroke:var(--chart-1)" stroke-width="2" opacity="0"/><circle class="lc-dot" r="4" style="fill:var(--chart-1);stroke:var(--card)" stroke-width="2.5"/></svg>';
   const svg = $('svg', el), move = $('.lc-move', el), line = $('.lc-line', el), area = $('.lc-area', el), dot = $('.lc-dot', el), halo = $('.lc-halo', el);
   const draw = () => {
     const W = el.clientWidth, H = el.clientHeight;
@@ -242,25 +243,35 @@ function liveChart(el) {
 const live = liveChart($('#mini-cpu'));
 live.seed(engine.series(4 * MIN * 48, 48).points.map((p) => p.cpu));
 
+// Where each alert is worked, as on the dashboard's Needs attention feed.
+const NEXT = { IBMiInquiryWaiting: 'Open QSYSOPR', IBMiJobInMSGW: 'Open job', IBMiJobQueueHeld: 'Job queues', IBMiHighCPU: 'Jobs by CPU' };
+const nextFor = (n) => NEXT[n] || (n.startsWith('IBMiASP') ? 'Capacity' : n.startsWith('IBMiDisk') ? 'Disk units' : 'Details');
+const SEV_ICON = { critical: '!', warning: '▲' };
+
 async function tick() {
   await engine.collect();
   const d = engine.snapshot();
-  const firing = d.alerts.firing, crit = firing.filter((a) => a.severity === 'critical').length;
-  $('#mini-title').textContent = firing.length ? `${crit ? `${crit} critical, ` : ''}${firing.length - crit} ${firing.length - crit === 1 ? 'warning' : 'warnings'} on ${d.system.name}` : `${d.system.name} is healthy`;
-  $('#mini-text').textContent = firing[0]?.summary || 'No alerts are firing.';
-  $('#mini-vitals').innerHTML = [
-    ['CPU', d.status.cpuPct, 'var(--blue)'],
-    ['System ASP', d.status.aspUsedPct, d.status.aspUsedPct >= 80 ? 'var(--orange)' : 'var(--purple)'],
-    ['Error budget', d.health.availabilityBudget * 100, 'var(--green)'],
-  ].map(([l, v, c]) => `<div class="mini-vital"><span class="mv-l">${l}</span><div class="mv-bar"><i style="width:${Math.max(3, Math.min(100, v)).toFixed(0)}%;background:${c}"></i></div><b class="mv-v">${Math.round(v)}%</b></div>`).join('');
-  const msgw = d.jobs.filter((j) => j.status === 'MSGW').length, replies = d.messages.filter((m) => m.needsReply).length;
-  const h = engine.series(HOUR, 60).points;
-  $('#mini-tiles').innerHTML = [
-    ['CPU', pct(d.status.cpuPct), sparkline(h.map((p) => ({ t: p.t, v: p.cpu })), 'var(--blue)', { min: 0, max: 100 })],
-    ['Active jobs', n0(d.status.activeJobs), sparkline(h.map((p) => ({ t: p.t, v: p.active })), 'var(--teal)')],
-    ['Waiting on the operator', n0(msgw + replies), sparkline(h.map((p) => ({ t: p.t, v: p.msgw + p.replies })), 'var(--orange)', { min: 0, max: 5 })],
-  ].map(([l, v, s]) => `<div class="mini-card"><p>${l}</p><b>${v}</b><div class="spark">${s}</div></div>`).join('');
-  live.push(d.status.cpuPct);
+  const st = d.status, firing = d.alerts.firing, crit = firing.filter((a) => a.severity === 'critical').length;
+  $('#mini-side').innerHTML = miniSide(firing.length, crit > 0);
+  // Resource health: gray until a measure crosses its line.
+  const cpuHot = st.cpuPct >= 85, aspHot = st.aspUsedPct >= 80;
+  $('#mini-cpu-v').innerHTML = `${n0(Math.round(st.cpuPct * 10) / 10)}<small>%</small>`;
+  $('#mini-cpu-v').className = cpuHot ? 'hot' : '';
+  $('#mini-asp').innerHTML = `<p class="mini-label">System ASP</p><b class="${aspHot ? 'hot' : ''}">${(Math.round(st.aspUsedPct * 10) / 10).toFixed(1)}<small>%</small></b>
+    <div class="mv-bar ${aspHot ? 'hot' : ''}"><i style="width:${Math.min(100, st.aspUsedPct).toFixed(0)}%"></i><span style="left:80%"></span></div><p class="mini-cap">warn at 80%</p>`;
+  const other = Math.max(0, st.activeJobs - st.batchRunning - st.interactiveJobs);
+  $('#mini-jobs').innerHTML = `<p class="mini-label">Active jobs</p><b>${n0(st.activeJobs)}</b><p class="mini-cap">${n0(st.batchRunning)} batch · ${n0(st.interactiveJobs)} interactive</p><p class="mini-cap">${n0(other)} system and server</p>`;
+  // Blocked on a person.
+  const msgw = d.jobs.filter((j) => j.status === 'MSGW'), replies = d.messages.filter((m) => m.needsReply);
+  const held = d.jobQueues.filter((q) => q.status === 'HELD' && q.waiting > 0);
+  $('#mini-block').innerHTML = [
+    [replies.length, 'Replies waiting', 'crit'], [msgw.length, 'Jobs in MSGW', 'warn'], [held.length, 'Held job queues', 'warn'],
+  ].map(([n, l, c]) => `<div class="mb-row ${n ? c : ''}"><b>${n}</b><span>${l}</span></div>`).join('');
+  // Needs attention: the first three, each with where to go next.
+  $('#mini-feed').innerHTML = firing.length
+    ? firing.slice(0, 3).map((a) => `<li class="${a.severity === 'critical' ? 'crit' : 'warn'}"><i aria-hidden="true">${SEV_ICON[a.severity] || '•'}</i><span>${esc(a.summary)}</span><em>${nextFor(a.name)} ›</em></li>`).join('')
+    : '<li class="ok"><span>All clear. No alerts are firing.</span></li>';
+  live.push(st.cpuPct);
   if (!reduce) setTimeout(tick, 2000);
 }
 tick();
