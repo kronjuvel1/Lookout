@@ -94,7 +94,7 @@
         <div class="day-grid">
           <div class="day-chart-wrap">
             <figure class="day-chart" id="day-chart">
-              <figcaption class="day-legend"><span><i style="background:var(--blue)"></i>CPU</span><span><i style="background:var(--purple)"></i>System ASP</span><span id="day-date"></span></figcaption>
+              <figcaption class="day-legend"><span><i style="background:var(--blue)"></i>CPU</span><span><i style="background:var(--label-2)"></i>System ASP</span><span id="day-date"></span></figcaption>
               <svg id="day-svg" viewBox="0 0 640 360" preserveAspectRatio="none" role="img" aria-label="CPU and system ASP over one day"></svg>
               <div class="day-callout" id="day-callout" hidden></div>
             </figure>
@@ -103,7 +103,7 @@
           <div class="day-steps">
             <article class="day-step" data-step="0"><p class="n">01</p><h3>Every collection, all day long.</h3><p>Lookout reads CPU, jobs, messages and disks from QSYS2 services all day, whether or not anyone is watching. <span id="day-s0"></span></p></article>
             <article class="day-step" data-step="1"><p class="n">02</p><h3>The nightly batch window.</h3><p><span id="day-s1">CPU climbs while the overnight jobs run</span>, then settles before the office opens.</p></article>
-            <article class="day-step" data-step="2"><p class="n">03</p><h3>A job stops on a message.</h3><p><span id="day-s2">A batch job waits on QSYSOPR</span>. Lookout holds the alert for five minutes, then tells the operator exactly what to do.</p></article>
+            <article class="day-step" data-step="2"><p class="n">03</p><h3>A job stops on a message.</h3><p><span id="day-s2">A batch job waits on QSYSOPR</span>. Lookout holds the alert for five minutes, then names the job, links straight to it, and lists the steps to clear it.</p></article>
             <article class="day-step" data-step="3"><p class="n">04</p><h3>Storage, trending.</h3><p><span id="day-s3">The system ASP</span>. Lookout forecasts when it will cross 90%, long before it gets there.</p></article>
             <article class="day-step" data-step="4"><p class="n">05</p><h3>And the whole day, in Excel.</h3><p>Pick any range, and Lookout writes it out: an overview, a sheet per day with its charts, and every interval. <a href="app#reports" data-enter>Export a report</a></p></article>
           </div>
