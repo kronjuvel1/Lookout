@@ -33,7 +33,6 @@
       </div>
       <nav class="nav" id="nav" aria-label="Views"></nav>
       <div class="sidebar-foot">
-        <div class="source" id="source" role="status"></div>
         <div class="account" id="account" hidden></div>
       </div>
     </aside>
@@ -47,6 +46,8 @@
         </button>
         <p class="toolbar-title" id="toolbar-title" aria-hidden="true"></p>
         <div class="toolbar-right">
+          <button type="button" class="source-pill" id="source-pill" popovertarget="source-pop" aria-label="Data source"></button>
+          <div class="source-pop" id="source-pop" popover role="status"></div>
           <span class="updated" id="updated" aria-live="polite"></span>
           <label class="popup">
             <span class="sr">Refresh</span>
@@ -60,6 +61,7 @@
           <button class="icon-btn" id="pause" type="button" aria-pressed="false" aria-label="Pause updates" title="Pause updates"></button>
           <span><button class="icon-btn" id="theme" type="button"></button></span>
         </div>
+        <span class="refresh-bar" id="refresh-bar" aria-hidden="true"></span>
       </header>
 
       <div class="content" id="content" tabindex="-1">
