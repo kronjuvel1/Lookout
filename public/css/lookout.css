@@ -480,3 +480,11 @@ tr.active td { background: var(--fill-2); }
 }
 /* Resource captions wrap rather than cut a word at laptop widths. */
 .health-cells .kpi-cap { white-space: normal; }
+
+/* Narrowest phones: keep the refresh interval visible by tightening the header instead of hiding it. */
+@media (max-width: 360px) {
+  .toolbar { padding: 0 8px; }
+  .toolbar-right { gap: 2px; }
+  .toolbar-right .popup select { padding: 0 22px 0 8px; background-position: right 6px center; }
+  .source-pill { padding-inline: 8px; }
+}
