@@ -455,3 +455,26 @@ tr.active td { background: var(--fill-2); }
   .work-mini .wm-kind { display: none; }
   .updated { display: none; }
 }
+
+/* ---------- Polish ---------- */
+/* Stacked tables on phones: the first cell keeps the label gutter like the rest. */
+@media (max-width: 600px) {
+  .stack td, .stack td:first-child { height: auto; padding: 3px 0 3px 8em; }
+  .stack tr:hover td { background: none; }
+  /* Operator messages: the time stays on the first line, right of the message ID. */
+  .msg time { grid-column: 3; grid-row: 1; justify-self: end; }
+}
+/* OK is the normal state: say it quietly and keep icons for what needs a look. */
+.badge.ok { color: var(--label-2); font-weight: 400; }
+.badge.ok > svg, .badge.ok .glyph { display: none; }
+/* Meters that mean "fine" stay gray, like other normal data. */
+.meter.ok-green i { background: var(--label-3); }
+/* Export: sheet icons are plain, not coloured tiles. */
+.sheets .sheet-ic { background: var(--card-2) !important; color: var(--label-2); }
+.stack td::before { font: 400 13px var(--text); letter-spacing: 0; }
+/* Inline code never drops below the 12px floor. */
+.mono { font-size: max(.9em, 12px); }
+@media (max-width: 600px) {
+  .card-head { flex-wrap: wrap; row-gap: 4px; }
+  .card-head h2 { min-width: 0; overflow-wrap: anywhere; }
+}

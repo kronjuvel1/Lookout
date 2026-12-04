@@ -359,7 +359,7 @@ function incidentActions(i) {
 function incidentCard(i) {
   const open = S.openIncidents.has(i.key);
   const g = SEV_GLYPH[i.severity] || 'warning';
-  const when = i.status === 'resolved' ? `resolved ${ago(i.resolution?.at || i.endsAt || i.firstSeen)}` : `firing for ${span(Date.now() - (i.startedFiring || i.firstSeen))}`;
+  const when = i.status === 'resolved' ? `resolved ${ago(i.resolution?.at || i.endsAt || i.firstSeen)}` : `for ${span(Date.now() - (i.startedFiring || i.firstSeen))}`;
   return `<li class="inc-card ${esc(i.status)}${i.silenced ? ' silenced' : ''}">
     <div class="inc-top" data-inc="${esc(i.key)}" data-action="toggle" role="button" tabindex="0" aria-expanded="${open}">
       ${glyph(g, 18)}
@@ -514,6 +514,7 @@ const VIEWS = {
       // ---- Feed: severity tabs and the blocker filter.
       const CAT = { replies: ['IBMiInquiryWaiting'], msgw: ['IBMiJobInMSGW'], queues: ['IBMiJobQueueHeld'] };
       const nCrit = firing.filter((a) => a.severity === 'critical').length;
+      $('#ov-sev').hidden = !firing.length; // nothing to filter when all is clear
       $('#ov-sev').innerHTML = [['all', `All ${firing.length}`], ['critical', `Critical ${nCrit}`], ['warning', `Warnings ${firing.length - nCrit}`]]
         .map(([k, l]) => `<button type="button" data-ov-sev="${k}" aria-pressed="${F.sev === k}">${esc(l)}</button>`).join('');
       const shown = firing.filter((a) => (F.sev === 'all' || a.severity === F.sev) && (!F.cat || CAT[F.cat].includes(a.name)));
@@ -622,7 +623,7 @@ const VIEWS = {
     mount(el) {
       el.innerHTML = `<div class="bar-row">${segmented('tr-range', Object.entries(RANGE_LABEL), S.range, 'Time range')}</div>
         <div class="grid">
-          <section class="card s6"><div class="card-head"><h2>CPU</h2><p id="tr-cpu-note"></p></div><div class="chart short" id="tr-cpu"></div><div class="legend"><span><i style="background:var(--blue)"></i>Average</span><span><i style="background:var(--blue);opacity:.35"></i>Peak</span></div></section>
+          <section class="card s6"><div class="card-head"><h2>CPU</h2><p id="tr-cpu-note"></p></div><div class="chart short" id="tr-cpu"></div><div class="legend"><span><i style="background:var(--chart-1)"></i>Average</span><span><i style="background:var(--chart-1);opacity:.35"></i>Peak</span></div></section>
           <section class="card s6"><div class="card-head"><h2>System ASP</h2><p id="tr-asp-note"></p></div><div class="chart short" id="tr-asp"></div><p class="note" id="tr-forecast"></p></section>
           <section class="card s6"><div class="card-head"><h2>Active jobs</h2><p id="tr-jobs-note"></p></div><div class="chart short" id="tr-jobs"></div></section>
           <section class="card s6"><div class="card-head"><h2>Work waiting on people</h2><p id="tr-wait-note"></p></div><div class="chart short" id="tr-wait"></div><div class="legend"><span><i style="background:var(--orange)"></i>Jobs in MSGW</span><span><i style="background:var(--red)"></i>Messages waiting for a reply</span></div></section>
@@ -646,19 +647,19 @@ const VIEWS = {
       const P = h.points;
       const to = Date.now(), from = to - h.range;
       const pick = (k) => P.map((p) => ({ t: p.t, v: p[k] }));
-      S.charts.cpu.update({ from, to, series: [{ name: 'Average', color: 'var(--blue)', values: pick('cpu'), fill: true }, { name: 'Peak', color: 'var(--blue)', values: pick('cpuMax'), faint: true, width: 1.5 }] });
+      S.charts.cpu.update({ from, to, series: [{ name: 'Average', color: 'var(--chart-1)', values: pick('cpu'), fill: true }, { name: 'Peak', color: 'var(--chart-1)', values: pick('cpuMax'), faint: true, width: 1.5 }] });
       const peak = P.reduce((a, p) => (p.cpuMax > a.cpuMax ? p : a), P[0]);
       $('#tr-cpu-note').textContent = `Peak ${pct(peak.cpuMax)} at ${hm(peak.t)}`;
 
       const asp = pick('asp');
       const lo = Math.max(0, Math.floor(Math.min(...asp.map((p) => p.v)) - 0.5)), hi = Math.min(100, Math.ceil(Math.max(...asp.map((p) => p.v)) + 0.5));
-      S.charts.asp.update({ from, to, yMin: lo, yMax: hi, series: [{ name: 'Used', color: 'var(--indigo)', values: asp, fill: true }],
+      S.charts.asp.update({ from, to, yMin: lo, yMax: hi, series: [{ name: 'Used', color: 'var(--chart-1)', values: asp, fill: true }],
         thresholds: [[80, 'var(--orange)'], [90, 'var(--red)']].filter(([v]) => v >= lo && v <= hi).map(([v, color]) => ({ v, color, label: `${v}%` })) });
       $('#tr-asp-note').textContent = `Now ${pct(asp.at(-1).v)}`;
       $('#tr-forecast').textContent = forecast(asp);
 
       const jobs = pick('active');
-      S.charts.jobs.update({ from, to, series: [{ name: 'Active jobs', color: 'var(--teal)', values: jobs, fill: true }] });
+      S.charts.jobs.update({ from, to, series: [{ name: 'Active jobs', color: 'var(--chart-1)', values: jobs, fill: true }] });
       $('#tr-jobs-note').textContent = `Between ${n0(Math.min(...jobs.map((p) => p.v)))} and ${n0(Math.max(...jobs.map((p) => p.v)))}`;
       const mw = pick('msgw'), rp = pick('replies');
       S.charts.wait.update({ from, to, yMax: Math.max(3, ...mw.map((p) => p.v), ...rp.map((p) => p.v)), series: [{ name: 'MSGW', color: 'var(--orange)', values: mw, width: 4 }, { name: 'Replies', color: 'var(--red)', values: rp, width: 1.75 }] });
@@ -1145,7 +1146,7 @@ function renderBackup() {
       <div class="bk-last"><b>${esc(b.last.type)}</b><span>${esc(dayTime(b.last.t))} · ${b.last.durationMin} min · ${b.last.sizeGB} GB · ${esc(b.last.control)}</span></div>
       ${b.missed ? `<p class="note warn-text" style="margin-top:12px">A scheduled save did not run in its expected window.</p>` : ''}
       <div class="card-head" style="margin-top:18px"><h2>Schedule</h2></div>
-      <ul class="list kv">${b.schedule.map((s) => `<li><span>${esc(s.name)} <span class="mono" style="color:var(--label-3)">${esc(s.type)}</span></span><span>${esc(s.when)}</span></li>`).join('')}</ul>
+      <ul class="list kv">${b.schedule.map((s) => `<li><span>${esc(s.name)} <span class="mono" style="color:var(--label-2)">${esc(s.type)}</span></span><span>${esc(s.when)}</span></li>`).join('')}</ul>
     </section>
     <section class="card s7"><div class="card-head"><h2>Save history</h2><p>last 14 days · ${esc(b.product)}</p></div>
       <div class="scroll"><table class="stack"><thead><tr><th>When</th><th>Type</th><th>Status</th><th class="num">Duration</th><th class="num">Size</th></tr></thead><tbody>
@@ -1193,16 +1194,18 @@ function renderCapacity(d) {
     const f = aspForecast(asp, CAP);
     const lo = Math.max(0, Math.floor(Math.min(...asp.map((p) => p.v)) - 0.5));
     const hi = Math.min(100, Math.ceil(Math.max(s.aspUsedPct, ...asp.map((p) => p.v)) + 0.5));
-    S.charts.capAsp?.update({ from, to, yMin: lo, yMax: hi, series: [{ name: 'Used', color: 'var(--indigo)', values: asp, fill: true }],
+    S.charts.capAsp?.update({ from, to, yMin: lo, yMax: hi, series: [{ name: 'Used', color: 'var(--chart-1)', values: asp, fill: true }],
       thresholds: CAP.filter((v) => v >= lo && v <= hi).map((v) => ({ v, color: v >= 90 ? 'var(--red)' : 'var(--orange)', label: `${v}%` })) });
     $('#cap-caveat').textContent = f && f.slope > 0.005
       ? `Growing about ${f.slope.toFixed(2)} points a day over the last ${span(f.spanMs)} (fit confidence ${Math.round(f.r2 * 100)}%). A straight-line estimate from recent history, not a guarantee \u2014 real storage growth is lumpy.`
       : `The system ASP is holding steady over the last ${span(h.range)}. No threshold is approaching at this rate.`;
     $('#cap-thresholds').innerHTML = `<ul class="cap-list">${CAP.map((th) => {
       const r = f?.thresholds[th] || {};
-      const col = th >= 90 ? 'var(--red)' : 'var(--orange)';
+      // Colour only a line that has been crossed; a future one reads as plain data.
+      const over = s.aspUsedPct >= th || r.reached;
+      const col = !over ? 'var(--label)' : th >= 90 ? 'var(--red-text)' : 'var(--orange-text)';
       let txt, when = '';
-      if (s.aspUsedPct >= th || r.reached) txt = 'already over';
+      if (over) txt = 'already over';
       else if (!r.days || !isFinite(r.days)) txt = 'not at this rate';
       else { txt = r.days < 1 ? `in ${Math.round(r.days * 24)} h` : `~${Math.round(r.days)} days`; when = `<small>${esc(new Date(Date.now() + r.days * 864e5).toLocaleDateString([], { month: 'short', day: 'numeric' }))}</small>`; }
       return `<li><span class="cap-th" style="--c:${col}">${th}%</span><span class="cap-when">${esc(txt)}</span>${when}</li>`;
@@ -1599,6 +1602,11 @@ function labelStacks() {
     for (const r of t.tBodies[0].rows) [...r.cells].forEach((c, i) => { c.dataset.l = heads[i] || ''; });
   }
 }
+// Some tables are filled after an await (capacity, reports), after render() has labelled the page, so label
+// again whenever the view's content changes.
+let stackRaf = 0;
+new MutationObserver(() => { cancelAnimationFrame(stackRaf); stackRaf = requestAnimationFrame(labelStacks); })
+  .observe(document.getElementById('content') || document.body, { childList: true, subtree: true });
 
 function render() {
   const banner = $('#banner');
