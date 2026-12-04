@@ -478,3 +478,5 @@ tr.active td { background: var(--fill-2); }
   .card-head { flex-wrap: wrap; row-gap: 4px; }
   .card-head h2 { min-width: 0; overflow-wrap: anywhere; }
 }
+/* Resource captions wrap rather than cut a word at laptop widths. */
+.health-cells .kpi-cap { white-space: normal; }
