@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#f5f5f7">
+  <meta name="theme-color" content="#fbfbfc">
   <title>Lookout</title>
   <meta name="description" content="Lookout dashboard: live jobs, operator messages, storage and alerts for IBM i.">
   <script>try{var t=localStorage.getItem('lookout:theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;if(localStorage.getItem('lookout:sidebar')==='"collapsed"')document.documentElement.classList.add('sb-collapsed')}catch(e){}</script>
@@ -12,7 +12,10 @@
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/lookout.css">
+  <link rel="preload" href="fonts/IBMPlexSans-Regular-Latin1.woff2" as="font" type="font/woff2" crossorigin>
 </head>
 <body class="entering">
   <a class="skip-link" href="#content">Skip to content</a>
@@ -30,7 +33,6 @@
       </div>
       <nav class="nav" id="nav" aria-label="Views"></nav>
       <div class="sidebar-foot">
-        <div class="source" id="source" role="status"></div>
         <div class="account" id="account" hidden></div>
       </div>
     </aside>
@@ -44,6 +46,8 @@
         </button>
         <p class="toolbar-title" id="toolbar-title" aria-hidden="true"></p>
         <div class="toolbar-right">
+          <button type="button" class="source-pill" id="source-pill" popovertarget="source-pop" aria-label="Data source"></button>
+          <div class="source-pop" id="source-pop" popover role="status"></div>
           <span class="updated" id="updated" aria-live="polite"></span>
           <label class="popup">
             <span class="sr">Refresh</span>
@@ -57,6 +61,7 @@
           <button class="icon-btn" id="pause" type="button" aria-pressed="false" aria-label="Pause updates" title="Pause updates"></button>
           <span><button class="icon-btn" id="theme" type="button"></button></span>
         </div>
+        <span class="refresh-bar" id="refresh-bar" aria-hidden="true"></span>
       </header>
 
       <div class="content" id="content" tabindex="-1">

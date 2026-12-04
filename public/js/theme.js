@@ -10,7 +10,9 @@ export function applyTheme(v = read()) {
   if (v === 'light' || v === 'dark') document.documentElement.dataset.theme = v;
   else delete document.documentElement.dataset.theme;
   const dark = v === 'dark' || (v === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
-  for (const m of document.querySelectorAll('meta[name="theme-color"]')) m.content = dark ? '#000000' : '#f5f5f7';
+  // Match the browser chrome to the page's own background, whichever stylesheet set it.
+  const bg = document.body ? getComputedStyle(document.body).backgroundColor : '';
+  for (const m of document.querySelectorAll('meta[name="theme-color"]')) m.content = bg || (dark ? '#000000' : '#f5f5f7');
   return v;
 }
 

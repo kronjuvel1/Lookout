@@ -1,0 +1,95 @@
+/*
+  Lookout design tokens, shared by the landing page, the dashboard and sign-in. Loaded right after base.css.
+    Type       IBM Plex Sans and IBM Plex Mono (self-hosted, SIL OFL): at home next to Navigator for i and the HMC,
+               with true tabular figures; Plex Mono for job names, message IDs, libraries and commands.
+    Colour     cool neutral grays; the Lookout blue from the logo marks links, the current selection and the one
+               primary action; red, amber and green are reserved for state.
+    Readable   every text colour passes WCAG AA (4.5:1) on the surfaces it sits on, in light and dark.
+*/
+@font-face { font-family: 'IBM Plex Sans'; src: url('/fonts/IBMPlexSans-Regular-Latin1.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'IBM Plex Sans'; src: url('/fonts/IBMPlexSans-Medium-Latin1.woff2') format('woff2'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'IBM Plex Sans'; src: url('/fonts/IBMPlexSans-SemiBold-Latin1.woff2') format('woff2'); font-weight: 600; font-display: swap; }
+@font-face { font-family: 'IBM Plex Sans'; src: url('/fonts/IBMPlexSans-Bold-Latin1.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'IBM Plex Mono'; src: url('/fonts/IBMPlexMono-Regular-Latin1.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'IBM Plex Mono'; src: url('/fonts/IBMPlexMono-Medium-Latin1.woff2') format('woff2'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'IBM Plex Mono'; src: url('/fonts/IBMPlexMono-SemiBold-Latin1.woff2') format('woff2'); font-weight: 600 700; font-display: swap; }
+
+:root {
+  /* Surfaces */
+  --bg: light-dark(#fbfbfc, #111216);              /* slightly off-white page */
+  --bg-2: var(--bg);
+  --card: light-dark(#ffffff, #17181d);
+  --card-2: light-dark(#f0f1f4, #1d1f25);          /* muted fill: code, notes, tab lists */
+  --elevated: light-dark(#ffffff, #1d1f25);        /* menus, popovers, tooltips */
+  --bar: var(--bg);
+  --side: light-dark(#f4f5f7, #15161a);            /* sidebar */
+  --hover: light-dark(#f0f1f4, #1d1f25);
+  --thumb: var(--card);
+
+  /* Text */
+  --label: light-dark(#16171a, #f2f3f5);
+  --label-2: light-dark(#5c5f66, #a8abb2);         /* secondary text: >= 5.5:1 on every surface and tint */
+  --label-3: light-dark(#9ea1a8, #5f636b);         /* icons and rules only, never text */
+  --tab-text: var(--label-2);
+
+  /* Lines and fills */
+  --sep: light-dark(#e3e4e8, #2a2c33);
+  --sep-strong: light-dark(#cfd1d7, #3b3e46);
+  --fill: light-dark(#eceef2, #24262d);
+  --fill-2: light-dark(rgb(236 238 242 / .55), rgb(36 38 45 / .55));
+
+  /* Lookout accent, from the logo's blue */
+  --accent: light-dark(#3b5bdb, #8ea6ff);          /* as text: 5.5:1 / 8.4:1 */
+  --accent-fill: light-dark(#3b5bdb, #3d63dd);     /* under white text: 5.7:1 / 5.2:1 */
+  --primary: var(--accent-fill);
+  --primary-fg: #ffffff;
+  --ring: var(--accent);
+  --chart-1: light-dark(#4b5f8a, #93a6d6);         /* muted series colour for normal data */
+
+  /* State colours, dark enough to read as text */
+  --blue: var(--accent);
+  --blue-text: var(--accent);
+  --indigo: light-dark(#4f46e5, #a5b4fc);
+  --purple: light-dark(#7e3fd0, #c4a5f8);
+  --teal: light-dark(#0f766e, #2dd4bf);
+  --cyan: light-dark(#0e7490, #67e8f9);
+  --green: light-dark(#16a34a, #4ade80);
+  --green-text: light-dark(#15803d, #4ade80);
+  --orange: light-dark(#d97706, #fbbf24);
+  --orange-text: light-dark(#a8500a, #fbbf24);
+  --red: light-dark(#dc2626, #f87171);
+  --red-text: light-dark(#b91c1c, #fca5a5);
+  --red-fill: #c62828;
+  --pink: light-dark(#be185d, #f9a8d4);
+  --gray: light-dark(#9ea1a8, #6b6f78);
+  --tint-red: light-dark(#fdf0f0, rgb(248 113 113 / .12));
+  --tint-orange: light-dark(#fdf6e7, rgb(251 191 36 / .11));
+  --tint-blue: light-dark(#eef2ff, rgb(142 166 255 / .12));
+  --tint-green: light-dark(#effaf3, rgb(74 222 128 / .11));
+
+  /* Depth: hairlines first, shadow only for things that float */
+  --shadow-xs: 0 1px 2px 0 rgb(16 18 24 / .05);
+  --shadow-sm: 0 1px 3px 0 rgb(16 18 24 / .08), 0 1px 2px -1px rgb(16 18 24 / .08);
+  --shadow: var(--shadow-xs);
+  --shadow-lg: 0 12px 28px -6px rgb(16 18 24 / .16), 0 4px 8px -4px rgb(16 18 24 / .1);
+  --ring-card: none;
+
+  /* Type */
+  --text: 'IBM Plex Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --display: var(--text);
+  --rounded: var(--text);
+  --mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --r-card: 8px;
+  --r-ctl: 6px;
+  --sb-w: 256px;
+  --sb-rail: 56px;
+  --page-x: clamp(16px, 3vw, 32px);
+}
+
+body { background: var(--bg); color: var(--label); font: 14px/1.5 var(--text); letter-spacing: 0; font-variant-numeric: tabular-nums; }
+::selection { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 6px; }
+.skip-link { background: var(--accent-fill); color: #fff; border-radius: 6px; }
+.skip-link:focus { outline: 2px solid var(--label); }
+a { color: var(--accent); }

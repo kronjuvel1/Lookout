@@ -44,6 +44,18 @@ const ALERT_TITLES = {
   LookoutErrorBudgetFastBurn: 'Error budget burning fast', LookoutErrorBudgetSlowBurn: 'Error budget burning', LookoutSlowCollections: 'Slow collections',
 };
 const alertTitle = (a) => ALERT_TITLES[a.name] || a.name;
+// The view where an alert is investigated, opened at the right filter.
+const jobName = (id) => String(id || '').split('/').pop();
+function alertTarget(a) {
+  const n = a.name || '';
+  if (n === 'IBMiInquiryWaiting') return { href: '#messages', label: 'Open QSYSOPR' };
+  if (n === 'IBMiJobInMSGW') return { href: `#jobs?q=${encodeURIComponent(jobName(a.labels?.job))}`, label: 'Open job' };
+  if (n === 'IBMiHighCPU') return { href: '#jobs?type=all', label: 'Jobs by CPU' };
+  if (n.startsWith('IBMiASP')) return { href: '#capacity', label: 'Capacity' };
+  if (n.startsWith('IBMiDiskUnit')) return { href: '#storage', label: 'Disk units' };
+  if (n === 'IBMiJobQueueHeld' || n === 'IBMiSubsystemDown') return { href: '#work', label: n === 'IBMiJobQueueHeld' ? 'Job queues' : 'Subsystems' };
+  return { href: '#health', label: 'Collector health' };
+}
 const JOB_TYPES = { BCH: 'Batch', BCI: 'Batch immediate', INT: 'Interactive', PJ: 'Prestart', ASJ: 'Autostart', SBS: 'Subsystem monitor', SYS: 'System', RDR: 'Spool reader', WTR: 'Spool writer', PDJ: 'Print driver' };
 const TYPE_FILTERS = [['all', 'All'], ['BCH', 'Batch'], ['INT', 'Interactive'], ['PJ', 'Prestart'], ['SYS', 'System'], ['MSGW', 'In MSGW'], ['LCKW', 'In LCKW']];
 const JOB_STATUS_FILTERS = new Set(['MSGW', 'LCKW']);
@@ -141,7 +153,7 @@ async function ensureSystemPicker() {
     el.title = 'Switch the active partition (demo fleet)';
     const byEnv = {};
     for (const sysx of systems) (byEnv[sysx.env] ||= []).push(sysx);
-    el.innerHTML = `<span class="sr">Active system</span><span class="scenario-tag" aria-hidden="true">Demo</span>`
+    el.innerHTML = `<span class="sr">Active system</span>`
       + `<select id="system">${Object.entries(byEnv).map(([env, list]) => `<optgroup label="${esc(env)}">${list.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</optgroup>`).join('')}</select>`;
     $('#toolbar .toolbar-right').prepend(el);
     $('#system', el).addEventListener('change', (e) => switchSystem(e.target.value));
@@ -239,11 +251,11 @@ function jobTable(jobs, compact = false) {
   if (!jobs.length) return empty('info', 'No jobs match', 'Clear the search or choose another job type.');
   const cols = compact
     ? [['name', 'Job'], ['subsystem', 'Subsystem', false, 'hide-sm'], ['status', 'Status'], ['cpuPct', 'CPU', true]]
-    : [['name', 'Job'], ['subsystem', 'Subsystem'], ['type', 'Type'], ['function', 'Function'], ['status', 'Status'], ['cpuPct', 'CPU', true], ['elapsedMs', 'Running for', true], ['cpuTimeMs', 'CPU time', true], ['diskIO', 'Disk I/O', true], ['threads', 'Threads', true], ['tempMB', 'Temp storage', true]];
+    : [['name', 'Job'], ['subsystem', 'Subsystem'], ['type', 'Type', false, 'hide-sm'], ['function', 'Function', false, 'hide-sm'], ['status', 'Status'], ['cpuPct', 'CPU', true], ['elapsedMs', 'Running for', true], ['cpuTimeMs', 'CPU time', true, 'hide-sm'], ['diskIO', 'Disk I/O', true, 'hide-sm hide-md'], ['threads', 'Threads', true, 'hide-sm hide-md'], ['tempMB', 'Temp storage', true]];
   const head = cols.map(([k, label, num, extra = '']) => {
     if (compact) return `<th class="${num ? 'num' : ''} ${extra}">${label}</th>`;
     const sorted = S.sort.key === k;
-    return `<th class="${num ? 'num' : ''}" ${sorted ? `aria-sort="${S.sort.dir < 0 ? 'descending' : 'ascending'}"` : ''}><button type="button" data-sort="${k}">${label}${sorted ? (S.sort.dir < 0 ? ' ↓' : ' ↑') : ''}</button></th>`;
+    return `<th class="${num ? 'num' : ''} ${extra}" ${sorted ? `aria-sort="${S.sort.dir < 0 ? 'descending' : 'ascending'}"` : ''}><button type="button" data-sort="${k}">${label}${sorted ? (S.sort.dir < 0 ? ' ↓' : ' ↑') : ''}</button></th>`;
   }).join('');
   const max = Math.max(1, ...jobs.map((j) => j.cpuPct));
   const rows = jobs.map((j) => {
@@ -268,7 +280,11 @@ function alertRow(a, compact = false) {
     : a.state === 'pending' ? `pending ${span(Date.now() - a.since)}`
       : `ended ${ago(a.endsAt)}`;
   if (compact) {
-    return `<li>${glyph(st)}<div class="grow"><p class="title">${esc(alertTitle(a))}</p><p class="sub">${esc(a.summary)}</p></div><span class="end">${esc(when)}</span></li>`;
+    const go = alertTarget(a);
+    // Lead with the message ID when the summary starts with one (CPA5305: ...), so it scans like WRKMSG.
+    const m = /^([A-Z]{3}[0-9A-F]{4}):\s*(.*)$/.exec(a.summary || '');
+    const sub = m ? `<span class="msgid">${esc(m[1])}</span> ${esc(m[2])}` : esc(a.summary);
+    return `<li>${glyph(st)}<div class="grow"><p class="title"><a href="#alerts?open=${encodeURIComponent(a.key)}">${esc(alertTitle(a))}</a></p><p class="sub">${sub}</p></div><div class="end"><span class="dur">${esc(when.replace(/^for /, 'Firing for ')).replace(/^\w/, (c) => c.toUpperCase())}</span><a class="next" href="${go.href}">${esc(go.label)}${icon('chevron', 14)}</a></div></li>`;
   }
   const labels = Object.entries(a.labels || {}).map(([k, v]) => `<span class="chip">${esc(k)}=${esc(v)}</span>`).join('');
   const steps = RUNBOOKS[a.name];
@@ -281,9 +297,10 @@ function alertRow(a, compact = false) {
   return `<li><details data-key="${esc(a.key)}" ${S.openAlerts.has(a.key) ? 'open' : ''}>
     <summary>${glyph(st)}<div><p class="alert-name">${esc(alertTitle(a))}</p><p class="alert-sum">${esc(a.summary)}</p></div><span class="alert-when">${esc(when)}</span><span class="chev">${icon('chevron', 16)}</span></summary>
     <div class="alert-body">
+      ${steps ? `<div><h3>What to do</h3><ol>${steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol></div>` : ''}
+      <div><a class="btn sm" href="${alertTarget(a).href}">${esc(alertTarget(a).label)}${icon('chevron', 14)}</a></div>
       <ul class="list kv">${rows.map(([k, v]) => `<li><span>${esc(k)}</span><span>${esc(v)}</span></li>`).join('')}<li><span>Rule</span><span class="mono">${esc(a.name)}</span></li></ul>
       ${labels ? `<div><h3>Labels</h3><div class="chips">${labels}</div></div>` : ''}
-      ${steps ? `<div><h3>What to do</h3><ol>${steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol></div>` : ''}
       ${a.expr ? `<div><h3>Prometheus expression</h3><code>${esc(a.expr)}</code></div>` : ''}
       ${incidentInline(a)}
     </div></details></li>`;
@@ -342,12 +359,12 @@ function incidentActions(i) {
 function incidentCard(i) {
   const open = S.openIncidents.has(i.key);
   const g = SEV_GLYPH[i.severity] || 'warning';
-  const when = i.status === 'resolved' ? `resolved ${ago(i.resolution?.at || i.endsAt || i.firstSeen)}` : `firing for ${span(Date.now() - (i.startedFiring || i.firstSeen))}`;
+  const when = i.status === 'resolved' ? `resolved ${ago(i.resolution?.at || i.endsAt || i.firstSeen)}` : `for ${span(Date.now() - (i.startedFiring || i.firstSeen))}`;
   return `<li class="inc-card ${esc(i.status)}${i.silenced ? ' silenced' : ''}">
     <div class="inc-top" data-inc="${esc(i.key)}" data-action="toggle" role="button" tabindex="0" aria-expanded="${open}">
       ${glyph(g, 18)}
       <div class="inc-head"><p class="inc-title">${esc(i.title)}</p><p class="inc-sum">${esc(i.summary)}</p></div>
-      ${incStatusBadge(i)}<span class="inc-when">${esc(when)}</span><span class="chev">${icon('chevron', 16)}</span>
+      <span class="inc-status">${incStatusBadge(i)}</span><span class="inc-when">${esc(when)}</span><span class="chev">${icon('chevron', 16)}</span>
     </div>
     ${open ? `<div class="inc-body">
       <ul class="list kv"><li><span>Severity</span><span>${esc(sevWord(i.severity))}</span></li><li><span>First seen</span><span>${esc(dayTime(i.firstSeen))}</span></li>${i.startedFiring ? `<li><span>Started firing</span><span>${esc(dayTime(i.startedFiring))}</span></li>` : ''}${incidentMeta(i)}<li><span>Rule</span><span class="mono">${esc(i.name)}</span></li></ul>
@@ -420,74 +437,129 @@ const VIEWS = {
     title: () => 'Overview',
     subtitle: (d) => `${d.system.name}, ${d.system.release} on ${d.system.model}`,
     mount(el) {
-      el.innerHTML = `<div class="grid">
-        <section class="card hero s12" id="ov-hero" aria-label="System status">
-          <div><div class="hero-state" id="ov-state"></div><ul class="facts" id="ov-facts"></ul></div>
-          <div class="vitals" id="ov-vitals"></div>
+      // Two bands, then two columns. Top: how the machine is doing (resources) beside what is blocked on a
+      // person (blockers). Below: the triage feed on the left, context for it on the right. The blockers and
+      // tabs filter the feed in place; every row still links to the view where it is fixed.
+      el.innerHTML = `<div class="grid ov">
+        <section class="health s8" aria-labelledby="ov-h-health"><h2 class="group-label" id="ov-h-health">Resource health</h2><div class="health-cells" id="ov-health"></div></section>
+        <section class="blockers s4" aria-labelledby="ov-h-block"><h2 class="group-label" id="ov-h-block">Blocked on a person</h2><div class="blocker-list" id="ov-blockers"></div></section>
+        <section class="card feed s8" aria-labelledby="ov-h-feed">
+          <div class="card-head"><h2 id="ov-h-feed">Needs attention</h2><div class="segmented sm" id="ov-sev" role="group" aria-label="Severity"></div></div>
+          <div id="ov-filter"></div><div id="ov-alerts"></div>
+          <div class="sub-head"><h3>Subsystems and job queues</h3><a href="#work">All${icon('chevron', 14)}</a></div><ul class="work-mini" id="ov-work"></ul>
         </section>
-        <div class="s12 tiles" id="ov-tiles"></div>
-        <section class="card fill s8"><div class="card-head"><h2><span class="kicker" style="background:var(--blue)">${icon('cpu', 16)}</span>CPU</h2><p id="ov-cpu-note"></p></div><div class="chart" id="ov-cpu" role="img" aria-label="CPU over the last 10 minutes. Use the arrow keys to read values."></div>
-          <details class="data"><summary>Show as a table</summary><div class="scroll"><table><thead><tr><th>Time</th><th class="num">CPU</th></tr></thead><tbody id="ov-cpu-table"></tbody></table></div></details></section>
-        <section class="card s4"><div class="card-head"><h2><span class="kicker" style="background:var(--red)">${icon('alerts', 16)}</span>Firing alerts</h2><a href="#alerts">All alerts${icon('chevron', 14)}</a></div><div id="ov-alerts"></div></section>
-        <section class="card s8"><div class="card-head"><h2><span class="kicker" style="background:var(--teal)">${icon('jobs', 16)}</span>Busiest jobs</h2><a href="#jobs">All jobs${icon('chevron', 14)}</a></div><div id="ov-jobs"></div></section>
-        <section class="card s4"><div class="card-head"><h2><span class="kicker" style="background:var(--gray)">${icon('health', 16)}</span>Collector</h2><a href="#health">Details${icon('chevron', 14)}</a></div><ul class="list kv" id="ov-collector"></ul></section>
+        <aside class="card context s4" aria-label="Context">
+          <div class="card-head"><h2>Using the most CPU now</h2><a href="#jobs?type=all">All jobs${icon('chevron', 14)}</a></div><ul class="consumers" id="ov-top"></ul>
+          <div class="sub-head"><h3 id="ov-sys-name">System</h3><a href="#capacity">Capacity${icon('chevron', 14)}</a></div><ul class="list kv vitals-kv" id="ov-sys"></ul>
+        </aside>
       </div>`;
-      S.charts.cpu = lineChart($('#ov-cpu'), { series: [], yMax: 100, yFmt: (v, tip) => (tip ? pct(v) : `${Math.round(v)}%`), thresholds: [{ v: 85, label: 'Alert above 85%', color: 'var(--orange)' }], nowLabel: true, liveDot: true, tipTime: clock });
+      S.ovFilter ??= { sev: 'all', cat: null };
+      el.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-ov-sev], [data-ov-cat], [data-ov-clear]');
+        if (!b) return;
+        if (b.dataset.ovSev) S.ovFilter.sev = b.dataset.ovSev;
+        if (b.dataset.ovCat) S.ovFilter.cat = S.ovFilter.cat === b.dataset.ovCat ? null : b.dataset.ovCat;
+        if (b.dataset.ovClear != null) S.ovFilter = { sev: 'all', cat: null };
+        VIEWS.overview.update(S.data);
+        if (b.dataset.ovCat) $('#ov-h-feed')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      });
     },
     update(d) {
-      const o = overall(d);
-      const hero = $('#ov-hero');
-      hero.style.setProperty('--state', { ok: 'var(--green)', warning: 'var(--orange)', critical: 'var(--red)' }[o.state]);
-      $('#ov-state').innerHTML = `${glyph(o.state, 36)}<div><h2>${esc(o.title)}</h2><p>${esc(o.text)}</p></div>`;
-      const sys = d.system;
-      $('#ov-facts').innerHTML = [['System', sys.name], ['Release', sys.release], ['Model', sys.model], ['Processors', sys.cpus], ['Memory', sys.mainStorageGB ? gb(sys.mainStorageGB) : null]]
-        .filter(([, v]) => v != null).map(([k, v]) => `<li>${esc(k)} <b>${esc(v)}</b></li>`).join('');
+      const st = d.status, sys = d.system, F = S.ovFilter;
+      const firing = d.alerts.firing;
+      const cpuL = level(st.cpuPct, THRESHOLDS.cpu), aspL = level(st.aspUsedPct, THRESHOLDS.asp);
 
-      const cpuL = level(d.status.cpuPct, THRESHOLDS.cpu), aspL = level(d.status.aspUsedPct, THRESHOLDS.asp);
-      const b = d.health.availabilityBudget;
-      const free = d.status.aspTotalGB * (1 - d.status.aspUsedPct / 100);
-      const vitals = [
-        { label: 'CPU', val: d.status.cpuPct, disp: pct(d.status.cpuPct), sub: `${d.system.cpus} processors`, color: cpuL === 'ok' ? 'var(--blue)' : levelColor(cpuL), tick: THRESHOLDS.cpu[1], tickLabel: `alert ${THRESHOLDS.cpu[1]}%` },
-        { label: 'System ASP', val: d.status.aspUsedPct, disp: pct(d.status.aspUsedPct), sub: `${gb(free)} free of ${gb(d.status.aspTotalGB)}`, color: aspL === 'ok' ? 'var(--purple)' : levelColor(aspL), tick: THRESHOLDS.asp[0], tickLabel: `warn ${THRESHOLDS.asp[0]}%` },
-        { label: 'Error budget', val: b * 100, disp: `${Math.round(b * 100)}%`, sub: 'left today', color: b < 0.25 ? 'var(--red)' : b < 0.5 ? 'var(--orange)' : 'var(--green)' },
+      // ---- Resource health: CPU with its own 10-minute trace, ASP with its threshold, active jobs explained.
+      const hist = d.cpuHistory, vs = hist.map((p) => p.v);
+      const avg = vs.reduce((a, v) => a + v, 0) / (vs.length || 1), peak = Math.max(0, ...vs);
+      const thTop = ((2 + (1 - THRESHOLDS.cpu[1] / 100) * 26) / 30) * 100; // where 85% sits in the sparkline's 30-unit box
+      const free = st.aspTotalGB * (1 - st.aspUsedPct / 100);
+      const other = Math.max(0, st.activeJobs - st.batchRunning - st.interactiveJobs);
+      const bar = (v, tick, lvl) => `<span class="kpi-bar ${lvl}"><i style="width:${Math.max(0, Math.min(100, v)).toFixed(1)}%"></i><span class="kpi-tick" style="left:${tick}%"></span></span>`;
+      $('#ov-health').innerHTML = `
+        <a class="kpi cpu ${cpuL}" href="#trends">
+          <span class="kpi-label">CPU${cpuL !== 'ok' ? glyph(cpuL, 14) : ''}<span class="kpi-aside">last ${esc(span(hist.length ? hist.at(-1).t - hist[0].t : 0))}</span></span>
+          <span class="kpi-row"><b class="kpi-val">${esc(n1(st.cpuPct))}<small>%</small></b><span class="kpi-cap">avg ${esc(pct(avg))} · peak ${esc(pct(peak))}</span></span>
+          <span class="cpu-trace" role="img" aria-label="CPU over the last 10 minutes: average ${esc(pct(avg))}, peak ${esc(pct(peak))}, alert at ${THRESHOLDS.cpu[1]}%">${sparkline(hist, cpuL === 'ok' ? 'var(--chart-1)' : levelColor(cpuL), { min: 0, max: 100 })}<span class="trace-th" style="top:${thTop.toFixed(1)}%"><span>${THRESHOLDS.cpu[1]}%</span></span></span>
+          <span class="kpi-cap">${esc(sys.cpus)} processors · alert at ${THRESHOLDS.cpu[1]}%</span>
+        </a>
+        <a class="kpi ${aspL}" href="#capacity">
+          <span class="kpi-label">System ASP${aspL !== 'ok' ? glyph(aspL, 14) : ''}</span>
+          <span class="kpi-row"><b class="kpi-val">${esc(n1(st.aspUsedPct))}<small>%</small></b></span>
+          ${bar(st.aspUsedPct, THRESHOLDS.asp[0], aspL)}
+          <span class="kpi-cap">${esc(gb(free))} free of ${esc(gb(st.aspTotalGB))}</span>
+          <span class="kpi-cap">warn ${THRESHOLDS.asp[0]}% · critical ${THRESHOLDS.asp[1]}%</span>
+        </a>
+        <a class="kpi" href="#jobs?type=all">
+          <span class="kpi-label">Active jobs</span>
+          <span class="kpi-row"><b class="kpi-val">${esc(n0(st.activeJobs))}</b></span>
+          <span class="jobs-mix" aria-hidden="true"><i class="b" style="flex:${st.batchRunning}"></i><i class="n" style="flex:${st.interactiveJobs}"></i><i class="o" style="flex:${other}"></i></span>
+          <span class="kpi-cap"><i class="sw b"></i><b>${esc(n0(st.batchRunning))}</b> batch · <i class="sw n"></i><b>${esc(n0(st.interactiveJobs))}</b> interactive</span>
+          <span class="kpi-cap"><i class="sw o"></i><b>${esc(n0(other))}</b> system and server</span>
+        </a>`;
+
+      // ---- Blockers: things only a person can clear. Each filters the feed below.
+      const msgwJobs = d.jobs.filter((j) => j.status === 'MSGW');
+      const waiting = d.messages.filter((m) => m.needsReply).sort((a, b) => a.time - b.time);
+      const held = d.jobQueues.filter((q) => q.status === 'HELD' && q.waiting > 0);
+      const blockers = [
+        { cat: 'replies', n: waiting.length, label: 'Replies waiting', lvl: 'critical', ctx: waiting.length ? `Oldest ${waiting[0].id}, ${ago(waiting[0].time).replace(/ ago$/, '')}` : 'Nothing to answer' },
+        { cat: 'msgw', n: msgwJobs.length, label: 'Jobs in MSGW', lvl: 'warning', ctx: msgwJobs.length ? msgwJobs.slice(0, 2).map((j) => j.name).join(', ') + (msgwJobs.length > 2 ? ` +${msgwJobs.length - 2}` : '') : 'None stopped' },
+        { cat: 'queues', n: held.length, label: 'Held job queues', lvl: 'warning', ctx: held.length ? `${held[0].name}, ${n0(held[0].waiting)} waiting` : 'All released' },
       ];
-      $('#ov-vitals').innerHTML = vitals.map((v) => `<div class="vital">
-          <div class="vital-top"><span class="vital-label">${esc(v.label)}</span><b class="vital-val">${esc(v.disp)}</b></div>
-          <div class="vital-bar"><i style="width:${Math.max(0, Math.min(100, v.val)).toFixed(1)}%;background:${v.color}"></i>${v.tick ? `<span class="vital-tick" style="left:${v.tick}%" title="${esc(v.tickLabel)}"></span>` : ''}</div>
-          <span class="vital-sub">${esc(v.sub)}</span>
-        </div>`).join('');
+      $('#ov-blockers').innerHTML = blockers.map((b) => `<button type="button" class="blocker ${b.n ? b.lvl : 'ok'}" data-ov-cat="${b.cat}" aria-pressed="${F.cat === b.cat}" ${b.n ? '' : 'disabled'}>
+          <b class="blocker-n">${esc(n0(b.n))}</b><span class="blocker-t"><span>${esc(b.label)}</span><span class="blocker-c">${esc(b.ctx)}</span></span>
+          <span class="blocker-go" aria-hidden="true">${F.cat === b.cat ? 'Filtered' : b.n ? 'Show' : ''}</span></button>`).join('');
 
-      const st = d.status, H = S.ovHistory?.points || [];
-      const sp = (k) => H.map((p) => ({ t: p.t, v: p[k] }));
-      const msgw = d.jobs.filter((j) => j.status === 'MSGW').length, replies = d.messages.filter((m) => m.needsReply).length;
-      const busy = d.disks.length ? d.disks.reduce((a, x) => a + x.busyPct, 0) / d.disks.length : 0;
-      const tiles = [
-        { href: '#jobs', ic: 'jobs', c: 'var(--teal)', label: 'Active jobs', v: n0(st.activeJobs), cap: `of ${n0(st.totalJobs)} in the system`, spark: sparkline(sp('active'), 'var(--teal)') },
-        { href: '#jobs', ic: 'bolt', c: 'var(--green)', label: 'Batch running', v: n0(st.batchRunning), cap: `${n0(st.interactiveJobs)} interactive, ${n0(st.activeThreads)} threads` },
-        { href: '#jobs', ic: 'hourglass', c: 'var(--orange)', label: 'Jobs in MSGW', v: n0(msgw), cap: msgw ? 'waiting on a message' : 'none stopped', spark: sparkline(sp('msgw'), 'var(--orange)', { min: 0, max: Math.max(2, ...sp('msgw').map((p) => p.v)) }) },
-        { href: '#messages', ic: 'reply', c: 'var(--red)', label: 'Replies waiting', v: n0(replies), cap: replies ? 'in QSYSOPR' : 'nothing to answer', spark: sparkline(sp('replies'), 'var(--red)', { min: 0, max: Math.max(2, ...sp('replies').map((p) => p.v)) }) },
-        { href: '#storage', ic: 'storage', c: 'var(--pink)', label: 'Disk busy', v: n1(busy), unit: '%', cap: `average of ${d.disks.length} units` },
-        { href: '#storage', ic: 'temp', c: 'var(--gray)', label: 'Temporary storage', v: mb(st.tempStorageMB).split(' ')[0], unit: mb(st.tempStorageMB).split(' ')[1], cap: 'in use now' },
-      ];
-      $('#ov-tiles').innerHTML = tiles.map((t) => `<a class="tile" href="${t.href}" style="--c:${t.c}"><span class="tile-head">${icon(t.ic, 15)}${esc(t.label)}</span><b>${esc(t.v)}${t.unit ? `<small>${esc(t.unit)}</small>` : ''}</b><span class="cap">${esc(t.cap)}</span>${t.spark ? `<div class="spark">${t.spark}</div>` : ''}</a>`).join('');
+      // ---- Feed: severity tabs and the blocker filter.
+      const CAT = { replies: ['IBMiInquiryWaiting'], msgw: ['IBMiJobInMSGW'], queues: ['IBMiJobQueueHeld'] };
+      const nCrit = firing.filter((a) => a.severity === 'critical').length;
+      $('#ov-sev').hidden = !firing.length; // nothing to filter when all is clear
+      $('#ov-sev').innerHTML = [['all', `All ${firing.length}`], ['critical', `Critical ${nCrit}`], ['warning', `Warnings ${firing.length - nCrit}`]]
+        .map(([k, l]) => `<button type="button" data-ov-sev="${k}" aria-pressed="${F.sev === k}">${esc(l)}</button>`).join('');
+      const shown = firing.filter((a) => (F.sev === 'all' || a.severity === F.sev) && (!F.cat || CAT[F.cat].includes(a.name)));
+      const catLabel = blockers.find((b) => b.cat === F.cat)?.label;
+      $('#ov-filter').innerHTML = F.cat ? `<p class="filter-chip">Showing ${esc(catLabel)} <button type="button" class="linklike" data-ov-clear>Show all</button></p>` : '';
+      $('#ov-alerts').innerHTML = shown.length
+        ? `<ul class="list attention">${shown.slice(0, 6).map((a) => alertRow(a, true)).join('')}</ul>${shown.length > 6 ? `<p class="note"><a href="#alerts">${shown.length - 6} more on the Alerts page</a></p>` : ''}`
+        : firing.length ? `<p class="note feed-empty">Nothing in this filter. <button type="button" class="linklike" data-ov-clear>Show all ${firing.length}</button></p>`
+          : empty('ok', 'All clear', `No alerts are firing on ${sys.name}.`);
 
-      const hist = d.cpuHistory;
-      const avg = hist.reduce((a, p) => a + p.v, 0) / (hist.length || 1);
-      $('#ov-cpu-note').textContent = `Now ${pct(d.status.cpuPct)}, average ${pct(avg)} over ${span(hist.length ? hist.at(-1).t - hist[0].t : 0)}`;
-      S.charts.cpu.update({ series: [{ name: 'CPU', color: 'var(--blue)', values: hist, fill: true }] });
-      $('#ov-cpu-table').innerHTML = [...hist].reverse().map((p) => `<tr><td>${esc(clock(p.t))}</td><td class="num">${esc(pct(p.v))}</td></tr>`).join('');
-      const f = d.alerts.firing;
-      $('#ov-alerts').innerHTML = f.length
-        ? `<ul class="list">${f.slice(0, 5).map((a) => alertRow(a, true)).join('')}</ul>${f.length > 5 ? `<p class="note">${f.length - 5} more on the Alerts page.</p>` : ''}`
-        : empty('ok', 'All clear', 'No alerts are firing.');
-      $('#ov-jobs').innerHTML = jobTable([...d.jobs].sort((a, b2) => b2.cpuPct - a.cpuPct).slice(0, 6), true);
-      const h = d.health, scrape = d.integrations?.prometheus?.lastScrape;
-      $('#ov-collector').innerHTML = [
-        ['Succeeded, 24 h', pct2(h.availability)],
-        ['Collection time, p95', ms(h.p95)],
-        ['Last collection', h.lastSuccess ? ago(h.lastSuccess) : 'Not yet'],
-        ['Prometheus', d.integrations?.simulated ? 'Not connected in the demo' : scrape ? `Scraped ${ago(scrape)}` : 'Not scraped yet'],
-      ].map(([k, v]) => `<li><span>${esc(k)}</span><span>${esc(v)}</span></li>`).join('');
+      // ---- Subsystems and queues an operator watches, plus anything not in its normal state.
+      const WATCH = ['QBATCH', 'QINTER'];
+      const sbs = d.subsystems.filter((x) => WATCH.includes(x.name) || (x.status !== 'ACTIVE' && x.name !== 'QCMN'));
+      const jq = d.jobQueues.filter((q) => q.status === 'HELD' || q.waiting > 0);
+      $('#ov-work').innerHTML = [
+        ...jq.map((q) => ({ name: q.name, lib: q.library, kind: 'Job queue', ok: q.status !== 'HELD', st: q.status === 'HELD' ? 'Held' : 'Released', detail: `${n0(q.waiting)} waiting` })),
+        ...sbs.map((x) => ({ name: x.name, lib: x.library, kind: 'Subsystem', ok: x.status === 'ACTIVE', st: x.status === 'ACTIVE' ? 'Active' : 'Inactive', detail: `${n0(x.active)} ${x.active === 1 ? 'job' : 'jobs'}` })),
+      ].slice(0, 5).map((r) => `<li><a href="#work"><span class="mono">${esc(r.name)}</span><span class="wm-kind">${esc(r.kind)} · ${esc(r.lib)}</span><span class="wm-detail">${esc(r.detail)}</span><span class="tag ${r.ok ? '' : 'off'}">${esc(r.st)}</span></a></li>`).join('');
+
+      // ---- Top CPU, rolled up: many copies of one server job read as one line with a count.
+      const groups = new Map();
+      for (const j of d.jobs) {
+        const g = groups.get(j.name) || { name: j.name, jobs: [], cpu: 0 };
+        g.jobs.push(j); g.cpu += j.cpuPct; groups.set(j.name, g);
+      }
+      const top = [...groups.values()].sort((a, b) => b.cpu - a.cpu).slice(0, 5);
+      const max = Math.max(1, top[0]?.cpu || 0);
+      $('#ov-top').innerHTML = top.map((g) => {
+        const j = g.jobs[0], many = g.jobs.length > 1;
+        const users = [...new Set(g.jobs.map((x) => x.user))];
+        const meta = many ? `${j.subsystem || 'no subsystem'} · ${g.jobs.length} jobs · ${users.length === 1 ? users[0] : `${users.length} users`}`
+          : `${j.subsystem || 'no subsystem'} · ${j.user}${j.number ? ` · ${j.number}` : ''}`;
+        return `<li><a href="#jobs?q=${encodeURIComponent(g.name)}">
+          <span class="who"><b class="mono">${esc(g.name)}${many ? ` <span class="times">×${g.jobs.length}</span>` : ''}</b><span>${esc(meta)}</span></span>
+          <span class="bar-cell">${meter((g.cpu / max) * 100)}<span class="num">${esc(pct(g.cpu))}</span></span></a></li>`;
+      }).join('');
+
+      $('#ov-sys-name').textContent = sys.name;
+      $('#ov-sys').innerHTML = [
+        ['Model', sys.model], ['Release', sys.release],
+        ['Processors', `${sys.cpus} · alert at ${THRESHOLDS.cpu[1]}%`],
+        ['Memory', sys.mainStorageGB ? gb(sys.mainStorageGB) : null],
+        ['Temp storage', mb(st.tempStorageMB)],
+        ['System ASP', `${gb(st.aspTotalGB)} · warn ${THRESHOLDS.asp[0]}%`],
+      ].filter(([, v]) => v != null).map(([k, v]) => `<li><span>${esc(k)}</span><span>${esc(v)}</span></li>`).join('');
     },
   },
 
@@ -551,7 +623,7 @@ const VIEWS = {
     mount(el) {
       el.innerHTML = `<div class="bar-row">${segmented('tr-range', Object.entries(RANGE_LABEL), S.range, 'Time range')}</div>
         <div class="grid">
-          <section class="card s6"><div class="card-head"><h2>CPU</h2><p id="tr-cpu-note"></p></div><div class="chart short" id="tr-cpu"></div><div class="legend"><span><i style="background:var(--blue)"></i>Average</span><span><i style="background:var(--blue);opacity:.35"></i>Peak</span></div></section>
+          <section class="card s6"><div class="card-head"><h2>CPU</h2><p id="tr-cpu-note"></p></div><div class="chart short" id="tr-cpu"></div><div class="legend"><span><i style="background:var(--chart-1)"></i>Average</span><span><i style="background:var(--chart-1);opacity:.35"></i>Peak</span></div></section>
           <section class="card s6"><div class="card-head"><h2>System ASP</h2><p id="tr-asp-note"></p></div><div class="chart short" id="tr-asp"></div><p class="note" id="tr-forecast"></p></section>
           <section class="card s6"><div class="card-head"><h2>Active jobs</h2><p id="tr-jobs-note"></p></div><div class="chart short" id="tr-jobs"></div></section>
           <section class="card s6"><div class="card-head"><h2>Work waiting on people</h2><p id="tr-wait-note"></p></div><div class="chart short" id="tr-wait"></div><div class="legend"><span><i style="background:var(--orange)"></i>Jobs in MSGW</span><span><i style="background:var(--red)"></i>Messages waiting for a reply</span></div></section>
@@ -575,19 +647,19 @@ const VIEWS = {
       const P = h.points;
       const to = Date.now(), from = to - h.range;
       const pick = (k) => P.map((p) => ({ t: p.t, v: p[k] }));
-      S.charts.cpu.update({ from, to, series: [{ name: 'Average', color: 'var(--blue)', values: pick('cpu'), fill: true }, { name: 'Peak', color: 'var(--blue)', values: pick('cpuMax'), faint: true, width: 1.5 }] });
+      S.charts.cpu.update({ from, to, series: [{ name: 'Average', color: 'var(--chart-1)', values: pick('cpu'), fill: true }, { name: 'Peak', color: 'var(--chart-1)', values: pick('cpuMax'), faint: true, width: 1.5 }] });
       const peak = P.reduce((a, p) => (p.cpuMax > a.cpuMax ? p : a), P[0]);
       $('#tr-cpu-note').textContent = `Peak ${pct(peak.cpuMax)} at ${hm(peak.t)}`;
 
       const asp = pick('asp');
       const lo = Math.max(0, Math.floor(Math.min(...asp.map((p) => p.v)) - 0.5)), hi = Math.min(100, Math.ceil(Math.max(...asp.map((p) => p.v)) + 0.5));
-      S.charts.asp.update({ from, to, yMin: lo, yMax: hi, series: [{ name: 'Used', color: 'var(--indigo)', values: asp, fill: true }],
+      S.charts.asp.update({ from, to, yMin: lo, yMax: hi, series: [{ name: 'Used', color: 'var(--chart-1)', values: asp, fill: true }],
         thresholds: [[80, 'var(--orange)'], [90, 'var(--red)']].filter(([v]) => v >= lo && v <= hi).map(([v, color]) => ({ v, color, label: `${v}%` })) });
       $('#tr-asp-note').textContent = `Now ${pct(asp.at(-1).v)}`;
       $('#tr-forecast').textContent = forecast(asp);
 
       const jobs = pick('active');
-      S.charts.jobs.update({ from, to, series: [{ name: 'Active jobs', color: 'var(--teal)', values: jobs, fill: true }] });
+      S.charts.jobs.update({ from, to, series: [{ name: 'Active jobs', color: 'var(--chart-1)', values: jobs, fill: true }] });
       $('#tr-jobs-note').textContent = `Between ${n0(Math.min(...jobs.map((p) => p.v)))} and ${n0(Math.max(...jobs.map((p) => p.v)))}`;
       const mw = pick('msgw'), rp = pick('replies');
       S.charts.wait.update({ from, to, yMax: Math.max(3, ...mw.map((p) => p.v), ...rp.map((p) => p.v)), series: [{ name: 'MSGW', color: 'var(--orange)', values: mw, width: 4 }, { name: 'Replies', color: 'var(--red)', values: rp, width: 1.75 }] });
@@ -642,7 +714,8 @@ const VIEWS = {
         return !q || [j.name, j.user, j.number, j.subsystem, j.function, j.status].some((v) => String(v || '').toLowerCase().includes(q));
       });
       const { key, dir } = S.sort;
-      jobs.sort((a, b) => (typeof a[key] === 'number' ? a[key] - b[key] : String(a[key]).localeCompare(String(b[key]))) * dir);
+      // Jobs stopped on a message need a person, so they stay on top whatever the sort.
+      jobs.sort((a, b) => ((b.status === 'MSGW') - (a.status === 'MSGW')) || (typeof a[key] === 'number' ? a[key] - b[key] : String(a[key]).localeCompare(String(b[key]))) * dir);
       $('#job-insights').innerHTML = jobInsights(d.jobs);
       $('#job-table').innerHTML = jobTable(jobs);
     },
@@ -742,7 +815,7 @@ const VIEWS = {
     mount(el) {
       el.innerHTML = `<div class="grid">
         <section class="card s7"><div class="card-head"><h2>Schedules</h2><p id="sch-note"></p></div><div id="sch-list"><div class="empty"><span class="spinner"></span></div></div></section>
-        <section class="card s5" id="sch-new-card"><div class="card-head"><h2><span class="kicker" style="background:var(--green)">${icon('calendar', 16)}</span>New schedule</h2></div><div id="sch-new"></div></section>
+        <section class="card s5" id="sch-new-card"><div class="card-head"><h2>New schedule</h2></div><div id="sch-new"></div></section>
       </div>`;
       el.addEventListener('click', (e) => onScheduleClick(e));
       el.addEventListener('submit', (e) => { e.preventDefault(); if (e.target.id === 'sch-form') saveSchedule(); });
@@ -765,7 +838,7 @@ const VIEWS = {
       if (!zones.includes(R.tz)) zones.unshift(R.tz);
       el.innerHTML = `<div class="grid">
         <section class="card s7">
-          <div class="card-head"><h2><span class="kicker" style="background:var(--green)">${icon('report', 16)}</span>New report</h2></div>
+          <div class="card-head"><h2>New report</h2></div>
           <form class="form" id="rp-form">
             <div class="form-row"><span class="label" id="rp-range-l">Dates</span><div class="range-wrap"><button id="rp-range" aria-describedby="rp-range-l"></button></div>
               <p class="hint">Choose a quick range, or pick a first and a last day on the calendar.</p></div>
@@ -965,7 +1038,7 @@ function compareTable(fleet) {
   return `<div class="scroll"><table class="stack"><thead><tr><th>System</th><th>Env</th><th class="num">CPU</th><th class="num">System ASP</th><th class="num">Active jobs</th><th class="num">MSGW</th><th class="num">Firing</th></tr></thead><tbody>${fleet.map((sys) => {
     const s = sys.snapshot; if (!s) return '';
     const st = s.status, msgw = s.jobs.filter((j) => j.status === 'MSGW').length, f = s.alerts.firing.length, hs = systemHealth(sys);
-    return `<tr class="${sys.id === S.provider?.activeSystem ? 'active' : ''}"><td><button type="button" class="linklike" data-system="${esc(sys.id)}">${glyph(hs.state, 14)} ${esc(sys.name)}</button></td><td>${esc(sys.env)}</td><td class="num">${esc(pct(st.cpuPct))}</td><td class="num">${esc(pct(st.aspUsedPct))}</td><td class="num">${esc(n0(st.activeJobs))}</td><td class="num">${esc(n0(msgw))}</td><td class="num">${f || '\u2014'}</td></tr>`;
+    return `<tr class="${sys.id === S.provider?.activeSystem ? 'active' : ''}"><td><button type="button" class="linklike" data-system="${esc(sys.id)}">${glyph(hs.state, 14)} ${esc(sys.name)}</button></td><td>${esc(sys.env)}</td><td class="num">${esc(pct(st.cpuPct))}</td><td class="num">${esc(pct(st.aspUsedPct))}</td><td class="num">${esc(n0(st.activeJobs))}</td><td class="num">${esc(n0(msgw))}</td><td class="num">${n0(f)}</td></tr>`;
   }).join('')}</tbody></table></div>`;
 }
 
@@ -1073,7 +1146,7 @@ function renderBackup() {
       <div class="bk-last"><b>${esc(b.last.type)}</b><span>${esc(dayTime(b.last.t))} · ${b.last.durationMin} min · ${b.last.sizeGB} GB · ${esc(b.last.control)}</span></div>
       ${b.missed ? `<p class="note warn-text" style="margin-top:12px">A scheduled save did not run in its expected window.</p>` : ''}
       <div class="card-head" style="margin-top:18px"><h2>Schedule</h2></div>
-      <ul class="list kv">${b.schedule.map((s) => `<li><span>${esc(s.name)} <span class="mono" style="color:var(--label-3)">${esc(s.type)}</span></span><span>${esc(s.when)}</span></li>`).join('')}</ul>
+      <ul class="list kv">${b.schedule.map((s) => `<li><span>${esc(s.name)} <span class="mono" style="color:var(--label-2)">${esc(s.type)}</span></span><span>${esc(s.when)}</span></li>`).join('')}</ul>
     </section>
     <section class="card s7"><div class="card-head"><h2>Save history</h2><p>last 14 days · ${esc(b.product)}</p></div>
       <div class="scroll"><table class="stack"><thead><tr><th>When</th><th>Type</th><th>Status</th><th class="num">Duration</th><th class="num">Size</th></tr></thead><tbody>
@@ -1121,16 +1194,18 @@ function renderCapacity(d) {
     const f = aspForecast(asp, CAP);
     const lo = Math.max(0, Math.floor(Math.min(...asp.map((p) => p.v)) - 0.5));
     const hi = Math.min(100, Math.ceil(Math.max(s.aspUsedPct, ...asp.map((p) => p.v)) + 0.5));
-    S.charts.capAsp?.update({ from, to, yMin: lo, yMax: hi, series: [{ name: 'Used', color: 'var(--indigo)', values: asp, fill: true }],
+    S.charts.capAsp?.update({ from, to, yMin: lo, yMax: hi, series: [{ name: 'Used', color: 'var(--chart-1)', values: asp, fill: true }],
       thresholds: CAP.filter((v) => v >= lo && v <= hi).map((v) => ({ v, color: v >= 90 ? 'var(--red)' : 'var(--orange)', label: `${v}%` })) });
     $('#cap-caveat').textContent = f && f.slope > 0.005
       ? `Growing about ${f.slope.toFixed(2)} points a day over the last ${span(f.spanMs)} (fit confidence ${Math.round(f.r2 * 100)}%). A straight-line estimate from recent history, not a guarantee \u2014 real storage growth is lumpy.`
       : `The system ASP is holding steady over the last ${span(h.range)}. No threshold is approaching at this rate.`;
     $('#cap-thresholds').innerHTML = `<ul class="cap-list">${CAP.map((th) => {
       const r = f?.thresholds[th] || {};
-      const col = th >= 90 ? 'var(--red)' : 'var(--orange)';
+      // Colour only a line that has been crossed; a future one reads as plain data.
+      const over = s.aspUsedPct >= th || r.reached;
+      const col = !over ? 'var(--label)' : th >= 90 ? 'var(--red-text)' : 'var(--orange-text)';
       let txt, when = '';
-      if (s.aspUsedPct >= th || r.reached) txt = 'already over';
+      if (over) txt = 'already over';
       else if (!r.days || !isFinite(r.days)) txt = 'not at this rate';
       else { txt = r.days < 1 ? `in ${Math.round(r.days * 24)} h` : `~${Math.round(r.days)} days`; when = `<small>${esc(new Date(Date.now() + r.days * 864e5).toLocaleDateString([], { month: 'short', day: 'numeric' }))}</small>`; }
       return `<li><span class="cap-th" style="--c:${col}">${th}%</span><span class="cap-when">${esc(txt)}</span>${when}</li>`;
@@ -1476,32 +1551,48 @@ function renderAccount() {
 }
 
 function renderNav(d) {
+  // One badge per thing to triage, never the same events twice: Alerts carries what is firing here; Systems
+  // counts only the other partitions that need a look. Blocker counts live on the Overview, not in the rail.
+  const here = S.provider?.activeSystem ?? d?.system.name;
+  const others = S.fleet.filter((x) => x.id !== here && x.name !== here && systemHealth(x).state !== 'ok');
   const counts = d ? {
-    alerts: [d.alerts.firing.length, d.alerts.firing.some((a) => a.severity === 'critical') ? 'critical' : 'warning'],
-    incidents: [S.incidents.filter((i) => i.status === 'firing' && !i.silenced).length, S.incidents.some((i) => i.status === 'firing' && !i.silenced && i.severity === 'critical') ? 'critical' : 'warning'],
-    systems: [S.fleet.filter((x) => systemHealth(x).state !== 'ok').length, S.fleet.some((x) => systemHealth(x).state === 'critical') ? 'critical' : 'warning'],
-    messages: [d.messages.filter((m) => m.needsReply).length, 'critical'],
-    jobs: [d.jobs.filter((j) => j.status === 'MSGW').length, 'warning'],
-    work: [d.jobQueues.filter((q) => q.status === 'HELD' && q.waiting > 0).length, 'warning'],
+    alerts: [d.alerts.firing.length, d.alerts.firing.some((a) => a.severity === 'critical') ? 'critical' : 'warning', 'firing'],
+    systems: [others.length, others.some((x) => systemHealth(x).state === 'critical') ? 'critical' : 'warning', 'other partitions need a look'],
   } : {};
   $('#nav').innerHTML = NAV.map(([g, items]) => `<div class="nav-group"><p>${g}</p>${items.map(([k, l]) => {
-    const [n, sev] = counts[k] || [0];
-    return `<a href="#${k}" title="${esc(l)}" ${S.view === k ? 'aria-current="page"' : ''}>${icon(NAV_ICON[k], 18)}<span class="label">${l}</span>${n ? `<span class="count ${sev}" aria-label="${n} need attention">${n}</span>` : ''}</a>`;
+    const [n, sev, what] = counts[k] || [0];
+    return `<a href="#${k}" title="${esc(l)}" ${S.view === k ? 'aria-current="page"' : ''}>${icon(NAV_ICON[k], 18)}<span class="label">${l}</span>${n ? `<span class="count ${sev}" aria-label="${n} ${esc(what)}">${n}</span>` : ''}</a>`;
   }).join('')}</div>`).join('');
 }
 
 function renderChrome(d) {
   renderNav(d);
   $('#brand-sys').textContent = `${d.system.name}, ${d.system.release}`;
-  const src = $('#source');
-  const box = (dot, title, text) => `<b title="${esc(title)}"><span class="dot ${dot}"></span><span class="text">${esc(title)}</span></b><span class="text">${esc(text)}</span>`;
-  if (S.error || d.stale) src.innerHTML = box('down', 'Connection lost', `Showing data from ${clock(d.timestamp)}.`);
-  else if (d.source === 'live') src.innerHTML = box('live', 'Live', `Reading IBM i SQL services every ${span(d.integrations?.intervalMs || 15000)}.`);
-  else if (d.integrations?.simulated) src.innerHTML = box('demo', 'Demo data', d.scenarioNote || 'Simulated in your browser. Run Lookout with your IBM i details for live data.');
-  else src.innerHTML = box('demo', 'Demo data', 'The Lookout server has no IBM i details yet. Add them to .env to see live data.');
+  const [dot, label, text] = S.error || d.stale ? ['down', 'Offline', `Connection lost. Showing data from ${clock(d.timestamp)}.`]
+    : d.source === 'live' ? ['live', 'Live', `Reading IBM i SQL services every ${span(d.integrations?.intervalMs || 15000)}.`]
+      : d.integrations?.simulated ? ['demo', 'Demo', d.scenarioNote || 'Simulated in your browser. Run Lookout with your IBM i details for live data.']
+        : ['demo', 'Demo', 'The Lookout server has no IBM i details yet. Add them to .env to see live data.'];
+  const pill = $('#source-pill');
+  pill.className = `source-pill ${dot}`;
+  pill.innerHTML = `<span class="dot ${dot}"></span>${esc(label)}`;
+  pill.setAttribute('aria-label', `Data source: ${label}. Show details`);
+  pill.title = text;
+  $('#source-pop').innerHTML = `<p class="pop-title"><span class="dot ${dot}"></span>${esc(label === 'Demo' ? 'Demo data' : label)}</p><p>${esc(text)}</p>`;
   $('#updated').textContent = S.paused ? `Paused at ${clock(d.timestamp)}` : `Updated ${clock(d.timestamp)}`;
+  refreshBar();
   const firing = d.alerts.firing.length;
   document.title = firing ? `(${firing}) ${d.system.name} – Lookout` : `${d.system.name} – Lookout`;
+}
+
+// A thin bar under the header fills over the refresh interval and restarts on every update, so live or
+// paused is visible without reading the timestamp.
+function refreshBar() {
+  const bar = $('#refresh-bar');
+  if (!bar) return;
+  bar.hidden = S.paused || !!S.error;
+  bar.style.animation = 'none';
+  void bar.offsetWidth;
+  bar.style.animation = `refresh-fill ${S.interval}ms linear forwards`;
 }
 
 function labelStacks() {
@@ -1511,6 +1602,11 @@ function labelStacks() {
     for (const r of t.tBodies[0].rows) [...r.cells].forEach((c, i) => { c.dataset.l = heads[i] || ''; });
   }
 }
+// Some tables are filled after an await (capacity, reports), after render() has labelled the page, so label
+// again whenever the view's content changes.
+let stackRaf = 0;
+new MutationObserver(() => { cancelAnimationFrame(stackRaf); stackRaf = requestAnimationFrame(labelStacks); })
+  .observe(document.getElementById('content') || document.body, { childList: true, subtree: true });
 
 function render() {
   const banner = $('#banner');
@@ -1543,8 +1639,17 @@ function render() {
 }
 
 function route() {
-  const v = location.hash.slice(1);
+  // A route can carry the filter an investigation starts from: #jobs?type=MSGW, #jobs?q=INVSYNC, #alerts?open=<key>.
+  const [v, qs = ''] = location.hash.slice(1).split('?');
   S.view = VIEWS[v] ? v : 'overview';
+  if (v && !VIEWS[v]) history.replaceState(null, '', '#overview');
+  const p = new URLSearchParams(qs);
+  if (S.view === 'jobs' && (p.has('type') || p.has('q'))) {
+    S.type = p.get('type') || 'all'; S.q = p.get('q') || '';
+    S.sort = { key: 'cpuPct', dir: -1 };
+    S.mounted = null; // remount so the search box and filter show the new state
+  }
+  if (S.view === 'alerts' && p.has('open')) { S.alertTab = 'firing'; S.openAlerts.add(p.get('open')); S.mounted = null; }
   setDrawer(false);
   renderNav(S.data);
   if (S.data) { loadHistory().then(render); render(); }
@@ -1598,6 +1703,15 @@ function toggleSidebar() {
   sel.value = String(S.interval);
   sel.addEventListener('change', () => { S.interval = +sel.value; remember('interval', S.interval); if (!S.paused) tick(); });
   const pause = $('#pause');
+  // The data-source popover opens under its pill (native popover; placed by hand where anchor positioning is missing).
+  const pop = $('#source-pop'), pill = $('#source-pill');
+  pop.addEventListener('toggle', (e) => {
+    pill.setAttribute('aria-expanded', String(e.newState === 'open'));
+    if (e.newState !== 'open') return;
+    const r = pill.getBoundingClientRect();
+    pop.style.top = `${r.bottom + 6}px`;
+    pop.style.left = `${Math.max(8, Math.min(innerWidth - pop.offsetWidth - 8, r.right - pop.offsetWidth))}px`;
+  });
   const setPause = () => { pause.innerHTML = icon(S.paused ? 'play' : 'pause', 16); pause.setAttribute('aria-pressed', String(S.paused)); pause.setAttribute('aria-label', S.paused ? 'Resume updates' : 'Pause updates'); pause.title = pause.getAttribute('aria-label'); };
   setPause();
   pause.addEventListener('click', () => { S.paused = !S.paused; setPause(); if (S.paused) { clearTimeout(S.timer); render(); } else tick(); });

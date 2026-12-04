@@ -48,7 +48,7 @@ export function lineChart(el, opts) {
       let g = ticks.map((v) => `<line class="grid" x1="${m.l}" x2="${m.l + iw}" y1="${y(v)}" y2="${y(v)}"/><text class="axis" x="${W - 2}" y="${y(v) + 4}" text-anchor="end">${esc(fmt(v))}</text>`).join('');
       for (const th of o.thresholds || []) {
         g += `<line class="threshold" style="stroke:${th.color}" x1="${m.l}" x2="${m.l + iw}" y1="${y(th.v)}" y2="${y(th.v)}"/>`;
-        if (th.label && !narrow) g += `<text class="axis th-label" style="fill:${th.color}" x="${m.l + 6}" y="${y(th.v) - 6}">${esc(th.label)}</text>`;
+        if (th.label && !narrow) g += `<text class="axis th-label" style="fill:color-mix(in srgb, ${th.color} 55%, var(--label))" x="${m.l + 6}" y="${y(th.v) - 6}">${esc(th.label)}</text>`;
       }
       const nx = narrow ? 2 : 4;
       for (let i = 0; i <= nx; i++) {
