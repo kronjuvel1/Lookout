@@ -346,3 +346,24 @@ footer a { color: var(--label-2); text-decoration: underline; text-underline-off
 .feature .fi, .cap .ci { width: auto; height: auto; margin-bottom: 10px; background: none !important; box-shadow: none; color: var(--accent); place-items: start; border-radius: 0; }
 .feature .fi .ic { width: 22px; height: 22px; }
 .cap .ci .ic { width: 20px; height: 20px; }
+
+/* ---------- Matching the dashboard ----------
+   Calmer surfaces like the app: a hairline and a whisper of shadow, 14px corners, plain accent icons. */
+.feature, .day-chart, .arch-node, .step, .stats > *, .window { border-radius: 14px; }
+.feature, .day-chart, .arch-node { box-shadow: 0 0 0 1px var(--sep), var(--shadow-xs); }
+.window { box-shadow: 0 0 0 1px var(--sep), var(--shadow-lg); }
+.window-body { min-height: 0; }
+#day-svg .asp { stroke: var(--label-2); stroke-width: 1.75; }
+#day-svg .band { fill: color-mix(in srgb, var(--accent) 9%, transparent); }
+.arch-node .an-ic { width: auto; height: auto; background: none !important; color: var(--accent); }
+.arch-node .an-ic svg { width: 18px; height: 18px; }
+
+/* Capabilities read as a list, not a wall of same-size cards. */
+.caps { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 48px; }
+.cap { grid-template-columns: 28px minmax(0, 1fr); column-gap: 12px; row-gap: 4px; padding: 18px 0; border-radius: 0; background: none; box-shadow: none; border-top: 1px solid var(--sep); }
+.cap .ci { grid-row: span 2; margin: 2px 0 0; }
+.cap h3 { margin: 0; font-size: 16px; font-weight: 600; }
+@media (max-width: 960px) { .caps { grid-template-columns: minmax(0, 1fr); } }
+.step { box-shadow: 0 0 0 1px var(--sep), var(--shadow-xs); }
+#day-svg .asp-fc { stroke: var(--label-2); }
+#day-svg .band-label { fill: var(--accent); }
