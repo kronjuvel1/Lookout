@@ -109,7 +109,7 @@ engine.seed(demo.backfill());
 function liveChart(el) {
   const N = 48;
   let values = [];
-  el.innerHTML = '<svg aria-hidden="true"><defs><linearGradient id="live-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--chart-1);stop-opacity:.25"/><stop offset="1" style="stop-color:var(--blue);stop-opacity:0"/></linearGradient><clipPath id="live-clip"><rect x="0" y="-10" width="100%" height="200%"/></clipPath></defs><g clip-path="url(#live-clip)"><g class="lc-move"><path class="lc-area" fill="url(#live-g)"/><path class="lc-line" fill="none" style="stroke:var(--chart-1)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></g></g><circle class="lc-halo" r="4" fill="none" style="stroke:var(--chart-1)" stroke-width="2" opacity="0"/><circle class="lc-dot" r="4" style="fill:var(--chart-1);stroke:var(--card)" stroke-width="2.5"/></svg>';
+  el.innerHTML = '<svg aria-hidden="true"><defs><clipPath id="live-clip"><rect x="0" y="-10" width="100%" height="200%"/></clipPath></defs><g clip-path="url(#live-clip)"><g class="lc-move"><path class="lc-area" style="fill:var(--chart-1);fill-opacity:.1"/><path class="lc-line" fill="none" style="stroke:var(--chart-1)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></g></g><circle class="lc-halo" r="4" fill="none" style="stroke:var(--chart-1)" stroke-width="2" opacity="0"/><circle class="lc-dot" r="4" style="fill:var(--chart-1);stroke:var(--card)" stroke-width="2.5"/></svg>';
   const svg = $('svg', el), move = $('.lc-move', el), line = $('.lc-line', el), area = $('.lc-area', el), dot = $('.lc-dot', el), halo = $('.lc-halo', el);
   const draw = () => {
     const W = el.clientWidth, H = el.clientHeight;
@@ -234,8 +234,7 @@ function dayStory() {
     const ticks = [0, 6, 12, 18, 24].map((hh) => `<text class="axis" x="${x(from + hh * HOUR)}" y="${H - 6}" text-anchor="${hh === 0 ? 'start' : hh === 24 ? 'end' : 'middle'}">${String(hh % 24 === 0 && hh ? 24 : hh).padStart(2, '0')}:00</text>`).join('');
     const bx = x(rows[a].t), bw = x(rows[b].t + 15 * MIN) - bx;
     const incX = inc >= 0 ? x(rows[inc].t) : null, incY = inc >= 0 ? y(rows[inc].cpu ?? 0) : 0;
-    svg.innerHTML = `<defs><linearGradient id="day-grad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--blue);stop-opacity:.28"/><stop offset="1" style="stop-color:var(--blue);stop-opacity:0"/></linearGradient></defs>
-      ${[0, 50, 100].map((v) => `<line class="grid" x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}"/>`).join('')}
+    svg.innerHTML = `      ${[0, 50, 100].map((v) => `<line class="grid" x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}"/>`).join('')}
       <g class="g-ycpu">${[0, 50, 100].map((v) => `<text class="axis" x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end">${v}%</text>`).join('')}</g>
       <g class="g-yasp" opacity="0">${[aLo, (aLo + aHi) / 2, aHi].map((v, k) => `<text class="axis" x="${m.l - 8}" y="${m.t + ih - (k / 2) * ih + 4}" text-anchor="end">${v.toFixed(1)}%</text>`).join('')}</g>
       ${ticks}
