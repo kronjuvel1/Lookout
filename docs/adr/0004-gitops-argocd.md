@@ -18,7 +18,7 @@ Pull model with Argo CD. The cluster's desired state is `deploy/argocd/apps` plu
 - CI never holds credentials that can change the cluster; a leaked CI token cannot deploy.
 - Every change to what runs is a Git commit: reviewable, attributable, and revertible with `git revert`.
 - `selfHeal` puts back anything changed by hand with `kubectl`, so the cluster cannot drift from Git.
-- Sync waves order the platform: External Secrets (-5), platform manifests (-3), monitoring (-1), Lookout (0).
+- Sync waves order the platform: External Secrets (-5), platform manifests (-3), monitoring (-1), Eye for i (0).
 
 ## Consequences
 

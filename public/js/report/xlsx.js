@@ -2,7 +2,7 @@
 // formatting, internal hyperlinks and native Excel charts (line, column, area).
 // No dependencies, and no DOM or Node APIs, so the browser and the server share it.
 //
-//   const wb = new Workbook({ title: 'Report', creator: 'Lookout' });
+//   const wb = new Workbook({ title: 'Report', creator: 'Eye for i' });
 //   const ws = wb.addSheet('Overview');
 //   ws.set(1, 1, 'Hello', 'title');
 //   ws.chart({ type: 'line', title: 'CPU', at: [14, 4], size: [8, 15], series: [...] });
@@ -357,7 +357,7 @@ export async function zip(files, { date = new Date(), deflate = deflateRaw } = {
 
 // ---------- workbook ----------
 export class Workbook {
-  constructor({ title = '', creator = 'Lookout', subject = '', created = new Date() } = {}) {
+  constructor({ title = '', creator = 'Eye for i', subject = '', created = new Date() } = {}) {
     this.meta = { title, creator, subject, created };
     this.styles = new Styles();
     this.sheets = [];
@@ -409,7 +409,7 @@ export class Workbook {
     add('docProps/core.xml', `${HEAD}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">`
       + `<dc:title>${xml(this.meta.title)}</dc:title><dc:subject>${xml(this.meta.subject)}</dc:subject><dc:creator>${xml(this.meta.creator)}</dc:creator><cp:lastModifiedBy>${xml(this.meta.creator)}</cp:lastModifiedBy>`
       + `<dcterms:created xsi:type="dcterms:W3CDTF">${iso}</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">${iso}</dcterms:modified></cp:coreProperties>`);
-    add('docProps/app.xml', `${HEAD}<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><Application>Lookout</Application>`
+    add('docProps/app.xml', `${HEAD}<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><Application>Eye for i</Application>`
       + `<TitlesOfParts><vt:vector size="${sheets.length}" baseType="lpstr">${sheets.map((s) => `<vt:lpstr>${xml(s.name)}</vt:lpstr>`).join('')}</vt:vector></TitlesOfParts></Properties>`);
     add('_rels/.rels', rels([['rId1', REL.doc, 'xl/workbook.xml'], ['rId2', REL.core, 'docProps/core.xml'], ['rId3', REL.app, 'docProps/app.xml']]));
     add('[Content_Types].xml', `${HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">`

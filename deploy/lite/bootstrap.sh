@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Turn one fresh Linux server into the Lookout "lite" environment:
+# Turn one fresh Linux server into the Eye for i "lite" environment:
 #   k3s (single-node Kubernetes) -> Argo CD -> everything else from Git.
 #
 # Cloud-init runs this on first boot (see infra/terraform/envs/lite-*), CI runs it
@@ -8,13 +8,13 @@
 #   sudo DOMAIN=lookout.example.com ./bootstrap.sh
 #
 # Settings (environment variables):
-#   DOMAIN         Public name for Lookout. Default: <public-ip>.sslip.io, a free DNS
+#   DOMAIN         Public name for Eye for i. Default: <public-ip>.sslip.io, a free DNS
 #                  name that resolves to the IP inside it. Grafana is grafana.<DOMAIN>.
 #   TLS            letsencrypt (default) or none.
 #   GIT_REVISION   Branch, tag or commit Argo CD follows. Default: main.
 #   REPO_URL       Git repository. Default: this repository.
 #   LOOKOUT_IMAGE_REPOSITORY, LOOKOUT_IMAGE_TAG, LOOKOUT_IMAGE_PULL_POLICY
-#                  Override the Lookout image (CI uses a locally built one).
+#                  Override the Eye for i image (CI uses a locally built one).
 # It is safe to run again: each step checks what is already there.
 set -euo pipefail
 
@@ -126,11 +126,11 @@ EOF
 scheme=https; [[ "$TLS" == none ]] && scheme=http
 cat <<MSG
 
-Done. Argo CD is now installing cert-manager, monitoring and Lookout from Git.
+Done. Argo CD is now installing cert-manager, monitoring and Eye for i from Git.
 That takes a few minutes; watch it with:
   sudo k3s kubectl -n argocd get applications -w
 
-Lookout:  ${scheme}://${DOMAIN}
+Eye for i:  ${scheme}://${DOMAIN}
 Grafana:  ${scheme}://grafana.${DOMAIN}   (anonymous read-only; admin password:
           sudo k3s kubectl -n monitoring get secret grafana-admin -o jsonpath='{.data.admin-password}' | base64 -d)
 MSG

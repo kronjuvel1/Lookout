@@ -1,5 +1,5 @@
-# Lookout Helm chart.
-# Lookout runs as ONE collector: every replica would open its own connection to the
+# Eye for i Helm chart.
+# Eye for i runs as ONE collector: every replica would open its own connection to the
 # IBM i and poll it, and alert state and history live in memory. See
 # docs/adr/0001-single-replica-collector.md. Long-term history is Prometheus's job.
 
@@ -110,9 +110,9 @@ priorityClassName: ""
 
 networkPolicy:
   enabled: true
-  # Who may reach Lookout on its port. Empty list = any pod in the cluster.
+  # Who may reach Eye for i on its port. Empty list = any pod in the cluster.
   ingressFrom: []
-  # Where the IBM i lives. Lookout needs ODBC (8471) and the host server mapper (449).
+  # Where the IBM i lives. Eye for i needs ODBC (8471) and the host server mapper (449).
   ibmiCidrs: []
   ibmiPorts: [449, 8471]
   # Allow HTTPS out (for example to Alertmanager outside the cluster). Off by default.

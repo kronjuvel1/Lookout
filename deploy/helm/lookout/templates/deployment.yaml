@@ -30,7 +30,7 @@ spec:
         {{- end }}
     spec:
       serviceAccountName: {{ include "lookout.serviceAccountName" . }}
-      # Lookout never calls the Kubernetes API.
+      # Eye for i never calls the Kubernetes API.
       automountServiceAccountToken: false
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
@@ -41,7 +41,7 @@ spec:
       {{- end }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
-      # Lookout closes its IBM i connection on SIGTERM; give it time.
+      # Eye for i closes its IBM i connection on SIGTERM; give it time.
       terminationGracePeriodSeconds: 20
       containers:
         - name: lookout

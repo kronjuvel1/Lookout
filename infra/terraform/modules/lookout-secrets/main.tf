@@ -1,4 +1,4 @@
-# Where Lookout's secrets (IBM i, sign-in, Grafana admin) live, and the IAM role the External
+# Where Eye for i's secrets (IBM i, sign-in, Grafana admin) live, and the IAM role the External
 # Secrets Operator uses to read them. Terraform creates the empty secrets; the value
 # is put in with the AWS CLI, so the password never appears in Terraform state.
 # See docs/adr/0005-secrets.md.

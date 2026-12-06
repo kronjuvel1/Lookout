@@ -1,4 +1,4 @@
-"""Check a Lookout workbook the way a careful reader would.
+"""Check a Eye for i workbook the way a careful reader would.
 
     python3 scripts/validate-report.py reports/lookout-*.xlsx
 

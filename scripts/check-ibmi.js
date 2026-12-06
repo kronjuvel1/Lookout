@@ -1,4 +1,4 @@
-// Checks the IBM i connection and every query Lookout uses, then exits.
+// Checks the IBM i connection and every query Eye for i uses, then exits.
 //   npm run check-ibmi
 // Reads IBMI_HOST, IBMI_USER and IBMI_PASSWORD (or IBMI_CONNECTION_STRING) from .env.
 import { QUERIES, OPTIONAL, FALLBACKS } from '../server/queries.js';
@@ -59,9 +59,9 @@ await conn.close();
 
 console.log('');
 if (required) {
-  console.log('Lookout cannot run against this system until the failed system query works.');
+  console.log('Eye for i cannot run against this system until the failed system query works.');
   process.exit(1);
 }
 console.log(optional
   ? `Ready. ${optional} optional ${optional === 1 ? 'query' : 'queries'} failed, so those parts of the dashboard will be empty.`
-  : 'Ready. Every query works. Start Lookout with npm run live.');
+  : 'Ready. Every query works. Start Eye for i with npm run live.');

@@ -1,7 +1,7 @@
-# Lookout observability stack: Lookout + Prometheus + Alertmanager + Grafana.
+# Eye for i observability stack: Eye for i + Prometheus + Alertmanager + Grafana.
 #   cp .env.example .env   # add your IBM i details, or leave them out for demo data
 #   docker compose up -d
-# Lookout http://localhost:8080  Grafana http://localhost:3000
+# Eye for i http://localhost:8080  Grafana http://localhost:3000
 # Prometheus http://localhost:9090  Alertmanager http://localhost:9093
 name: lookout
 

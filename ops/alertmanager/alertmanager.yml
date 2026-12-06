@@ -1,4 +1,4 @@
-# Alertmanager routing for Lookout.
+# Alertmanager routing for Eye for i.
 # Alerts show in the Alertmanager UI (port 9093) out of the box.
 # To be notified, uncomment one of the examples under `receivers` (Slack, webhook, email ...).
 global:

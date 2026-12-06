@@ -1,4 +1,4 @@
-// Lookout performance reports: an Excel workbook (Overview, one sheet per day, All data)
+// Eye for i performance reports: an Excel workbook (Overview, one sheet per day, All data)
 // or a CSV file, from interval rows made by series.js.
 import { Workbook, rangeRef, sheetRef, cellRef, colName } from './xlsx.js';
 import { METRICS, INTERVALS, byDay, wall, excelSerial, intervals } from './series.js';
@@ -16,9 +16,9 @@ export const intervalLabel = (ms) => INTERVALS.find((i) => i.ms === ms)?.label |
 
 const COLORS = { ink: '1D1D1F', ink2: '6E6E73', ink3: 'AEAEB2', line: 'E5E5EA', head: 'F2F2F7', zebra: 'FAFAFC', blue: '0A84FF' };
 const SOURCE_TEXT = {
-  demo: 'Demo data, simulated by Lookout',
-  prometheus: 'Prometheus (the history Lookout exports on /metrics)',
-  memory: 'Lookout’s own in-memory history (last 24 hours)',
+  demo: 'Demo data, simulated by Eye for i',
+  prometheus: 'Prometheus (the history Eye for i exports on /metrics)',
+  memory: 'Eye for i’s own in-memory history (last 24 hours)',
 };
 
 const avg = (xs) => { const v = xs.filter((x) => x != null && Number.isFinite(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
@@ -56,7 +56,7 @@ function defineStyles(wb) {
 const WARN = { fill: 'FFF1DB', color: '9A4F00' };
 const CRIT = { fill: 'FFE0DE', color: 'B3261E' };
 
-/** Conditional highlights for metric columns: the same thresholds as Lookout's alerts. */
+/** Conditional highlights for metric columns: the same thresholds as Eye for i's alerts. */
 function highlights(ws, r1, r2, colOf) {
   const at = (key, rules) => { const c = colOf(key); if (c) rules.forEach((rule) => ws.highlight(r1, c, r2, c, rule)); };
   at('cpu', [{ op: 'greaterThanOrEqual', values: ['85'], style: WARN }]);
@@ -86,7 +86,7 @@ export function buildWorkbook(opts) {
   const first = days[0].w, last = days.at(-1).w;
   const wb = new Workbook({
     title: `${system.name || 'IBM i'} performance report, ${dayShort(first)} to ${dayShort(last)}`,
-    subject: 'IBM i performance', creator: `Lookout${version ? ` ${version}` : ''}`, created: new Date(generatedAt),
+    subject: 'IBM i performance', creator: `Eye for i${version ? ` ${version}` : ''}`, created: new Date(generatedAt),
   });
   defineStyles(wb);
 
@@ -228,13 +228,13 @@ function fillOverview(ws, days, daySheets, o) {
     ['Time zone', tz],
     ['Data source', SOURCE_TEXT[source] || source],
     ['Coverage', `${covered.toLocaleString('en-US')} of ${rows.length.toLocaleString('en-US')} intervals have data (${((covered / rows.length) * 100).toFixed(1)}%)`],
-    ['Generated', `${dayShort(gen)} ${hhmm(gen)} by Lookout${version ? ` ${version}` : ''}`],
+    ['Generated', `${dayShort(gen)} ${hhmm(gen)} by Eye for i${version ? ` ${version}` : ''}`],
   ];
   details.forEach(([k, v], i) => { ws.set(4 + i, 1, k, 'key').set(4 + i, 2, v, 'value'); ws.merge(4 + i, 2, 4 + i, 8); });
 
   const sec = 4 + details.length + 1;
   ws.set(sec, 1, 'Daily summary', 'section').height(sec, 22);
-  ws.set(sec, 5, 'Select a date to open that day. Orange and red cells crossed Lookout’s alert thresholds.', 'note');
+  ws.set(sec, 5, 'Select a date to open that day. Orange and red cells crossed Eye for i’s alert thresholds.', 'note');
   const head = sec + 1, r1 = head + 1, r2 = r1 + days.length - 1, total = r2 + 1;
   ws.height(head, 44).set(head, 1, 'Date', 'thL');
   OV.forEach(([, label], i) => ws.set(head, i + 2, label, 'th'));
@@ -298,7 +298,7 @@ function fillOverview(ws, days, daySheets, o) {
   ws.chart({ type: 'column', title: 'Active jobs by day', at: [1, cr + h + 1], size: [w, h], categories: cat, series: [ser('active', '30B0C7'), ser('activePeak', '64D2FF')], y: { min: 0, numFmt: '#,##0' } });
   ws.chart({ type: 'column', title: 'Waiting on the operator, most at once', at: [1 + w + 1, cr + h + 1], size: [w, h], categories: cat,
     series: [ser('msgw', 'FF9500'), ser('replies', 'FF3B30')], y: { min: 0, max: Math.max(2, ...summaries.map((s) => Math.max(s.msgw || 0, s.replies || 0))) + 1, majorUnit: 1, numFmt: '0' } });
-  ws.set(cr + 2 * h + 3, 1, `Sheets: Overview, one sheet per day (${daySheets[0].name} to ${daySheets.at(-1).name}) and All data (${all.last - all.first + 1} rows). Made with Lookout, observability for IBM i.`, 'note');
+  ws.set(cr + 2 * h + 3, 1, `Sheets: Overview, one sheet per day (${daySheets[0].name} to ${daySheets.at(-1).name}) and All data (${all.last - all.first + 1} rows). Made with Eye for i, observability for IBM i.`, 'note');
   return ws;
 }
 
@@ -316,13 +316,13 @@ export function buildCsv({ rows, tz }) {
   return `﻿${lines.join('\r\n')}\r\n`;
 }
 
-/** A file name like lookout-PROD01-2026-11-24-to-2026-11-30-1h.xlsx */
+/** A file name like eye-for-i-PROD01-2026-11-24-to-2026-11-30-1h.xlsx */
 export function fileName({ system, rows, tz, stepMs, ext }) {
   const a = wall(rows[0].t, tz), b = wall(rows.at(-1).t, tz);
   const d = (w) => `${w.y}-${pad(w.mo)}-${pad(w.d)}`;
   const step = stepMs % 3600e3 === 0 ? `${stepMs / 3600e3}h` : `${stepMs / 60e3}min`;
   const sys = String(system?.name || 'ibmi').replace(/[^A-Za-z0-9_-]+/g, '');
-  return `lookout-${sys}-${d(a)}${d(a) === d(b) ? '' : `-to-${d(b)}`}-${step}.${ext}`;
+  return `eye-for-i-${sys}-${d(a)}${d(a) === d(b) ? '' : `-to-${d(b)}`}-${step}.${ext}`;
 }
 
 /** Everything in one call: samples in, { bytes, name, type } out. */

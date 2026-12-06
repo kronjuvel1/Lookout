@@ -37,7 +37,7 @@ const NAV = [
 const NAV_ICON = { systems: 'systems', overview: 'overview', alerts: 'alerts', incidents: 'incidents', trends: 'trends', capacity: 'capacity', history: 'history', ha: 'ha', backup: 'backup', audit: 'audit', users: 'users', jobs: 'jobs', messages: 'messages', storage: 'storage', work: 'work', summary: 'report', scheduled: 'calendar', reports: 'download', health: 'health' };
 
 const ALERT_TITLES = {
-  IBMiDown: 'IBM i unreachable', LookoutNotScraped: 'Lookout not scraped', IBMiInquiryWaiting: 'Inquiry message waiting',
+  IBMiDown: 'IBM i unreachable', LookoutNotScraped: 'Eye for i not scraped', IBMiInquiryWaiting: 'Inquiry message waiting',
   IBMiJobInMSGW: 'Job stopped on a message', IBMiHighCPU: 'High CPU', IBMiASPWarning: 'System ASP over threshold',
   IBMiASPCritical: 'System ASP critically full', IBMiASPFillingFast: 'System ASP filling fast', IBMiDiskUnitFull: 'Disk unit filling up',
   IBMiDiskUnitBusy: 'Disk unit busy', IBMiJobQueueHeld: 'Job queue held', IBMiSubsystemDown: 'Subsystem down',
@@ -67,7 +67,7 @@ async function makeProvider() {
   let res = null;
   try { res = await fetch('api/snapshot', { cache: 'no-store', headers: { accept: 'application/json' } }); } catch { res = null; }
   const isJson = res && (res.headers.get('content-type') || '').includes('application/json');
-  // A 404 means no Lookout server here (static hosting), even if the host answers in JSON.
+  // A 404 means no Eye for i server here (static hosting), even if the host answers in JSON.
   if (isJson && res.status !== 404) return liveProvider();
   return demoProvider();
 }
@@ -75,10 +75,10 @@ async function makeProvider() {
 function liveProvider() {
   const get = async (path) => {
     let res;
-    try { res = await fetch(path, { cache: 'no-store', headers: { accept: 'application/json' } }); } catch { throw new Error('The Lookout server is not responding. Check that it is still running.'); }
+    try { res = await fetch(path, { cache: 'no-store', headers: { accept: 'application/json' } }); } catch { throw new Error('The Eye for i server is not responding. Check that it is still running.'); }
     const body = await res.json().catch(() => ({}));
     if (res.status === 401) { location.href = `/login?next=${encodeURIComponent(location.pathname + location.hash)}`; throw new Error('Signing you in again.'); }
-    if (!res.ok) throw new Error(typeof body.error === 'string' ? body.error : `The Lookout server answered ${res.status}.`);
+    if (!res.ok) throw new Error(typeof body.error === 'string' ? body.error : `The Eye for i server answered ${res.status}.`);
     return body;
   };
   fetch('auth/me', { cache: 'no-store' }).then((r) => r.json()).then((me) => { S.me = me; renderAccount(); }).catch(() => {});
@@ -220,8 +220,8 @@ function systemHealth(sys) {
 function overall(d) {
   const f = d.alerts.firing;
   const crit = f.filter((a) => a.severity === 'critical'), warn = f.filter((a) => a.severity !== 'critical');
-  if (d.stale) return { state: 'critical', title: `Lookout can’t reach ${d.system.name}`, text: `Showing the last good data from ${clock(d.timestamp)}. ${d.health.lastError?.message || ''}` };
-  if (!f.length) return { state: 'ok', title: `${d.system.name} is healthy`, text: 'No alerts are firing. Lookout checks every rule on each collection.' };
+  if (d.stale) return { state: 'critical', title: `Eye for i can’t reach ${d.system.name}`, text: `Showing the last good data from ${clock(d.timestamp)}. ${d.health.lastError?.message || ''}` };
+  if (!f.length) return { state: 'ok', title: `${d.system.name} is healthy`, text: 'No alerts are firing. Eye for i checks every rule on each collection.' };
   const parts = [];
   if (crit.length) parts.push(`${crit.length} critical ${crit.length === 1 ? 'alert' : 'alerts'}`);
   if (warn.length) parts.push(`${warn.length} ${warn.length === 1 ? 'warning' : 'warnings'}`);
@@ -417,7 +417,7 @@ async function onIncidentAction(e) {
 const VIEWS = {
   systems: {
     title: () => 'Systems',
-    subtitle: () => 'Every IBM i partition Lookout is watching, grouped by environment. Select one to drill in.',
+    subtitle: () => 'Every IBM i partition Eye for i is watching, grouped by environment. Select one to drill in.',
     mount(el) {
       el.innerHTML = `<div class="fleet-summary" id="fl-summary"></div>
         <div class="bar-row" id="fl-filter"></div>
@@ -565,7 +565,7 @@ const VIEWS = {
 
   alerts: {
     title: () => 'Alerts',
-    subtitle: (d) => (d.alerts.source === 'alertmanager' ? 'Firing alerts come from Alertmanager. Pending and resolved alerts come from Lookout’s built-in rules.' : 'Lookout checks these rules on every collection. The same rules ship for Prometheus in ops/prometheus.'),
+    subtitle: (d) => (d.alerts.source === 'alertmanager' ? 'Firing alerts come from Alertmanager. Pending and resolved alerts come from Eye for i’s built-in rules.' : 'Eye for i checks these rules on every collection. The same rules ship for Prometheus in ops/prometheus.'),
     mount(el) {
       el.innerHTML = `<div class="bar-row" id="al-tabs"></div><section class="card"><div id="al-list"></div></section>`;
       el.addEventListener('toggle', (e) => {
@@ -588,7 +588,7 @@ const VIEWS = {
 
   incidents: {
     title: () => 'Incidents',
-    subtitle: () => 'Lookout\u2019s own incident log. Acknowledging, assigning or resolving here only writes to Lookout \u2014 it never runs anything on the IBM i.',
+    subtitle: () => 'Eye for i\u2019s own incident log. Acknowledging, assigning or resolving here only writes to Eye for i \u2014 it never runs anything on the IBM i.',
     mount(el) {
       el.innerHTML = `<div class="inc-filters">
           <label class="search">${icon('search', 16)}<span class="sr">Search incidents</span><input id="inc-q" type="search" placeholder="Search incidents, rules and notes" autocomplete="off"></label>
@@ -619,7 +619,7 @@ const VIEWS = {
 
   trends: {
     title: () => 'Trends',
-    subtitle: () => 'History kept by Lookout for the last 24 hours. Prometheus keeps 30 days.',
+    subtitle: () => 'History kept by Eye for i for the last 24 hours. Prometheus keeps 30 days.',
     mount(el) {
       el.innerHTML = `<div class="bar-row">${segmented('tr-range', Object.entries(RANGE_LABEL), S.range, 'Time range')}</div>
         <div class="grid">
@@ -723,7 +723,7 @@ const VIEWS = {
 
   messages: {
     title: () => 'Operator messages',
-    subtitle: () => 'QSYSOPR, read from QSYS2.MESSAGE_QUEUE_INFO. Lookout only reads messages; answer them with WRKMSG QSYSOPR or in Navigator for i.',
+    subtitle: () => 'QSYSOPR, read from QSYS2.MESSAGE_QUEUE_INFO. Eye for i only reads messages; answer them with WRKMSG QSYSOPR or in Navigator for i.',
     mount(el) {
       el.innerHTML = `<div class="grid"><section class="card s12"><div class="card-head"><h2>Waiting for a reply</h2><p id="msg-w-n"></p></div><div id="msg-w"></div></section>
         <section class="card s12"><div class="card-head"><h2>Recent messages</h2><p id="msg-r-n"></p></div><div id="msg-r"></div></section></div>`;
@@ -942,7 +942,7 @@ const VIEWS = {
 
   health: {
     title: () => 'Collector health',
-    subtitle: () => 'How well Lookout itself is doing its job, measured against its service level objectives.',
+    subtitle: () => 'How well Eye for i itself is doing its job, measured against its service level objectives.',
     mount(el) {
       el.innerHTML = `<div class="grid">
         <section class="card s6" id="hl-avail"></section><section class="card s6" id="hl-speed"></section>
@@ -1002,12 +1002,12 @@ const VIEWS = {
       const rows = [
         ['Prometheus', demo ? 'Runs in the Docker Compose stack, not in this demo.' : scrape ? `Last scraped ${ago(scrape)}.` : 'Has not scraped /metrics yet.', demo ? 'pending' : scrape && Date.now() - scrape < 120e3 ? 'ok' : 'warning', demo ? 'Demo' : scrape ? 'Scraping' : 'Waiting'],
         ['Alertmanager', !am.configured ? 'Not configured. Set ALERTMANAGER_URL to show its alerts here.' : am.ok ? 'Connected. Firing alerts come from Alertmanager.' : `Not reachable: ${am.error || 'no answer yet'}.`, !am.configured ? 'pending' : am.ok ? 'ok' : 'critical', !am.configured ? 'Off' : am.ok ? 'Connected' : 'Error'],
-        ['Grafana', it.grafana?.url ? 'Dashboards for 30 days of history.' : 'Set GRAFANA_URL to link the Lookout dashboard.', it.grafana?.url ? 'ok' : 'pending', it.grafana?.url ? 'Linked' : 'Off'],
+        ['Grafana', it.grafana?.url ? 'Dashboards for 30 days of history.' : 'Set GRAFANA_URL to link the Eye for i dashboard.', it.grafana?.url ? 'ok' : 'pending', it.grafana?.url ? 'Linked' : 'Off'],
       ];
       $('#hl-int').innerHTML = rows.map(([n, text, st, word], i) => `<li><div class="grow"><p class="title">${i === 2 && it.grafana?.url ? `<a href="${esc(it.grafana.url)}" target="_blank" rel="noopener">${n} ${icon('external', 14)}</a>` : n}</p><p class="sub">${esc(text)}</p></div>${badge(st, word)}</li>`).join('');
-      const eps = [['/metrics', 'Prometheus metrics: IBM i and Lookout itself'], ['/healthz', 'Liveness: the process is up'], ['/readyz', 'Readiness: the last collection is recent'], ['/api/snapshot', 'Everything on this dashboard, as JSON'], ['/api/history?range=24h', 'Bucketed history for charts']];
+      const eps = [['/metrics', 'Prometheus metrics: IBM i and Eye for i itself'], ['/healthz', 'Liveness: the process is up'], ['/readyz', 'Readiness: the last collection is recent'], ['/api/snapshot', 'Everything on this dashboard, as JSON'], ['/api/history?range=24h', 'Bucketed history for charts']];
       $('#hl-ep').innerHTML = demo
-        ? `<li><div class="grow"><p class="title">Not available in the demo</p><p class="sub">These endpoints are served by the Lookout server. Run it with npm start or Docker Compose.</p></div></li>`
+        ? `<li><div class="grow"><p class="title">Not available in the demo</p><p class="sub">These endpoints are served by the Eye for i server. Run it with npm start or Docker Compose.</p></div></li>`
         : eps.map(([p, t]) => `<li><div class="grow"><p class="title mono">${esc(p)}</p><p class="sub">${esc(t)}</p></div><button class="copy" type="button" data-copy="${esc(p.slice(1))}">${icon('copy', 14)}<span>Copy</span></button></li>`).join('');
     },
   },
@@ -1326,7 +1326,7 @@ async function downloadSummary(format) {
   }
   const blob = new Blob([summaryCsv(d)], { type: 'text/csv' });
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = `lookout-${d.type}-report.csv`;
+  a.href = URL.createObjectURL(blob); a.download = `eye-for-i-${d.type}-report.csv`;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
@@ -1434,7 +1434,7 @@ async function reportModules() {
 }
 const fmtIn = (t, tz, o) => { try { return new Date(t).toLocaleString([], { timeZone: tz, ...o }); } catch { return new Date(t).toLocaleString([], o); } };
 const reportQuery = () => { const R = S.report; return { period: R.period, interval: R.interval, tz: R.tz, ...(R.period === 'custom' ? { from: R.fromDate, to: R.toDate } : {}) }; };
-const SOURCE_LABEL = { demo: 'Demo data (simulated)', prometheus: 'Prometheus, which keeps weeks of history', memory: 'Lookout’s memory, which holds the last 24 hours' };
+const SOURCE_LABEL = { demo: 'Demo data (simulated)', prometheus: 'Prometheus, which keeps weeks of history', memory: 'Eye for i’s memory, which holds the last 24 hours' };
 
 const reportCache = { key: '', data: null, rows: null, days: null, error: null };
 let previewSeq = 0;
@@ -1488,7 +1488,7 @@ function reportSummary() {
   const api = S.provider.kind === 'live' ? `api/report?${new URLSearchParams({ ...reportQuery(), format: R.format })}` : null;
   $('#rp-source').innerHTML = `<ul class="list kv"><li><span>Data source</span><span>${esc(SOURCE_LABEL[src] || src)}</span></li>
     <li><span>Covered</span><span>${n0(c.rows.filter((r) => r.n).length)} of ${n0(rows)} intervals</span></li></ul>
-    ${short ? `<p class="note" style="margin-top:8px">${glyph('warning', 14)} Lookout only keeps the last 24 hours. Set PROMETHEUS_URL for longer periods; until then, older intervals stay empty.</p>` : ''}
+    ${short ? `<p class="note" style="margin-top:8px">${glyph('warning', 14)} Eye for i only keeps the last 24 hours. Set PROMETHEUS_URL for longer periods; until then, older intervals stay empty.</p>` : ''}
     ${api ? `<p class="note" style="margin-top:10px">Automate it: the same file is at <span class="mono">GET /${esc(api.split('?')[0])}</span>. <button class="copy" type="button" data-copy="${esc(api)}">${icon('copy', 14)}<span>Copy link</span></button></p>` : ''}`;
 }
 
@@ -1570,8 +1570,8 @@ function renderChrome(d) {
   $('#brand-sys').textContent = `${d.system.name}, ${d.system.release}`;
   const [dot, label, text] = S.error || d.stale ? ['down', 'Offline', `Connection lost. Showing data from ${clock(d.timestamp)}.`]
     : d.source === 'live' ? ['live', 'Live', `Reading IBM i SQL services every ${span(d.integrations?.intervalMs || 15000)}.`]
-      : d.integrations?.simulated ? ['demo', 'Demo', d.scenarioNote || 'Simulated in your browser. Run Lookout with your IBM i details for live data.']
-        : ['demo', 'Demo', 'The Lookout server has no IBM i details yet. Add them to .env to see live data.'];
+      : d.integrations?.simulated ? ['demo', 'Demo', d.scenarioNote || 'Simulated in your browser. Run Eye for i with your IBM i details for live data.']
+        : ['demo', 'Demo', 'The Eye for i server has no IBM i details yet. Add them to .env to see live data.'];
   const pill = $('#source-pill');
   pill.className = `source-pill ${dot}`;
   pill.innerHTML = `<span class="dot ${dot}"></span>${esc(label)}`;
@@ -1581,7 +1581,7 @@ function renderChrome(d) {
   $('#updated').textContent = S.paused ? `Paused at ${clock(d.timestamp)}` : `Updated ${clock(d.timestamp)}`;
   refreshBar();
   const firing = d.alerts.firing.length;
-  document.title = firing ? `(${firing}) ${d.system.name} – Lookout` : `${d.system.name} – Lookout`;
+  document.title = firing ? `(${firing}) ${d.system.name} – Eye for i` : `${d.system.name} – Eye for i`;
 }
 
 // A thin bar under the header fills over the refresh interval and restarts on every update, so live or
@@ -1611,7 +1611,7 @@ new MutationObserver(() => { cancelAnimationFrame(stackRaf); stackRaf = requestA
 function render() {
   const banner = $('#banner');
   const d = S.data;
-  const msg = S.error || (d?.stale ? `Lookout can’t reach ${d.system.name}. ${d.health.lastError?.message || ''}` : '');
+  const msg = S.error || (d?.stale ? `Eye for i can’t reach ${d.system.name}. ${d.health.lastError?.message || ''}` : '');
   const partial = d && !msg ? Object.keys(d.health?.queryErrors || {}).filter((k) => k !== 'system') : [];
   banner.hidden = !msg && !partial.length;
   banner.classList.toggle('info', !msg && partial.length > 0);

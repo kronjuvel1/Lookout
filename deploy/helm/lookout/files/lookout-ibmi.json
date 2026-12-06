@@ -1,6 +1,6 @@
 {
   "uid": "lookout-ibmi",
-  "title": "Lookout: IBM i",
+  "title": "Eye for i: IBM i",
   "tags": [
     "ibmi",
     "lookout"
@@ -772,7 +772,7 @@
     {
       "id": 101,
       "type": "row",
-      "title": "Lookout collector",
+      "title": "Eye for i collector",
       "gridPos": {
         "x": 0,
         "y": 29,

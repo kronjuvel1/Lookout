@@ -1,4 +1,4 @@
-// Sign-in for Lookout: scrypt password hashes, HMAC-signed session cookies, a login rate limit.
+// Sign-in for Eye for i: scrypt password hashes, HMAC-signed session cookies, a login rate limit.
 // Users come from LOOKOUT_USERS:  name=s1.<salt>.<hash>,name2=s1.<salt>.<hash>
 // Create a line with:  npm run add-user -- <name>
 import { scrypt as scryptCb, randomBytes, timingSafeEqual, createHmac } from 'node:crypto';

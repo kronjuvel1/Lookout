@@ -1,4 +1,4 @@
-# Lookout on AWS
+# Eye for i on AWS
 
 How the cloud environment is built, and how to bring it up and tear it down. The decisions behind it are in [docs/adr](adr/README.md); what it costs is in [cost.md](cost.md).
 
@@ -26,7 +26,7 @@ flowchart TB
           prom["Prometheus"] --> am["Alertmanager"]
           graf["Grafana"]
         end
-        lk["Lookout<br/>1 replica, read-only FS,<br/>NetworkPolicy"]
+        lk["Eye for i<br/>1 replica, read-only FS,<br/>NetworkPolicy"]
       end
     end
     sm["Secrets Manager<br/>lookout/demo/*"]
@@ -48,7 +48,7 @@ flowchart TB
 |---|---|---|
 | Infrastructure | Terraform (OpenTofu works too) | `infra/terraform` |
 | Cluster add-ons and apps | Argo CD, app of apps | `deploy/argocd`, `deploy/environments/demo` |
-| Lookout | Helm chart | `deploy/helm/lookout` |
+| Eye for i | Helm chart | `deploy/helm/lookout` |
 | Office server | Ansible + Docker Compose | `ansible/`, `compose.office.yml` |
 | CI | GitHub Actions | `.github/workflows/platform.yml`, `ci.yml` |
 
