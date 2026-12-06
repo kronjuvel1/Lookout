@@ -1,6 +1,6 @@
 // Demo data source.
 // Produces snapshots in exactly the same shape as a live IBM i collection, plus a day of
-// back-filled history, so Lookout works on static hosting with no IBM i attached.
+// back-filled history, so Eye for i works on static hosting with no IBM i attached.
 // The server uses it too when no IBM i is configured.
 
 const rand = (min, max) => min + Math.random() * (max - min);
@@ -267,7 +267,7 @@ export function createDemo(scenarioKey = 'incident', system = null) {
         hiStart = null;
       }
     }
-    resolved.push({ key: 'IBMiDown|o', name: 'IBMiDown', severity: 'critical', labels: {}, summary: 'Lookout could not read from the IBM i for 3 minutes.', since: outageAt, startsAt: outageAt + 30e3, endsAt: outageAt + 3 * MIN, state: 'resolved' });
+    resolved.push({ key: 'IBMiDown|o', name: 'IBMiDown', severity: 'critical', labels: {}, summary: 'Eye for i could not read from the IBM i for 3 minutes.', since: outageAt, startsAt: outageAt + 30e3, endsAt: outageAt + 3 * MIN, state: 'resolved' });
     resolved.push({ key: 'IBMiJobInMSGW|r', name: 'IBMiJobInMSGW', severity: 'warning', labels: { job: '417903/FINOPS/APCHECKS', subsystem: 'QBATCH' }, summary: 'APCHECKS was stopped and waiting on a message.', since: msgwFrom, startsAt: msgwFrom + 5 * MIN, endsAt: msgwTo, state: 'resolved' });
     resolved.sort((a, b) => b.endsAt - a.endsAt);
 

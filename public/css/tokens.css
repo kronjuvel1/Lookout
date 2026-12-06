@@ -1,8 +1,8 @@
 /*
-  Lookout design tokens, shared by the landing page, the dashboard and sign-in. Loaded right after base.css.
+  Eye for i design tokens, shared by the landing page, the dashboard and sign-in. Loaded right after base.css.
     Type       IBM Plex Sans and IBM Plex Mono (self-hosted, SIL OFL): at home next to Navigator for i and the HMC,
                with true tabular figures; Plex Mono for job names, message IDs, libraries and commands.
-    Colour     cool neutral grays; the Lookout blue from the logo marks links, the current selection and the one
+    Colour     cool neutral grays; the brand blue marks links, the current selection and the one
                primary action; red, amber and green are reserved for state.
     Readable   every text colour passes WCAG AA (4.5:1) on the surfaces it sits on, in light and dark.
 */
@@ -38,9 +38,9 @@
   --fill: light-dark(#eceef2, #24262d);
   --fill-2: light-dark(rgb(236 238 242 / .55), rgb(36 38 45 / .55));
 
-  /* Lookout accent, from the logo's blue */
-  --accent: light-dark(#3b5bdb, #8ea6ff);          /* as text: 5.5:1 / 8.4:1 */
-  --accent-fill: light-dark(#3b5bdb, #3d63dd);     /* under white text: 5.7:1 / 5.2:1 */
+  /* Eye for i accent: the brand blue from the landing page */
+  --accent: light-dark(#3a55e0, #8aa4ff);          /* as text: 5.6:1 / 8.3:1 */
+  --accent-fill: #3f5ef5;                          /* under white text: 5.0:1 */
   --primary: var(--accent-fill);
   --primary-fg: #ffffff;
   --ring: var(--accent);
@@ -64,7 +64,7 @@
   --gray: light-dark(#9ea1a8, #6b6f78);
   --tint-red: light-dark(#fdf0f0, rgb(248 113 113 / .12));
   --tint-orange: light-dark(#fdf6e7, rgb(251 191 36 / .11));
-  --tint-blue: light-dark(#eef2ff, rgb(142 166 255 / .12));
+  --tint-blue: light-dark(#eef1ff, rgb(138 164 255 / .12));
   --tint-green: light-dark(#effaf3, rgb(74 222 128 / .11));
 
   /* Depth: hairlines first, shadow only for things that float */
@@ -93,3 +93,7 @@ body { background: var(--bg); color: var(--label); font: 14px/1.5 var(--text); l
 .skip-link { background: var(--accent-fill); color: #fff; border-radius: 6px; }
 .skip-link:focus { outline: 2px solid var(--label); }
 a { color: var(--accent); }
+
+/* The logo is black; in dark mode it turns white. */
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) img[src$="logo.svg"] { filter: invert(1); } }
+:root[data-theme=dark] img[src$="logo.svg"] { filter: invert(1); }

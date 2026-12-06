@@ -1,7 +1,7 @@
 apiVersion: 1
 providers:
   - name: lookout
-    folder: Lookout
+    folder: Eye for i
     type: file
     disableDeletion: false
     allowUiUpdates: true

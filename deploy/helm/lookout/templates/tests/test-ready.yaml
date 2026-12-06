@@ -20,7 +20,7 @@ spec:
     seccompProfile: { type: RuntimeDefault }
   containers:
     - name: check
-      # The Lookout image has Node, so the test needs no extra image.
+      # The Eye for i image has Node, so the test needs no extra image.
       image: {{ include "lookout.image" . }}
       imagePullPolicy: {{ .Values.image.pullPolicy }}
       securityContext:

@@ -1,10 +1,10 @@
-# Lookout for the office: one always-on server, HTTPS, sign-in required.
+# Eye for i for the office: one always-on server, HTTPS, sign-in required.
 #
 #   1. cp .env.example .env   then fill in: IBM i details, LOOKOUT_USERS, SESSION_SECRET,
 #                             LOOKOUT_HOSTNAME and GRAFANA_ADMIN_PASSWORD
 #   2. docker compose -f compose.office.yml up -d --build
 #
-# Open to the office network:  https://LOOKOUT_HOSTNAME  (Lookout)
+# Open to the office network:  https://LOOKOUT_HOSTNAME  (Eye for i)
 #                              https://LOOKOUT_HOSTNAME/grafana  (Grafana, own sign-in)
 # On the server only:          Prometheus 127.0.0.1:9090, Alertmanager 127.0.0.1:9093
 name: lookout-office

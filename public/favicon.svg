@@ -1,23 +1,24 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Lookout">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Eye for i">
+  <!-- The browser-tab version of the logo: the same barred eye, held open, with five heavier bars so it
+       still reads at 16 px. White in a dark browser theme. -->
   <defs>
-    <linearGradient id="lk-bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#3D9BFF"/>
-      <stop offset="1" stop-color="#4338E0"/>
-    </linearGradient>
-    <linearGradient id="lk-sweep" gradientUnits="userSpaceOnUse" x1="209.2" y1="175.0" x2="353.7" y2="174.0">
-      <stop offset="0" stop-color="#fff" stop-opacity="0"/>
-      <stop offset="1" stop-color="#fff" stop-opacity=".6"/>
-    </linearGradient>
-    <radialGradient id="lk-shine" cx=".5" cy="0" r="1">
-      <stop offset="0" stop-color="#fff" stop-opacity=".2"/>
-      <stop offset=".55" stop-color="#fff" stop-opacity="0"/>
-    </radialGradient>
+    <mask id="efi-bars" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+      <g fill="#fff">
+        <rect x="0" y="80" width="512" height="56"/>
+        <rect x="0" y="160" width="512" height="56"/>
+        <rect x="0" y="228" width="512" height="56"/>
+        <rect x="0" y="296" width="512" height="56"/>
+        <rect x="0" y="376" width="512" height="56"/>
+      </g>
+      <circle cx="300" cy="208" r="34" fill="#000"/>
+    </mask>
   </defs>
-  <rect width="512" height="512" rx="114" fill="url(#lk-bg)"/>
-  <rect width="512" height="512" rx="114" fill="url(#lk-shine)"/>
-  <circle cx="256" cy="256" r="170" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="30"/>
-  <path d="M256 256 L197.9 96.3 A170 170 0 0 1 386.2 146.7 Z" fill="url(#lk-sweep)"/>
-  <line x1="256" y1="256" x2="386.2" y2="146.7" stroke="#fff" stroke-width="40" stroke-linecap="round"/>
-  <circle cx="301.0" cy="144.7" r="30" fill="#fff"/>
-  <circle cx="256" cy="256" r="36" fill="#fff"/>
+  <style>
+    .ink { fill: #000; stroke: #000; }
+    @media (prefers-color-scheme: dark) { .ink { fill: #fff; stroke: #fff; } }
+  </style>
+  <g mask="url(#efi-bars)" class="ink">
+    <path d="M20 256 Q256 -10 492 256 Q256 522 20 256 Z" fill="none" stroke-width="52" stroke-linejoin="round"/>
+    <circle cx="256" cy="256" r="112" stroke="none"/>
+  </g>
 </svg>

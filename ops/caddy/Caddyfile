@@ -1,4 +1,4 @@
-# Lookout office deployment: HTTPS in front of Lookout and Grafana.
+# Eye for i office deployment: HTTPS in front of Eye for i and Grafana.
 # LOOKOUT_HOSTNAME and LOOKOUT_TLS come from .env (see compose.office.yml).
 
 # Browsers send no server name (SNI) when you open an IP address, so tell Caddy which
@@ -18,7 +18,7 @@
 		-Server
 	}
 
-	# Prometheus scrapes Lookout inside Docker, so metrics never need to leave it.
+	# Prometheus scrapes Eye for i inside Docker, so metrics never need to leave it.
 	respond /metrics 404
 
 	# Grafana keeps its own sign-in.
@@ -26,7 +26,7 @@
 		reverse_proxy grafana:3000
 	}
 
-	# Everything else is Lookout, which asks for its own sign-in.
+	# Everything else is Eye for i, which asks for its own sign-in.
 	handle {
 		reverse_proxy lookout:8080
 	}

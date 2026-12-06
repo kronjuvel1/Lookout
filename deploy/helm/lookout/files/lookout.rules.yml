@@ -1,4 +1,4 @@
-# Alert rules for IBM i, scraped from Lookout's /metrics.
+# Alert rules for IBM i, scraped from Eye for i's /metrics.
 # The IBMi* rules mirror public/js/rules.js, so the dashboard and Prometheus agree.
 groups:
   - name: lookout-recording
@@ -22,7 +22,7 @@ groups:
         for: 30s
         labels: { severity: critical }
         annotations:
-          summary: Lookout cannot read from the IBM i.
+          summary: Eye for i cannot read from the IBM i.
           runbook_url: https://github.com/kronjuvel1/lookout#ibmidown
 
       - alert: LookoutNotScraped
@@ -30,7 +30,7 @@ groups:
         for: 2m
         labels: { severity: critical }
         annotations:
-          summary: Prometheus cannot scrape Lookout. Check that the container is running.
+          summary: Prometheus cannot scrape Eye for i. Check that the container is running.
 
       - alert: IBMiInquiryWaiting
         expr: ibmi_message_waiting_reply > 0

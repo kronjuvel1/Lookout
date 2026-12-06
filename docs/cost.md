@@ -10,7 +10,7 @@ The demo environment is built to be **created for a demo and destroyed after it*
 | Worker nodes | EC2 per instance-hour | Spot `t3.medium`/`t3a.medium`, 1–3 nodes. Two instance types make Spot capacity easier to get |
 | NAT gateway | Per hour plus per GB processed | One shared gateway (ADR 0006) |
 | EBS volumes | Per GB-month | gp3 (cheaper than gp2): 20 GiB Prometheus, 2 GiB Grafana, node root disks |
-| Network load balancer | None created by default | Reach Lookout with `kubectl port-forward` |
+| Network load balancer | None created by default | Reach Eye for i with `kubectl port-forward` |
 | CloudWatch Logs | Per GB ingested and stored | 30-day retention on control-plane and VPC flow logs. The `audit` log is the largest; turn some log types off if cost matters more than the audit trail |
 | KMS | Per key-month plus requests | One key for the environment, one for Terraform state |
 | Secrets Manager | Per secret-month | Two secrets |

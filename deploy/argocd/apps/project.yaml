@@ -1,4 +1,4 @@
-# Everything Lookout runs is limited to these sources and namespaces.
+# Everything Eye for i runs is limited to these sources and namespaces.
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:
@@ -7,7 +7,7 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "-10"
 spec:
-  description: Lookout and the platform it needs
+  description: Eye for i and the platform it needs
   sourceRepos:
     - https://github.com/kronjuvel1/lookout.git
     - https://charts.external-secrets.io

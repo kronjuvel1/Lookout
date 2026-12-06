@@ -1,7 +1,7 @@
-Lookout {{ .Chart.AppVersion }} is installed as {{ include "lookout.fullname" . }} in {{ .Release.Namespace }}.
+Eye for i {{ .Chart.AppVersion }} is installed as {{ include "lookout.fullname" . }} in {{ .Release.Namespace }}.
 {{- if not (include "lookout.ibmiSecret" .) }}
 
-No IBM i secret is set, so Lookout is running on DEMO data.
+No IBM i secret is set, so Eye for i is running on DEMO data.
 Set ibmi.existingSecret, or externalSecret.enabled=true, to connect to a real IBM i.
 {{- end }}
 {{- if and .Values.ingress.enabled (not (include "lookout.authSecret" .)) }}

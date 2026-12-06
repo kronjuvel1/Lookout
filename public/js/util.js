@@ -37,7 +37,7 @@ export const cpuTime = (msv) => {
 export const THRESHOLDS = { cpu: [70, 85], asp: [80, 90], disk: [85, 92] };
 export const level = (v, [w, c]) => (v >= c ? 'critical' : v >= w ? 'warning' : 'ok');
 
-// Line icons drawn for Lookout. 20x20 grid, stroked with currentColor.
+// Line icons drawn for Eye for i. 20x20 grid, stroked with currentColor.
 const P = {
   overview: '<rect x="3" y="3" width="6" height="6" rx="1.6"/><rect x="11" y="3" width="6" height="6" rx="1.6"/><rect x="3" y="11" width="6" height="6" rx="1.6"/><rect x="11" y="11" width="6" height="6" rx="1.6"/>',
   alerts: '<path d="M10 3.2a4.6 4.6 0 0 0-4.6 4.6v2.7L4 13.4h12l-1.4-2.9V7.8A4.6 4.6 0 0 0 10 3.2Z"/><path d="M8.2 15.6a1.9 1.9 0 0 0 3.6 0"/>',
