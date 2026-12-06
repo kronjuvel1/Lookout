@@ -16,4 +16,4 @@ But a failing readiness probe removes the pod from its Service. If the IBM i goe
 
 ## Consequences
 
-A Eye for i pod that cannot reach the IBM i stays in the Service and shows the problem. A Eye for i pod that is wedged (event loop stuck, HTTP not answering) is restarted by the liveness probe.
+An Eye for i pod that cannot reach the IBM i stays in the Service and shows the problem. An Eye for i pod that is wedged (event loop stuck, HTTP not answering) is restarted by the liveness probe.
