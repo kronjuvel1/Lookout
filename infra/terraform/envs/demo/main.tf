@@ -1,4 +1,4 @@
-# Eye for i "demo" environment: a small, cheap EKS cluster that runs Eye for i, its
+# Lookout "demo" environment: a small, cheap EKS cluster that runs Lookout, its
 # monitoring stack and Argo CD. Bring it up for demos, tear it down after:
 #   terraform apply   ...   terraform destroy
 # See docs/cloud.md for the full walkthrough and docs/cost.md for what it costs.
@@ -127,7 +127,7 @@ module "lookout_secrets" {
   name   = local.name
   region = data.aws_region.current.region
   secrets = {
-    "lookout/${var.environment}/ibmi"    = "Eye for i: IBMI_HOST, IBMI_USER, IBMI_PASSWORD, LOOKOUT_USERS, SESSION_SECRET"
+    "lookout/${var.environment}/ibmi"    = "Lookout: IBMI_HOST, IBMI_USER, IBMI_PASSWORD, LOOKOUT_USERS, SESSION_SECRET"
     "lookout/${var.environment}/grafana" = "Grafana admin: admin-user, admin-password"
   }
   kms_key_arn       = aws_kms_key.platform.arn

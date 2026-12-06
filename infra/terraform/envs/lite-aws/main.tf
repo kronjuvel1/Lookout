@@ -1,4 +1,4 @@
-# Eye for i "lite" on AWS: one EC2 instance running k3s, no EKS and no NAT gateway.
+# Lookout "lite" on AWS: one EC2 instance running k3s, no EKS and no NAT gateway.
 # On an account created after 15 July 2025, the instance types allowed here are marked
 # free-tier eligible and are paid from your Free Tier credits (docs/lite.md).
 
@@ -58,7 +58,7 @@ resource "aws_route_table_association" "public" {
 
 resource "aws_security_group" "this" {
   name_prefix = "${local.name}-"
-  description = "Eye for i lite: public web, admin-only Kubernetes API"
+  description = "Lookout lite: public web, admin-only Kubernetes API"
   vpc_id      = aws_vpc.this.id
   tags        = { Name = local.name }
 }

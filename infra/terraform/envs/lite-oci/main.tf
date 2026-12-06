@@ -1,4 +1,4 @@
-# Eye for i "lite" on Oracle Cloud Always Free: one Ampere A1 (Arm) VM running k3s.
+# Lookout "lite" on Oracle Cloud Always Free: one Ampere A1 (Arm) VM running k3s.
 # Everything on it is installed from Git by deploy/lite/bootstrap.sh.
 # Stay inside the Always Free limits (docs/lite.md) and this costs nothing.
 
@@ -60,7 +60,7 @@ resource "oci_core_security_list" "this" {
     protocol    = "all"
   }
 
-  # The public website: Eye for i and Grafana through Traefik, plus Let's Encrypt's HTTP check.
+  # The public website: Lookout and Grafana through Traefik, plus Let's Encrypt's HTTP check.
   dynamic "ingress_security_rules" {
     for_each = [80, 443]
     content {

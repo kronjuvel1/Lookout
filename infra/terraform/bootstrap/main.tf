@@ -32,7 +32,7 @@ data "aws_caller_identity" "current" {}
 
 resource "aws_kms_key" "state" {
   #checkov:skip=CKV2_AWS_64:Uses AWS's default key policy (account root), which delegates access to IAM policies.
-  description             = "Eye for i Terraform state"
+  description             = "Lookout Terraform state"
   enable_key_rotation     = true
   deletion_window_in_days = 30
 }
