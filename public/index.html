@@ -9,7 +9,7 @@
   <meta name="description" content="Eye for i turns IBM i readings into decisions: which job is stuck, who needs to answer QSYSOPR, and when storage runs out. Read-only, open source, with Prometheus, Grafana and Excel reports.">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Eye for i · Observability for IBM i">
-  <meta property="og:description" content="See trouble coming on your IBM i. Live jobs, messages, storage and alerts, with Prometheus, Grafana and Excel reports.">
+  <meta property="og:description" content="Observability for IBM i. Live jobs, messages, storage and alerts, with Prometheus, Grafana and Excel reports.">
   <meta property="og:image" content="https://lookout-one-pi.vercel.app/img/og.png">
   <meta property="og:url" content="https://lookout-one-pi.vercel.app/">
   <meta name="twitter:card" content="summary_large_image">
@@ -39,13 +39,21 @@
     <section class="hero" id="hero">
       <div class="rings" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
       <div class="wrap hero-copy">
-        <p class="eyebrow"><img src="img/logo.svg" alt="" width="18" height="18"><span>Eye for i</span><em>Observability for IBM i</em></p>
-        <h1 id="hero-title">See trouble coming on your&nbsp;IBM&nbsp;i.</h1>
+        <!-- The logo, inline so its blink and the blink of the dot on the "i" share one clock. -->
+        <svg class="hero-icon" id="hero-icon" viewBox="0 0 512 512" aria-hidden="true">
+          <defs>
+            <mask id="hero-bars" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+              <g fill="#fff"><rect y="117" width="512" height="22"/><rect y="149" width="512" height="22"/><rect y="181" width="512" height="22"/><rect y="213" width="512" height="22"/><rect y="245" width="512" height="22"/><rect y="277" width="512" height="22"/><rect y="309" width="512" height="22"/><rect y="341" width="512" height="22"/><rect y="373" width="512" height="22"/></g>
+              <circle cx="294" cy="218" r="26" fill="#000"/>
+            </mask>
+          </defs>
+          <g class="blink"><g mask="url(#hero-bars)" fill="currentColor"><path d="M32 256 Q256 8 480 256 Q256 504 32 256 Z" fill="none" stroke="currentColor" stroke-width="34" stroke-linejoin="round"/><circle cx="256" cy="256" r="94"/></g></g>
+        </svg>
+        <h1 id="hero-title" aria-label="Eye for i"><span class="title-ink" aria-hidden="true">Eye for <span class="i">&#x131;<span class="tittle"></span></span></span></h1>
         <p class="rotator">
           <span class="sr">Know the moment a job stops on a message, the system ASP starts to fill, an operator needs to reply, the nightly batch runs long, or a subsystem goes down.</span>
           <span aria-hidden="true">Know the moment <span class="rot-box" id="rot-box"><span class="rot-word" id="rot-word">a job stops on a message.</span></span></span>
         </p>
-        <p class="lede">Eye for i turns what QSYS2 already knows into decisions: which job is holding everyone up, who needs to answer QSYSOPR, and when the system ASP will run out.</p>
         <div class="ctas">
           <a class="btn pill primary large" href="app" data-enter>Open the live demo <svg class="ic" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h11M11 5.5 15.5 10 11 14.5"/></svg></a>
           <a class="btn pill ghost large" href="https://github.com/kronjuvel1/lookout">View on GitHub</a>
@@ -119,7 +127,6 @@
     <section class="block" id="capabilities" aria-labelledby="caps-title">
       <div class="wrap">
         <div class="head">
-          <p class="kicker-text">Capabilities</p>
           <h2 id="caps-title">Answers before anyone has to&nbsp;ask.</h2>
           <p>Each area turns a reading from the system’s own SQL services into the next step: who to call, what to answer, when to order disk.</p>
         </div>
@@ -196,7 +203,6 @@ ibmi_active_jobs 249</pre>
     <section class="block day" id="day" aria-labelledby="day-title">
       <div class="wrap">
         <div class="head">
-          <p class="kicker-text">A day on PROD01</p>
           <h2 id="day-title">Twenty-four hours, as Eye for i saw&nbsp;them.</h2>
           <p>Scroll through yesterday on the demo partition. Every number here is the same data the dashboard and the Excel report use.</p>
         </div>
@@ -232,7 +238,6 @@ ibmi_active_jobs 249</pre>
     <section class="block" id="features" aria-labelledby="features-title">
       <div class="wrap">
         <div class="head">
-          <p class="kicker-text">Features</p>
           <h2 id="features-title">Everything an operator checks, without opening a 5250&nbsp;session.</h2>
           <p>The same information you would look up by hand, read every few seconds. You only hear about what needs you.</p>
         </div>
@@ -274,7 +279,6 @@ ibmi_active_jobs 249</pre>
     <section class="block reports" id="reports" aria-labelledby="reports-title">
       <div class="wrap reports-grid">
         <div class="reports-copy">
-          <p class="kicker-text">Reports</p>
           <h2 id="reports-title">The weekly review, already&nbsp;written.</h2>
           <p>Choose a range, set the interval, and export. You get an overview with formulas, one sheet per day with its own charts, and every interval in one table. Or a CSV, if that is what your tools want.</p>
           <ul class="ticks"><li>Native Excel charts and formulas, not pictures</li><li>Cells over the alert thresholds highlighted</li><li>Whole days in your time zone, daylight saving included</li></ul>
@@ -294,7 +298,6 @@ ibmi_active_jobs 249</pre>
     <section class="block arch" id="architecture" aria-labelledby="arch-title">
       <div class="wrap">
         <div class="head">
-          <p class="kicker-text">How it works</p>
           <h2 id="arch-title">One direction, read‑only the whole&nbsp;way.</h2>
           <p>How a reading gets from the IBM i to your screen, and why it can never change anything on the way.</p>
         </div>
