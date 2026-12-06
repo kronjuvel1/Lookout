@@ -372,7 +372,7 @@ jobs:
       - name: Skip without an API key
         id: key
         run: echo "present=$([ -n "$INFRACOST_API_KEY" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-      - uses: infracost/actions/setup@a5783eb98adc93aa7a0049fce0abb06fdd30770a # v5.0.1
+      - uses: infracost/actions/setup@57439dfedd082925ec2ea437469312b772518f17 # v5.0.2
         if: steps.key.outputs.present == 'true'
         with:
           api-key: ${{ secrets.INFRACOST_API_KEY }}
