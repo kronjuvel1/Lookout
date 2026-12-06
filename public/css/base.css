@@ -71,11 +71,11 @@ button, input, select, textarea { font: inherit; color: inherit; letter-spacing:
 a { color: var(--blue); text-decoration: none; }
 a:hover { text-decoration: underline; }
 img, svg { display: block; }
-:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 8px; }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: var(--r-ctl); }
 [hidden] { display: none !important; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
 /* Skip link: off-screen until focused, then a visible chip at top-left for keyboard users. */
-.skip-link { position: fixed; top: 10px; left: 10px; z-index: 100; transform: translateY(-150%); background: var(--accent-fill); color: #fff; padding: 9px 14px; border-radius: 10px; font-size: 14px; font-weight: 600; text-decoration: none; box-shadow: 0 6px 20px rgba(0,0,0,.25); transition: transform .15s ease; }
+.skip-link { position: fixed; top: 10px; left: 10px; z-index: 100; transform: translateY(-150%); background: var(--accent-fill); color: #fff; padding: 9px 14px; border-radius: var(--r-card); font-size: 14px; font-weight: 600; text-decoration: none; box-shadow: 0 6px 20px rgba(0,0,0,.25); transition: transform .15s ease; }
 .skip-link:focus { transform: translateY(0); outline: 2px solid var(--label); outline-offset: 2px; }
 #content:focus { outline: none; }
 .mono { font-family: var(--mono); font-size: .9em; letter-spacing: 0; }
@@ -85,7 +85,7 @@ img, svg { display: block; }
 
 /* Buttons */
 .btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 0 16px; border: 0; border-radius: 999px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 0 16px; border: 0; border-radius: var(--r-ctl);
   font-size: 14px; font-weight: 600; cursor: pointer; text-decoration: none !important; white-space: nowrap;
   transition: transform .15s var(--ease), background-color .15s, box-shadow .15s, opacity .15s;
 }
@@ -101,14 +101,14 @@ img, svg { display: block; }
 /* Appearance menu (shared) */
 .menu-wrap { position: relative; }
 .menu {
-  position: absolute; right: 0; top: calc(100% + 8px); z-index: 50; min-width: 200px; padding: 6px; border-radius: 14px;
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 50; min-width: 200px; padding: 6px; border-radius: var(--r-card);
   background: color-mix(in srgb, var(--elevated) 86%, transparent); backdrop-filter: saturate(180%) blur(24px); -webkit-backdrop-filter: saturate(180%) blur(24px);
   box-shadow: 0 0 0 .5px var(--sep-strong), var(--shadow-lg); transform-origin: top right;
 }
 .menu[hidden] { display: none; }
 .menu p { margin: 4px 10px 6px; font-size: 12px; font-weight: 600; color: var(--label-2); }
 .menu button {
-  all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; height: 34px; padding: 0 10px; border-radius: 8px;
+  all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; height: 34px; padding: 0 10px; border-radius: var(--r-card);
   font-size: 14px; cursor: pointer;
 }
 .menu button:hover, .menu button:focus-visible { background: var(--blue); color: #fff; outline: none; }

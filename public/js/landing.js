@@ -46,12 +46,16 @@ function countUp(el, delay = 0) {
 
 // ---------- hero ----------
 const PHRASES = ['a job stops on a message.', 'the system ASP starts to fill.', 'an operator needs to reply.', 'the nightly batch runs long.', 'a subsystem goes down.'];
+if (!motion) $('#hero').classList.add('live');
 if (motion) {
-  const title = window.SplitText.create('#hero-title', { type: 'words', wordsClass: 'w' });
+  // The name draws itself in nine bars, like the ones cut through the eye, while it rises into place.
+  // Once it is solid, the eye and the dot on the "i" start blinking together.
   gsap.timeline({ defaults: { ease: 'power3.out' } })
-    .from('.hero .eyebrow', { y: 10, opacity: 0, duration: 0.6 })
-    .from(title.words, { y: 24, opacity: 0, filter: 'blur(12px)', stagger: 0.06, duration: 0.9 }, '-=0.35')
-    .from(['.hero .rotator', '.hero .lede', '.hero .ctas', '.hero .trust'], { y: 14, opacity: 0, filter: 'blur(6px)', stagger: 0.08, duration: 0.7 }, '-=0.55')
+    .from('#hero-icon', { y: 12, opacity: 0, scale: 0.9, filter: 'blur(10px)', duration: 0.8, clearProps: 'filter' })
+    .fromTo('#hero-title .title-ink', { '--fill': '0%', y: 18 }, { '--fill': '100%', y: 0, duration: 1.1, ease: 'expo.out' }, '-=0.45')
+    .fromTo('#hero-title .tittle', { scale: 0 }, { scale: 1, duration: 0.5, ease: 'back.out(3)', clearProps: 'transform' }, '-=0.35')
+    .add(() => $('#hero').classList.add('live'))
+    .from(['.hero .rotator', '.hero .ctas', '.hero .trust'], { y: 14, opacity: 0, filter: 'blur(6px)', stagger: 0.08, duration: 0.7 }, '-=0.55')
     .from('#window', { y: 60, opacity: 0, rotateX: 14, filter: 'blur(10px)', duration: 1.2, transformPerspective: 1600, clearProps: 'filter' }, '-=0.5')
     .from('.float', { y: 30, opacity: 0, filter: 'blur(8px)', stagger: 0.09, duration: 0.9, clearProps: 'filter' }, '-=0.8')
     .from('.stats li', { y: 16, opacity: 0, stagger: 0.06, duration: 0.6 }, '-=0.6')
@@ -364,9 +368,8 @@ if (motion) {
   const rise = (targets, trigger, extra = {}) => gsap.from(targets, { y: 24, opacity: 0, filter: 'blur(8px)', duration: 0.8, ease: 'power3.out', stagger: 0.07, clearProps: 'filter', scrollTrigger: { trigger, start: 'top 85%' }, ...extra });
   for (const head of $$('.head')) {
     const words = window.SplitText.create($('h2', head), { type: 'words', wordsClass: 'w' });
-    rise($('.kicker-text', head), head);
     gsap.from(words.words, { y: 18, opacity: 0, filter: 'blur(10px)', stagger: 0.04, duration: 0.8, ease: 'power3.out', scrollTrigger: { trigger: head, start: 'top 85%' } });
-    if ($('p:not(.kicker-text)', head)) rise($('p:not(.kicker-text)', head), head, { delay: 0.25 });
+    if ($('p', head)) rise($('p', head), head, { delay: 0.25 });
   }
   gsap.set('.feature', { y: 30, opacity: 0 });
   ST.batch('.feature', { start: 'top 92%', onEnter: (batch) => gsap.to(batch, { y: 0, opacity: 1, stagger: 0.08, duration: 0.8, ease: 'power3.out', overwrite: true }) });
@@ -378,7 +381,7 @@ if (motion) {
   rise('.arch-col', '#architecture .arch-flow');
   rise('.step', '#steps');
   rise(['.closing-icon', '.closing h2', '.closing p', '.closing .ctas'], '.closing');
-  rise(['.reports-copy .kicker-text', '.reports-copy h2', '.reports-copy > p:not(.kicker-text)', '.reports-copy .ticks', '.reports-copy .btn'], '#reports');
+  rise(['.reports-copy h2', '.reports-copy > p', '.reports-copy .ticks', '.reports-copy .btn'], '#reports');
   gsap.from('#sheet', { opacity: 0, filter: 'blur(10px)', duration: 1, ease: 'power3.out', clearProps: 'filter', scrollTrigger: { trigger: '#reports', start: 'top 78%' } });
 }
 // A soft light follows the pointer across feature cards.

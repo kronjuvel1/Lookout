@@ -1,15 +1,14 @@
 /*
   Eye for i design tokens, shared by the landing page, the dashboard and sign-in. Loaded right after base.css.
-    Type       IBM Plex Sans and IBM Plex Mono (self-hosted, SIL OFL): at home next to Navigator for i and the HMC,
-               with true tabular figures; Plex Mono for job names, message IDs, libraries and commands.
+    Type       Inter for text and IBM Plex Mono for job names, message IDs, libraries and commands
+               (both self-hosted, SIL OFL), on every page.
+    Corners    one scale: 2px bars, 4px controls, 8px cards and menus, 12px large previews.
+    Surfaces   flat: no gradients; hairlines first, shadow only for things that float.
     Colour     cool neutral grays; the brand blue marks links, the current selection and the one
                primary action; red, amber and green are reserved for state.
     Readable   every text colour passes WCAG AA (4.5:1) on the surfaces it sits on, in light and dark.
 */
-@font-face { font-family: 'IBM Plex Sans'; src: url('/fonts/IBMPlexSans-Regular-Latin1.woff2') format('woff2'); font-weight: 400; font-display: swap; }
-@font-face { font-family: 'IBM Plex Sans'; src: url('/fonts/IBMPlexSans-Medium-Latin1.woff2') format('woff2'); font-weight: 500; font-display: swap; }
-@font-face { font-family: 'IBM Plex Sans'; src: url('/fonts/IBMPlexSans-SemiBold-Latin1.woff2') format('woff2'); font-weight: 600; font-display: swap; }
-@font-face { font-family: 'IBM Plex Sans'; src: url('/fonts/IBMPlexSans-Bold-Latin1.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'Inter'; src: url('/fonts/Inter-Variable-Latin.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: 'IBM Plex Mono'; src: url('/fonts/IBMPlexMono-Regular-Latin1.woff2') format('woff2'); font-weight: 400; font-display: swap; }
 @font-face { font-family: 'IBM Plex Mono'; src: url('/fonts/IBMPlexMono-Medium-Latin1.woff2') format('woff2'); font-weight: 500; font-display: swap; }
 @font-face { font-family: 'IBM Plex Mono'; src: url('/fonts/IBMPlexMono-SemiBold-Latin1.woff2') format('woff2'); font-weight: 600 700; font-display: swap; }
@@ -75,13 +74,15 @@
   --ring-card: none;
 
   /* Type */
-  --text: 'IBM Plex Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --text: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   --display: var(--text);
   --rounded: var(--text);
   --mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  --r-card: 8px;
-  --r-ctl: 6px;
+  --r-bar: 2px;                                    /* thin bars and meters */
+  --r-ctl: 4px;                                    /* buttons, inputs, tags, nav items, badges */
+  --r-card: 8px;                                   /* cards, menus, popovers, notices */
+  --r-lg: 12px;                                    /* large framed previews on the landing page */
   --sb-w: 256px;
   --sb-rail: 56px;
   --page-x: clamp(16px, 3vw, 32px);
