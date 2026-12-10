@@ -304,7 +304,7 @@ jobs:
       - name: Grafana is public, read-only, and has the dashboard
         run: |
           for i in $(seq 30); do
-            out=$(curl -fsS -H "Host: grafana.$DOMAIN" "http://127.0.0.1/api/search?query=Eye%20for%20i" || true)
+            out=$(curl -fsS -H "Host: grafana.$DOMAIN" "http://127.0.0.1/api/search?query=Lookout%20for%20i" || true)
             echo "$out" | grep -q lookout-ibmi && { echo "anonymous viewer sees the Lookout for i dashboard"; exit 0; }
             sleep 10
           done
