@@ -381,7 +381,7 @@ tr.active td { background: var(--fill-2); }
 .consumers .who b { font-size: 13px; font-weight: 500; }
 .consumers .who span { font-size: 12px; color: var(--label-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #ov-cpu { height: 150px; }
-@media (max-width: 600px) { .consumers a { grid-template-columns: minmax(0, 1fr) 120px; } }
+@media (max-width: 600px) { .consumers a { grid-template-columns: 16px minmax(0, 1fr) 110px; } }
 
 /* ================= Overview, triage layout =================
    Top: resource health (wide) beside what is blocked on a person. Below: the triage feed (about 65%)
@@ -441,7 +441,7 @@ tr.active td { background: var(--fill-2); }
 .work-mini .tag { justify-self: end; }
 
 /* Context column */
-.context .consumers a { grid-template-columns: minmax(0, 1fr) 120px; }
+.context .consumers a { grid-template-columns: 16px minmax(0, 1fr) 120px; gap: 10px; }
 .times { font: 400 12px var(--text); color: var(--label-2); }
 .vitals-kv > li { min-height: 32px; padding: 6px 0; }
 
@@ -857,3 +857,54 @@ option, optgroup { background-color: var(--elevated); color: var(--label); }
 .rail-tip b { min-width: 18px; height: 18px; padding: 0 5px; display: inline-grid; place-items: center; border-radius: 3px; font: 600 11.5px/1 var(--mono); }
 .rail-tip b.critical { color: var(--red-text); background: color-mix(in srgb, var(--red) 18%, transparent); }
 .rail-tip b.warning { color: var(--orange-text); background: color-mix(in srgb, var(--orange) 18%, transparent); }
+
+/* ---- System context in the breadcrumb ------------------------------------------------------
+   The environment tag and the partition name sit at the start of every page, so it is always
+   clear which IBM i you are looking at. Environments are told apart by hue and by the word itself;
+   none of them use red, amber or green, which stay for operational state. */
+.ctx { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.env-tag { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: 4px; font: 600 10.5px/1 var(--mono); letter-spacing: .06em;
+  color: var(--label-2); background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--sep-strong); }
+.env-tag[hidden] { display: none; }
+.env-tag.env-prod { color: light-dark(#0e7490, #67e8f9); background: color-mix(in srgb, var(--cyan) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cyan) 38%, transparent); }
+.env-tag.env-uat { color: light-dark(#6d28d9, #c4b5fd); background: color-mix(in srgb, #8b5cf6 13%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, #8b5cf6 38%, transparent); }
+.env-tag.env-dr { color: light-dark(#1d4ed8, #93c5fd); background: color-mix(in srgb, #3b82f6 13%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, #3b82f6 38%, transparent); }
+.has-sys-pick #crumb-sys { display: none; }
+.sys-pick { display: inline-flex; }
+.sys-pick select { height: 26px; padding: 0 8px; border: 0; border-radius: var(--r-ctl); background-color: transparent; box-shadow: none; color: var(--label); font: 500 12.5px var(--mono); cursor: pointer; }
+.sys-pick select:hover { background-color: var(--hover); }
+.sys-pick select:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+
+/* ---- Updates: when, and whether they are paused ---------------------------------------------- */
+.toolbar .updated { font-size: 12px; color: var(--label-3); white-space: nowrap; margin-right: 2px; }
+.toolbar.is-paused .updated { color: var(--orange-text); }
+.toolbar.is-paused { box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--orange) 55%, transparent); }
+.live.paused { background: color-mix(in srgb, var(--orange) 9%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--orange) 32%, transparent); }
+.live.paused .pulse { background: var(--orange); }
+#pause[aria-pressed=true] { color: var(--orange-text); background: color-mix(in srgb, var(--orange) 12%, transparent); }
+@media (max-width: 1100px) { .toolbar .updated { display: none; } }
+@media (max-width: 760px) { .sys-pick { display: none; } .has-sys-pick #crumb-sys { display: none; } .crumbs #crumb-ctx { display: inline-flex; } }
+
+/* ---- Sidebar: quieter headings, a little more air between groups --------------------------- */
+.nav-head { color: var(--label-3); font-size: 11.5px; }
+.nav-head:hover { color: var(--label-2); }
+html:not(.sb-collapsed) .nav-group + .nav-group { margin-top: 10px; }
+
+/* ---- Overview refinements ------------------------------------------------------------------ */
+/* System ASP: a day of readings under the bar, and the forecast only when the fit supports one. */
+.asp-trend { display: block; height: 30px; margin: 8px 0 2px; }
+.asp-trend svg { display: block; width: 100%; height: 100%; }
+.trend-note { color: var(--label-3); }
+/* Needs attention: when it started and whether someone has it. */
+.attention .title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.attention .since { font-size: 11.5px; color: var(--label-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag.ack { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 4px; font: 500 11px/1 var(--text); color: var(--label-2); box-shadow: inset 0 0 0 1px var(--sep-strong); }
+/* The busiest jobs: ranked, the status beside the name when it is stuck, and one job opens in the side panel. */
+.consumers a { grid-template-columns: 16px minmax(0, 1fr) 124px; gap: 10px; }
+.consumers .rank { font: 500 11.5px var(--mono); color: var(--label-3); text-align: right; }
+.consumers .tag.st { display: inline-flex; align-items: center; vertical-align: 1px; margin-left: 4px; height: 17px; padding: 0 5px; border-radius: 3px; font: 600 10.5px/1 var(--mono); }
+.consumers .tag.st.crit { color: var(--red-text); background: color-mix(in srgb, var(--red) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--red) 34%, transparent); }
+.consumers .tag.st.warn { color: var(--orange-text); background: color-mix(in srgb, var(--orange) 10%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--orange) 30%, transparent); }
+.consumers a[data-insp].on { background: var(--fill); }
+@media (max-width: 760px) { .consumers a { grid-template-columns: 16px minmax(0, 1fr) 110px; gap: 8px; } }
+@media (max-width: 1180px) { .attention .end .since { margin-right: auto; margin-left: 10px; } }
