@@ -1,6 +1,6 @@
 # Set by deploy/lite/bootstrap.sh in the root Application. Defaults are for helm template.
 domain: lookout.example.com
-repoURL: https://github.com/kronjuvel1/lookout.git
+repoURL: https://github.com/kronjuvel1/eyefori.git
 targetRevision: main
 
 tls:
@@ -10,7 +10,7 @@ tls:
 
 # CI writes a sha-<commit> tag here (gitops-promote), like the demo environment.
 lookoutImage:
-  repository: ghcr.io/kronjuvel1/lookout
+  repository: ghcr.io/kronjuvel1/eyefori
   tag: latest
   pullPolicy: Always
 

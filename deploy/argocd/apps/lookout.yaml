@@ -10,7 +10,7 @@ metadata:
 spec:
   project: lookout
   source:
-    repoURL: https://github.com/kronjuvel1/lookout.git
+    repoURL: https://github.com/kronjuvel1/eyefori.git
     targetRevision: main
     path: deploy/helm/lookout
     helm:

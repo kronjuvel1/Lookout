@@ -18,7 +18,7 @@ spec:
         releaseName: monitoring
         valueFiles:
           - $values/deploy/environments/demo/monitoring-values.yaml
-    - repoURL: https://github.com/kronjuvel1/lookout.git
+    - repoURL: https://github.com/kronjuvel1/eyefori.git
       targetRevision: main
       ref: values
   destination:

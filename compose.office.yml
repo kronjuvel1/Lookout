@@ -26,7 +26,7 @@ services:
 
   lookout:
     build: .
-    image: ghcr.io/kronjuvel1/lookout:latest
+    image: ghcr.io/kronjuvel1/eyefori:latest
     env_file:
       - path: .env
         required: true

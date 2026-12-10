@@ -53,7 +53,7 @@ variable "node_instance_types" {
 variable "github_repository" {
   description = "Repository whose CI may run terraform plan."
   type        = string
-  default     = "kronjuvel1/lookout"
+  default     = "kronjuvel1/eyefori"
 }
 
 variable "create_github_oidc_provider" {

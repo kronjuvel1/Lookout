@@ -73,7 +73,7 @@ The budget alert ignores credits on purpose (`include_credit = false`), so you s
 ## Option 3: any VM you already have
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/kronjuvel1/lookout/main/deploy/lite/bootstrap.sh -o bootstrap.sh
+curl -fsSL https://raw.githubusercontent.com/kronjuvel1/eyefori/main/deploy/lite/bootstrap.sh -o bootstrap.sh
 less bootstrap.sh                     # read it before running anything as root
 sudo ./bootstrap.sh                   # needs ports 80 and 443 open, about 4 GB of memory
 ```

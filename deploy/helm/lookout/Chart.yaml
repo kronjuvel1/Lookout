@@ -4,8 +4,8 @@ description: Eye for i, IBM i monitoring and observability, on Kubernetes.
 type: application
 version: 0.2.0
 appVersion: "2.1.0"
-home: https://github.com/kronjuvel1/lookout
-sources: [https://github.com/kronjuvel1/lookout]
+home: https://github.com/kronjuvel1/eyefori
+sources: [https://github.com/kronjuvel1/eyefori]
 keywords: [ibm-i, as400, monitoring, prometheus, observability]
 maintainers:
   - name: kronjuvel1

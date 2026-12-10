@@ -23,7 +23,7 @@ groups:
         labels: { severity: critical }
         annotations:
           summary: Eye for i cannot read from the IBM i.
-          runbook_url: https://github.com/kronjuvel1/lookout#ibmidown
+          runbook_url: https://github.com/kronjuvel1/eyefori#ibmidown
 
       - alert: LookoutNotScraped
         expr: up{job="lookout"} == 0
@@ -38,7 +38,7 @@ groups:
         labels: { severity: critical }
         annotations:
           summary: "{{ $labels.msgid }} from {{ $labels.job }} is waiting for a reply in QSYSOPR."
-          runbook_url: https://github.com/kronjuvel1/lookout#ibmiinquirywaiting
+          runbook_url: https://github.com/kronjuvel1/eyefori#ibmiinquirywaiting
 
       - alert: IBMiJobInMSGW
         expr: ibmi_job_msgw > 0
@@ -46,7 +46,7 @@ groups:
         labels: { severity: warning }
         annotations:
           summary: "Job {{ $labels.job }} is stopped in message wait."
-          runbook_url: https://github.com/kronjuvel1/lookout#ibmijobinmsgw
+          runbook_url: https://github.com/kronjuvel1/eyefori#ibmijobinmsgw
 
       - alert: IBMiHighCPU
         expr: ibmi_cpu_utilization_percent > 85
@@ -54,7 +54,7 @@ groups:
         labels: { severity: warning }
         annotations:
           summary: "CPU has been above 85% for 10 minutes (now {{ $value | printf \"%.1f\" }}%)."
-          runbook_url: https://github.com/kronjuvel1/lookout#ibmihighcpu
+          runbook_url: https://github.com/kronjuvel1/eyefori#ibmihighcpu
 
       - alert: IBMiASPWarning
         expr: ibmi_system_asp_used_percent > 80 and ibmi_system_asp_used_percent <= 90
@@ -62,7 +62,7 @@ groups:
         labels: { severity: warning }
         annotations:
           summary: "System ASP is {{ $value | printf \"%.1f\" }}% full."
-          runbook_url: https://github.com/kronjuvel1/lookout#ibmiaspwarning
+          runbook_url: https://github.com/kronjuvel1/eyefori#ibmiaspwarning
 
       - alert: IBMiASPCritical
         expr: ibmi_system_asp_used_percent > 90
@@ -70,7 +70,7 @@ groups:
         labels: { severity: critical }
         annotations:
           summary: "System ASP is {{ $value | printf \"%.1f\" }}% full. The system stops at 100%."
-          runbook_url: https://github.com/kronjuvel1/lookout#ibmiaspcritical
+          runbook_url: https://github.com/kronjuvel1/eyefori#ibmiaspcritical
 
       - alert: IBMiASPFillingFast
         expr: predict_linear(ibmi_system_asp_used_percent[6h], 3 * 24 * 3600) > 95
@@ -99,7 +99,7 @@ groups:
         labels: { severity: warning }
         annotations:
           summary: "Job queue {{ $labels.library }}/{{ $labels.queue }} is held with jobs waiting."
-          runbook_url: https://github.com/kronjuvel1/lookout#ibmijobqueueheld
+          runbook_url: https://github.com/kronjuvel1/eyefori#ibmijobqueueheld
 
       - alert: IBMiSubsystemDown
         # Inactive copies in other libraries (e.g. QINMEDIA) don't count: down = no active description of that name.
@@ -108,7 +108,7 @@ groups:
         labels: { severity: critical }
         annotations:
           summary: "Subsystem {{ $labels.subsystem }} is not active."
-          runbook_url: https://github.com/kronjuvel1/lookout#ibmisubsystemdown
+          runbook_url: https://github.com/kronjuvel1/eyefori#ibmisubsystemdown
 
   - name: lookout-slo
     rules:

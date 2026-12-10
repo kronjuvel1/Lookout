@@ -15,7 +15,7 @@ Eye for i is an open-source monitoring and observability stack for IBM i (AS/400
 3. **Exports it** as Prometheus metrics, with alert rules, Alertmanager routing and a Grafana dashboard ready to run.
 4. **Watches itself.** Eye for i measures its own collections against service level objectives (SLOs) and exposes its health to Prometheus and Kubernetes-style probes.
 
-**Live demo:** https://lookout-one-pi.vercel.app (simulated data, runs entirely in your browser)
+**Live demo:** https://eyefori.vercel.app (simulated data, runs entirely in your browser)
 
 Eye for i runs from the same container image on a laptop, on one office server (Docker Compose, deployed by Ansible), on a free single-node k3s server ([lite environment](docs/lite.md)), or on AWS EKS (Terraform and Argo CD). See [Deploying to Kubernetes and AWS](#deploying-to-kubernetes-and-aws).
 
@@ -412,7 +412,7 @@ Start it with `STRSBS`. Check QSYSOPR and QHST for the reason it ended.
 
 1. **Lint and test:** syntax check and `node --test`.
 2. **Validate monitoring config:** `promtool check rules` and `check config`, `amtool check-config`, `promtool check metrics` against a running server, the Grafana JSON and `docker compose config`.
-3. **Build container image:** multi-stage build with layer caching. Pushes `ghcr.io/kronjuvel1/lookout:latest` and `:sha-…` from `main`.
+3. **Build container image:** multi-stage build with layer caching. Pushes `ghcr.io/kronjuvel1/eyefori:latest` and `:sha-…` from `main`.
 4. **Deploy demo:** deploys `public/` to Vercel from `main` when the `VERCEL_TOKEN` secret is set.
 
 ## Project layout

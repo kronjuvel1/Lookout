@@ -20,7 +20,7 @@ set -euo pipefail
 
 K3S_VERSION="${K3S_VERSION:-v1.36.6+k3s1}"
 ARGOCD_VERSION="${ARGOCD_VERSION:-v3.6.3}"
-REPO_URL="${REPO_URL:-https://github.com/kronjuvel1/lookout.git}"
+REPO_URL="${REPO_URL:-https://github.com/kronjuvel1/eyefori.git}"
 GIT_REVISION="${GIT_REVISION:-main}"
 TLS="${TLS:-letsencrypt}"
 DOMAIN="${DOMAIN:-}"

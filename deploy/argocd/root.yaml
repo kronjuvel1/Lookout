@@ -10,7 +10,7 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://github.com/kronjuvel1/lookout.git
+    repoURL: https://github.com/kronjuvel1/eyefori.git
     targetRevision: main
     path: deploy/argocd/apps
   destination:

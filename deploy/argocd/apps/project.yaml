@@ -9,7 +9,7 @@ metadata:
 spec:
   description: Eye for i and the platform it needs
   sourceRepos:
-    - https://github.com/kronjuvel1/lookout.git
+    - https://github.com/kronjuvel1/eyefori.git
     - https://charts.external-secrets.io
     - https://prometheus-community.github.io/helm-charts
   destinations:

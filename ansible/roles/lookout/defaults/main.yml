@@ -1,5 +1,5 @@
 ---
-lookout_repo: https://github.com/kronjuvel1/lookout.git
+lookout_repo: https://github.com/kronjuvel1/eyefori.git
 lookout_version: main
 lookout_dir: /opt/lookout
 lookout_hostname: lookout.local

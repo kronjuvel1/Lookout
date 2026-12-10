@@ -8,7 +8,7 @@ CI should show what a Terraform change will do before it is merged. That needs A
 
 ## Decision
 
-- No AWS access keys in GitHub. GitHub's OIDC provider is trusted by an IAM role whose trust policy accepts tokens only from `kronjuvel1/lookout`, for pull requests and the `main` branch. Credentials last at most one hour.
+- No AWS access keys in GitHub. GitHub's OIDC provider is trusted by an IAM role whose trust policy accepts tokens only from `kronjuvel1/eyefori`, for pull requests and the `main` branch. Credentials last at most one hour.
 - That role has `ReadOnlyAccess`, plus what `terraform plan` needs on the state bucket: read state, write the lock file, use the state KMS key. An explicit deny on `secretsmanager:GetSecretValue` keeps secret values out of reach even if a read-only policy changes.
 - `terraform apply` is run by a person with their own short-lived SSO credentials.
 

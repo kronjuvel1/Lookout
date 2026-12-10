@@ -48,7 +48,7 @@ variable "tls" {
 variable "github_repository" {
   description = "Repository the server installs from, as owner/name."
   type        = string
-  default     = "kronjuvel1/lookout"
+  default     = "kronjuvel1/eyefori"
 }
 
 variable "git_revision" {

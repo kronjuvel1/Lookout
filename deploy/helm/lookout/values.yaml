@@ -4,7 +4,7 @@
 # docs/adr/0001-single-replica-collector.md. Long-term history is Prometheus's job.
 
 image:
-  repository: ghcr.io/kronjuvel1/lookout
+  repository: ghcr.io/kronjuvel1/eyefori
   # Defaults to the chart's appVersion. GitOps environments pin an immutable sha-<commit> tag.
   tag: ""
   # Set to pin by digest (sha256:...). Takes precedence over tag.
