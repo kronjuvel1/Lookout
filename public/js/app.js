@@ -153,21 +153,22 @@ function switchSystem(id) {
 async function ensureSystemPicker() {
   const isDemo = S.provider?.kind === 'demo' && typeof S.provider.setSystem === 'function' && S.provider.systems.length > 1;
   let el = $('#system-wrap');
-  if (!isDemo) { el?.remove(); return; }
+  if (!isDemo) { el?.remove(); document.documentElement.classList.remove('has-sys-pick'); return; }
   const systems = S.provider.systems;
   if (!el) {
     el = document.createElement('label');
-    el.className = 'popup scenario';
+    el.className = 'popup sys-pick';
     el.id = 'system-wrap';
-    el.title = 'Switch the active partition (demo fleet)';
+    el.title = 'Switch the partition you are viewing (demo fleet)';
     const byEnv = {};
     for (const sysx of systems) (byEnv[sysx.env] ||= []).push(sysx);
     el.innerHTML = `<span class="sr">Active system</span>`
       + `<select id="system">${Object.entries(byEnv).map(([env, list]) => `<optgroup label="${esc(env)}">${list.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</optgroup>`).join('')}</select>`;
-    $('#toolbar .toolbar-right').prepend(el);
+    $('#crumb-ctx').append(el); // the system you are viewing sits in the breadcrumb, beside its environment
     $('#system', el).addEventListener('change', (e) => switchSystem(e.target.value));
   }
   $('#system', el).value = S.provider.activeSystem;
+  document.documentElement.classList.toggle('has-sys-pick', true);
 }
 
 async function tick() {
@@ -191,8 +192,9 @@ async function tick() {
 }
 
 async function loadHistory(force = false) {
-  if (S.view === 'overview' && S.provider && (force || Date.now() - S.ovHistoryAt > 30e3)) {
-    try { S.ovHistory = await S.provider.history('1h'); S.ovHistoryAt = Date.now(); } catch { /* sparklines are optional */ }
+  // The Overview keeps a day of readings for the system ASP's trend line and its forecast.
+  if (S.view === 'overview' && S.provider && (force || Date.now() - S.ovHistoryAt > 60e3)) {
+    try { S.ovHistory = await S.provider.history('24h'); S.ovHistoryAt = Date.now(); } catch { /* the trend is optional */ }
   }
   if (!['trends', 'health'].includes(S.view) || !S.provider) return;
   const key = S.range;
@@ -210,6 +212,11 @@ const empty = (state, title, text) => `<div class="empty">${glyph(state, 30)}<b>
 const levelColor = (l) => ({ ok: 'var(--blue)', warning: 'var(--orange)', critical: 'var(--red)' }[l]);
 const alertState = (a) => (a.state === 'firing' ? a.severity : a.state);
 const jobId = (j) => `${j.number}/${j.user}/${j.name}`;
+const ENV_NAMES = { PROD: 'Production', UAT: 'User acceptance testing', DR: 'Disaster recovery', DEV: 'Development', QA: 'Quality assurance' };
+function envOf(d) {
+  const cfg = S.provider?.systems?.find?.((x) => x.id === S.provider.activeSystem || x.name === d?.system?.name);
+  return (cfg?.env || d?.system?.environment || d?.system?.env || '').toUpperCase() || null;
+}
 
 function buildFleet() {
   if (S.provider?.fleet) return S.provider.fleet();
@@ -309,7 +316,11 @@ function alertRow(a, compact = false) {
     const m = /^([A-Z]{3}[0-9A-F]{4}):\s*(.*)$/.exec(a.summary || '');
     const sub = m ? `<span class="msgid">${esc(m[1])}</span> ${esc(m[2])}` : esc(a.summary);
     const blocked = a._blocks ? `<p class="blocked">${icon('chevron', 12)}Blocks <span class="mono">${esc(a._blocks.labels.job)}</span>, in MSGW ${esc(span(Date.now() - a._blocks.since))}</p>` : '';
-    return `<li>${glyph(st)}<div class="grow"><p class="title"><a href="#alerts?open=${encodeURIComponent(a.key)}">${esc(alertTitle(a))}</a></p><p class="sub">${sub}</p>${blocked}</div><div class="end"><span class="dur">${esc(when.replace(/^for /, 'Firing for ')).replace(/^\w/, (c) => c.toUpperCase())}</span><a class="next" href="${go.href}">${esc(go.label)}${icon('chevron', 14)}</a></div></li>`;
+    // Status from the incident log: acknowledged by whom, otherwise still firing.
+    const inc = S.incById?.get(a.key);
+    const status = inc?.acknowledged ? `<span class="tag ack" title="Acknowledged by ${esc(inc.ack?.by || 'someone')}, ${esc(ago(inc.ack?.at))}">Acknowledged</span>` : '';
+    const since = a.state === 'firing' && (a.startsAt || a.since) ? `<span class="since" title="Condition first seen ${esc(dayTime(a.since))}">since ${esc(hm(a.startsAt || a.since))}</span>` : '';
+    return `<li class="sev-${esc(a.severity)}">${glyph(st)}<div class="grow"><p class="title"><a href="#alerts?open=${encodeURIComponent(a.key)}">${esc(alertTitle(a))}</a>${status}</p><p class="sub">${sub}</p>${blocked}</div><div class="end"><span class="dur">${esc(when.replace(/^for /, 'Firing for ')).replace(/^\w/, (c) => c.toUpperCase())}</span>${since}<a class="next" href="${go.href}">${esc(go.label)}${icon('chevron', 14)}</a></div></li>`;
   }
   const labels = Object.entries(a.labels || {}).map(([k, v]) => `<span class="chip">${esc(k)}=${esc(v)}</span>`).join('');
   const steps = RUNBOOKS[a.name];
@@ -460,7 +471,7 @@ const VIEWS = {
 
   overview: {
     title: () => 'Overview',
-    subtitle: (d) => [d.system.name, d.system.release, d.system.model, d.system.cpus ? `${d.system.cpus} processors` : null, d.system.mainStorageGB ? `${gb(d.system.mainStorageGB)} memory` : null].filter(Boolean).join(' · '),
+    subtitle: (d) => [ENV_NAMES[envOf(d)] || envOf(d), d.system.name, d.system.release, d.system.model, d.system.cpus ? `${d.system.cpus} processors` : null, d.system.mainStorageGB ? `${gb(d.system.mainStorageGB)} memory` : null].filter(Boolean).join(' · '),
     mount(el) {
       // Two bands, then two columns. Top: how the machine is doing (resources) beside what is blocked on a
       // person (blockers). Below: the triage feed on the left, context for it on the right. The blockers and
@@ -499,6 +510,16 @@ const VIEWS = {
       const thTop = ((2 + (1 - THRESHOLDS.cpu[1] / 100) * 26) / 30) * 100; // where 85% sits in the sparkline's 30-unit box
       const free = st.aspTotalGB * (1 - st.aspUsedPct / 100);
       const other = Math.max(0, st.activeJobs - st.batchRunning - st.interactiveJobs);
+      // The ASP's last 24 hours, and a forecast only when the readings support one (same fit as Capacity).
+      const aspPts = (S.ovHistory?.points || []).map((p) => ({ t: p.t, v: p.asp })).filter((p) => p.v != null);
+      let aspTrend = '';
+      if (aspPts.length >= 12) {
+        const f = aspForecast(aspPts, [THRESHOLDS.asp[1]]);
+        const r = f?.thresholds[THRESHOLDS.asp[1]];
+        const lo = Math.floor(Math.min(...aspPts.map((p) => p.v)) - 0.5), hi = Math.ceil(Math.max(...aspPts.map((p) => p.v)) + 0.5);
+        const note = !f ? '' : r?.reached ? `Over ${THRESHOLDS.asp[1]}%` : !Number.isFinite(r?.days) ? 'Holding steady' : r.days > 365 ? `${THRESHOLDS.asp[1]}% in over a year` : `${THRESHOLDS.asp[1]}% in about ${r.days < 2 ? `${Math.round(r.days * 24)} h` : `${Math.round(r.days)} days`}`;
+        aspTrend = `<span class="asp-trend" role="img" aria-label="System ASP over the last 24 hours${note ? `. ${note}, from the last 24 hours` : ''}">${sparkline(aspPts, aspL === 'ok' ? 'var(--chart-1)' : levelColor(aspL), { min: lo, max: hi })}</span><span class="kpi-cap trend-note">24 h trend${note ? ` · ${esc(note)}` : ''}</span>`;
+      }
       const bar = (v, tick, lvl) => `<span class="kpi-bar ${lvl}"><i style="width:${Math.max(0, Math.min(100, v)).toFixed(1)}%"></i><span class="kpi-tick" style="left:${tick}%"></span></span>`;
       $('#ov-health').innerHTML = `
         <a class="kpi cpu ${cpuL}" href="#trends">
@@ -513,6 +534,7 @@ const VIEWS = {
           ${bar(st.aspUsedPct, THRESHOLDS.asp[0], aspL)}
           <span class="kpi-cap">${esc(gb(free))} free of ${esc(gb(st.aspTotalGB))}</span>
           <span class="kpi-cap">warn ${THRESHOLDS.asp[0]}% · critical ${THRESHOLDS.asp[1]}%</span>
+          ${aspTrend}
         </a>
         <a class="kpi" href="#jobs?type=all">
           <span class="kpi-label">Active jobs</span>
@@ -572,8 +594,9 @@ const VIEWS = {
         const users = [...new Set(g.jobs.map((x) => x.user))];
         const meta = many ? `${j.subsystem || 'no subsystem'} · ${g.jobs.length} jobs · ${users.length === 1 ? users[0] : `${users.length} users`}`
           : `${j.subsystem || 'no subsystem'} · ${j.user}${j.number ? ` · ${j.number}` : ''}`;
-        return `<li><a href="#jobs?q=${encodeURIComponent(g.name)}">
-          <span class="who"><b class="mono">${esc(g.name)}${many ? ` <span class="times">×${g.jobs.length}</span>` : ''}</b><span>${esc(meta)}</span></span>
+        const insp = many ? '' : ` data-insp="job:${esc(jobId(j))}"`;
+        return `<li><a href="#jobs?q=${encodeURIComponent(g.name)}"${insp} title="${many ? `Show the ${g.jobs.length} ${esc(g.name)} jobs` : 'Open this job'}"><span class="rank">${top.indexOf(g) + 1}</span>
+          <span class="who"><b class="mono">${esc(g.name)}${many ? ` <span class="times">×${g.jobs.length}</span>` : ''}${!many && (j.status === 'MSGW' || j.status === 'LCKW') ? ` <span class="tag ${j.status === 'MSGW' ? 'crit' : 'warn'} st">${esc(j.status)}</span>` : ''}</b><span>${esc(meta)}</span></span>
           <span class="bar-cell">${meter((g.cpu / max) * 100)}<span class="num">${esc(pct(g.cpu))}</span></span></a></li>`;
       }).join('');
 
@@ -1668,6 +1691,13 @@ function renderChrome(d) {
   $('#source-pop').innerHTML = `<p class="pop-title"><span class="dot ${dot}"></span>${esc(label === 'Demo' ? 'Demo data' : label)}</p><p>${esc(text)}</p>`;
   $('#updated').textContent = S.paused ? `Paused at ${clock(d.timestamp)}` : `Updated ${clock(d.timestamp)}`;
   $('#crumb-sys').textContent = d.system.name;
+  // Which environment this partition is in, on every page. Only shown when it is known: the demo fleet and
+  // multi-system setups say it; a single live system with no environment configured shows none.
+  const env = envOf(d);
+  const envEl = $('#crumb-env');
+  envEl.hidden = !env;
+  if (env) { envEl.textContent = env; envEl.className = `env-tag env-${env.toLowerCase()}`; envEl.title = ENV_NAMES[env] || env; }
+  $('#toolbar').classList.toggle('is-paused', S.paused);
   const live = $('#live');
   live.classList.toggle('paused', S.paused);
   live.classList.toggle('down', !!(S.error || d.stale));
@@ -1801,6 +1831,12 @@ function toggleSidebar() {
   document.addEventListener('keydown', (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key === '\\') { e.preventDefault(); toggleSidebar(); }
     else if (e.key === 'Escape' && document.documentElement.classList.contains('drawer-open')) { setDrawer(false); $('#sb-open').focus(); }
+    // "/" goes to the page's own search field when it has one (Active jobs, Audit log), otherwise quick jump.
+    else if (e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.closest?.('input, textarea, select, [contenteditable], dialog')) {
+      const f = $('#view input[type=search], #view input[type=text]');
+      e.preventDefault();
+      if (f) { f.focus(); f.select?.(); } else $('#cmdk').click();
+    }
   });
   themeMenu($('#theme'), { onChange: () => setTimeout(() => window.dispatchEvent(new Event('resize')), 50) });
   // The entrance plays once, then normal view changes take over.
@@ -1824,9 +1860,11 @@ function toggleSidebar() {
     pop.style.top = `${r.bottom + 6}px`;
     pop.style.left = `${Math.max(8, Math.min(innerWidth - pop.offsetWidth - 8, r.right - pop.offsetWidth))}px`;
   });
-  const setPause = () => { pause.innerHTML = icon(S.paused ? 'play' : 'pause', 16); pause.setAttribute('aria-pressed', String(S.paused)); pause.setAttribute('aria-label', S.paused ? 'Resume updates' : 'Pause updates'); pause.title = pause.getAttribute('aria-label'); };
+  const setPause = () => { pause.innerHTML = icon(S.paused ? 'play' : 'pause', 16); pause.setAttribute('aria-pressed', String(S.paused)); pause.setAttribute('aria-label', S.paused ? 'Resume updates' : 'Pause updates'); pause.title = `${pause.getAttribute('aria-label')} (P)`; $('#toolbar').classList.toggle('is-paused', S.paused); };
   setPause();
   pause.addEventListener('click', () => { S.paused = !S.paused; setPause(); if (S.paused) { clearTimeout(S.timer); render(); } else tick(); });
+  // P pauses and resumes, like a media player; it never fires while typing.
+  document.addEventListener('keydown', (e) => { if ((e.key === 'p' || e.key === 'P') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.closest?.('input, textarea, select, [contenteditable], dialog')) pause.click(); });
   INSPECTOR = createInspector(() => S.data);
   createPalette(() => [
     ...NAV.flatMap(([group, items]) => items.flatMap(([k, label]) => {
