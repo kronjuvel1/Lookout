@@ -27,7 +27,7 @@ export const METRICS = [
   { key: 'mchFaults', label: 'Machine pool faults', short: 'Machine pool', unit: '/sec', digits: 1, agg: 'avg', color: '3F5EF5' },
   { key: 'userFaults', label: 'User pool faults', short: 'User pools', unit: '/sec', digits: 1, agg: 'avg', color: '8A8F9A' },
   { key: 'cpuInt', label: 'Interactive CPU', short: 'Interactive CPU', unit: '%', digits: 1, agg: 'avg', color: '9AA9F7' },
-  { key: 'rsp', label: 'Interactive response time', short: 'Response time', unit: 'sec', digits: 2, agg: 'avg', color: 'D97706' },
+  { key: 'rsp', label: 'Interactive response time', short: 'Response time', unit: 'sec', digits: 2, agg: 'avg', color: '000000' },
 ];
 
 export const INTERVALS = [

@@ -153,7 +153,7 @@ function dataSheet(wb, sh, o) {
   const series = sh.cols.map((c, k) => ({
     name: c.head, nameRef: `${sheetRef(sh.name)}!${cellRef(HEAD_ROW, k + 3, true)}`, ref: rangeRef(sh.name, FIRST, k + 3, last, k + 3),
     values: all.map((r) => r[c.key]), numFmt: numFmt(c.digits), axis: c.axis,
-    color: c.axis === 2 ? 'D97706' : sh.chart.colors[k], width: c.axis === 2 ? 1.25 : 1.75, fillAlpha: k === 0 ? 0.35 : 0.5,
+    color: c.axis === 2 ? '000000' : sh.chart.colors[k], width: c.axis === 2 ? 1.25 : 1.75, fillAlpha: k === 0 ? 0.35 : 0.5,
   }));
   const rspTop = Math.max(0.5, ...all.map((r) => r.rsp ?? 0));
   const y = { ...sh.chart.y };
