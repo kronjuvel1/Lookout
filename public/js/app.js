@@ -358,7 +358,7 @@ function incidentActions(i) {
 
 function incidentCard(i) {
   const open = S.openIncidents.has(i.key);
-  const g = SEV_GLYPH[i.severity] || 'warning';
+  const g = i.status === 'resolved' ? 'resolved' : SEV_GLYPH[i.severity] || 'warning';
   const when = i.status === 'resolved' ? `resolved ${ago(i.resolution?.at || i.endsAt || i.firstSeen)}` : `for ${span(Date.now() - (i.startedFiring || i.firstSeen))}`;
   return `<li class="inc-card ${esc(i.status)}${i.silenced ? ' silenced' : ''}">
     <div class="inc-top" data-inc="${esc(i.key)}" data-action="toggle" role="button" tabindex="0" aria-expanded="${open}">
@@ -435,22 +435,21 @@ const VIEWS = {
 
   overview: {
     title: () => 'Overview',
-    subtitle: (d) => `${d.system.name}, ${d.system.release} on ${d.system.model}`,
+    subtitle: (d) => [d.system.name, d.system.release, d.system.model, d.system.cpus ? `${d.system.cpus} processors` : null, d.system.mainStorageGB ? `${gb(d.system.mainStorageGB)} memory` : null].filter(Boolean).join(' · '),
     mount(el) {
       // Two bands, then two columns. Top: how the machine is doing (resources) beside what is blocked on a
       // person (blockers). Below: the triage feed on the left, context for it on the right. The blockers and
       // tabs filter the feed in place; every row still links to the view where it is fixed.
       el.innerHTML = `<div class="grid ov">
-        <section class="health s8" aria-labelledby="ov-h-health"><h2 class="group-label" id="ov-h-health">Resource health</h2><div class="health-cells" id="ov-health"></div></section>
-        <section class="blockers s4" aria-labelledby="ov-h-block"><h2 class="group-label" id="ov-h-block">Blocked on a person</h2><div class="blocker-list" id="ov-blockers"></div></section>
+        <section class="health s12" aria-labelledby="ov-h-health"><h2 class="group-label" id="ov-h-health">Resource health</h2><div class="health-cells" id="ov-health"></div></section>
         <section class="card feed s8" aria-labelledby="ov-h-feed">
           <div class="card-head"><h2 id="ov-h-feed">Needs attention</h2><div class="segmented sm" id="ov-sev" role="group" aria-label="Severity"></div></div>
+          <div class="blocker-chips" id="ov-blockers" role="group" aria-label="Blocked on a person"></div>
           <div id="ov-filter"></div><div id="ov-alerts"></div>
           <div class="sub-head"><h3>Subsystems and job queues</h3><a href="#work">All${icon('chevron', 14)}</a></div><ul class="work-mini" id="ov-work"></ul>
         </section>
         <aside class="card context s4" aria-label="Context">
           <div class="card-head"><h2>Using the most CPU now</h2><a href="#jobs?type=all">All jobs${icon('chevron', 14)}</a></div><ul class="consumers" id="ov-top"></ul>
-          <div class="sub-head"><h3 id="ov-sys-name">System</h3><a href="#capacity">Capacity${icon('chevron', 14)}</a></div><ul class="list kv vitals-kv" id="ov-sys"></ul>
         </aside>
       </div>`;
       S.ovFilter ??= { sev: 'all', cat: null };
@@ -507,9 +506,8 @@ const VIEWS = {
         { cat: 'msgw', n: msgwJobs.length, label: 'Jobs in MSGW', lvl: 'warning', ctx: msgwJobs.length ? msgwJobs.slice(0, 2).map((j) => j.name).join(', ') + (msgwJobs.length > 2 ? ` +${msgwJobs.length - 2}` : '') : 'None stopped' },
         { cat: 'queues', n: held.length, label: 'Held job queues', lvl: 'warning', ctx: held.length ? `${held[0].name}, ${n0(held[0].waiting)} waiting` : 'All released' },
       ];
-      $('#ov-blockers').innerHTML = blockers.map((b) => `<button type="button" class="blocker ${b.n ? b.lvl : 'ok'}" data-ov-cat="${b.cat}" aria-pressed="${F.cat === b.cat}" ${b.n ? '' : 'disabled'}>
-          <b class="blocker-n">${esc(n0(b.n))}</b><span class="blocker-t"><span>${esc(b.label)}</span><span class="blocker-c">${esc(b.ctx)}</span></span>
-          <span class="blocker-go" aria-hidden="true">${F.cat === b.cat ? 'Filtered' : b.n ? 'Show' : ''}</span></button>`).join('');
+      // Shown as filters on the Needs attention list: the same items, counted, one tap to see only them.
+      $('#ov-blockers').innerHTML = `<span class="bc-label">Blocked on a person</span>` + blockers.map((b) => `<button type="button" class="bchip ${b.n ? b.lvl : 'ok'}" data-ov-cat="${b.cat}" aria-pressed="${F.cat === b.cat}" title="${esc(b.ctx)}" ${b.n ? '' : 'disabled'}><b>${esc(n0(b.n))}</b>${esc(b.label)}</button>`).join('');
 
       // ---- Feed: severity tabs and the blocker filter.
       const CAT = { replies: ['IBMiInquiryWaiting'], msgw: ['IBMiJobInMSGW'], queues: ['IBMiJobQueueHeld'] };
@@ -532,7 +530,7 @@ const VIEWS = {
       $('#ov-work').innerHTML = [
         ...jq.map((q) => ({ name: q.name, lib: q.library, kind: 'Job queue', ok: q.status !== 'HELD', st: q.status === 'HELD' ? 'Held' : 'Released', detail: `${n0(q.waiting)} waiting` })),
         ...sbs.map((x) => ({ name: x.name, lib: x.library, kind: 'Subsystem', ok: x.status === 'ACTIVE', st: x.status === 'ACTIVE' ? 'Active' : 'Inactive', detail: `${n0(x.active)} ${x.active === 1 ? 'job' : 'jobs'}` })),
-      ].slice(0, 5).map((r) => `<li><a href="#work"><span class="mono">${esc(r.name)}</span><span class="wm-kind">${esc(r.kind)} · ${esc(r.lib)}</span><span class="wm-detail">${esc(r.detail)}</span><span class="tag ${r.ok ? '' : 'off'}">${esc(r.st)}</span></a></li>`).join('');
+      ].slice(0, 5).map((r) => `<li><a href="#work"><span class="mono">${esc(r.name)}</span><span class="wm-kind">${esc(r.kind)} · ${esc(r.lib)}</span><span class="wm-detail">${esc(r.detail)}</span>${r.ok ? `<span class="wm-st">${esc(r.st)}</span>` : `<span class="tag off">${esc(r.st)}</span>`}</a></li>`).join('');
 
       // ---- Top CPU, rolled up: many copies of one server job read as one line with a count.
       const groups = new Map();
@@ -552,14 +550,6 @@ const VIEWS = {
           <span class="bar-cell">${meter((g.cpu / max) * 100)}<span class="num">${esc(pct(g.cpu))}</span></span></a></li>`;
       }).join('');
 
-      $('#ov-sys-name').textContent = sys.name;
-      $('#ov-sys').innerHTML = [
-        ['Model', sys.model], ['Release', sys.release],
-        ['Processors', `${sys.cpus} · alert at ${THRESHOLDS.cpu[1]}%`],
-        ['Memory', sys.mainStorageGB ? gb(sys.mainStorageGB) : null],
-        ['Temp storage', mb(st.tempStorageMB)],
-        ['System ASP', `${gb(st.aspTotalGB)} · warn ${THRESHOLDS.asp[0]}%`],
-      ].filter(([, v]) => v != null).map(([k, v]) => `<li><span>${esc(k)}</span><span>${esc(v)}</span></li>`).join('');
     },
   },
 
@@ -1559,11 +1549,48 @@ function renderNav(d) {
     alerts: [d.alerts.firing.length, d.alerts.firing.some((a) => a.severity === 'critical') ? 'critical' : 'warning', 'firing'],
     systems: [others.length, others.some((x) => systemHealth(x).state === 'critical') ? 'critical' : 'warning', 'other partitions need a look'],
   } : {};
-  $('#nav').innerHTML = NAV.map(([g, items]) => `<div class="nav-group"><p>${g}</p>${items.map(([k, l]) => {
-    const [n, sev, what] = counts[k] || [0];
-    return `<a href="#${k}" title="${esc(l)}" ${S.view === k ? 'aria-current="page"' : ''}>${icon(NAV_ICON[k], 18)}<span class="label">${l}</span>${n ? `<span class="count ${sev}" aria-label="${n} ${esc(what)}">${n}</span>` : ''}</a>`;
-  }).join('')}</div>`).join('');
+  const html = NAV.map(([g, items], gi) => {
+    const closed = navClosed.has(g);
+    // A folded group says how many of its folded-away pages need a look, at the worst severity among
+    // them. The page you are on stays visible with its own count, so it is left out here.
+    const folded = items.filter(([k]) => k !== S.view);
+    const n = folded.reduce((t, [k]) => t + ((counts[k] || [0])[0]), 0);
+    const sev = folded.some(([k]) => counts[k]?.[0] && counts[k][1] === 'critical') ? 'critical' : 'warning';
+    // A folded group keeps the page you are on in view; its other links fold away.
+    return `<div class="nav-group${closed ? ' closed' : ''}" id="nav-g${gi}">
+      <button class="nav-head" type="button" aria-expanded="${!closed}" aria-controls="nav-g${gi}" data-group="${esc(g)}"><span>${g}</span>${closed && n ? `<span class="count ${sev}" aria-label="${n} need a look">${n}</span>` : ''}${icon('chevron', 14)}</button>
+      ${items.map(([k, l]) => {
+        const [c, s2, what] = counts[k] || [0];
+        const hide = closed && S.view !== k ? ' tabindex="-1" aria-hidden="true"' : '';
+        return `<a href="#${k}" title="${esc(l)}" ${S.view === k ? 'aria-current="page"' : ''}${hide}>${icon(NAV_ICON[k], 18)}<span class="label">${l}</span>${c ? `<span class="count ${s2}" aria-label="${c} ${esc(what)}">${c}</span>` : ''}</a>`;
+      }).join('')}</div>`;
+  }).join('');
+  // The nav is redrawn on every refresh; only touch the DOM when something changed, so focus and a
+  // running fold animation are not interrupted.
+  if (html !== navHtml) { $('#nav').innerHTML = html; navHtml = html; }
 }
+
+// Sidebar groups fold open and closed. Which ones are closed is kept in this browser.
+const NAV_LS = 'lookout:nav-closed';
+const navClosed = new Set((() => { try { return JSON.parse(store?.getItem(NAV_LS)) || []; } catch { return []; } })());
+let navHtml = '';
+$('#nav').addEventListener('click', (e) => {
+  const head = e.target.closest('.nav-head');
+  if (!head) return;
+  const g = head.dataset.group, group = head.parentElement;
+  const closed = !navClosed.has(g);
+  if (closed) navClosed.add(g); else navClosed.delete(g);
+  try { store?.setItem(NAV_LS, JSON.stringify([...navClosed])); } catch {}
+  // Fold first, so the change animates; then redraw once for the counts, and give focus back.
+  group.classList.toggle('closed', closed);
+  head.setAttribute('aria-expanded', String(!closed));
+  setTimeout(() => {
+    const had = document.activeElement === head;
+    navHtml = '';
+    renderNav(S.data);
+    if (had) $(`#nav .nav-head[data-group="${CSS.escape(g)}"]`)?.focus();
+  }, 240);
+});
 
 function renderChrome(d) {
   renderNav(d);
