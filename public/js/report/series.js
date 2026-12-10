@@ -23,6 +23,9 @@ export const METRICS = [
   { key: 'replies', label: 'Messages waiting for a reply', short: 'Replies', unit: '', digits: 0, agg: 'max', color: 'C62828' },
   { key: 'tempGB', label: 'Temporary storage', short: 'Temp', unit: 'GB', digits: 1, agg: 'avg', color: '8A8F9A' },
   { key: 'diskBusy', label: 'Disk busy, average', short: 'Disk busy', unit: '%', digits: 1, agg: 'avg', color: '5B6170' },
+  { key: 'diskHigh', label: 'Disk busy, busiest unit', short: 'Busiest disk', unit: '%', digits: 1, agg: 'avg', color: '5B6170' },
+  { key: 'mchFaults', label: 'Machine pool faults', short: 'Machine pool', unit: '/sec', digits: 1, agg: 'avg', color: '3F5EF5' },
+  { key: 'userFaults', label: 'User pool faults', short: 'User pools', unit: '/sec', digits: 1, agg: 'avg', color: '8A8F9A' },
 ];
 
 export const INTERVALS = [
@@ -203,6 +206,7 @@ export function summarize(rows) {
     batch: avg('batch'), interactive: avg('interactive'),
     msgw: max('msgw'), replies: max('replies'),
     tempGB: avg('tempGB'), diskBusy: avg('diskBusy'),
+    diskHigh: avg('diskHigh'), diskHighPeak: max('diskHigh'), mchFaults: avg('mchFaults'), userFaults: avg('userFaults'), userFaultsPeak: max('userFaults'),
   };
 }
 
@@ -266,7 +270,13 @@ export function demoSamples(from, to, { stepMs = 5 * MIN, tz = 'UTC' } = {}) {
     const tempGB = 13.8 + cpu * 0.11 + batch * 0.7 + 0.6 * noise(t, 2 * HOUR, 53);
     const diskBusy = clamp(2.5 + cpu * 0.16 + (batchWin ? 14 * bell(h, 0.9, 3.6) : 0) + 1.5 * noise(t, 15 * MIN, 59), 0.5, 80);
 
-    out.push({ t, cpu: +cpu.toFixed(1), asp: +asp.toFixed(2), active, batch, interactive, msgw, replies, tempGB: +tempGB.toFixed(2), diskBusy: +diskBusy.toFixed(1) });
+    const diskHigh = clamp(diskBusy * 1.7 + 4 + 3 * noise(t, 10 * MIN, 61), diskBusy, 95);
+    // Page faults per second. The machine pool stays low; user pools fault more as work grows.
+    const mchFaults = clamp(1.2 + cpu * 0.03 + 0.8 * noise(t, 20 * MIN, 67) + (batchWin ? 2.5 * bell(h, 0.9, 3.6) : 0), 0.1, 40);
+    const userFaults = clamp(18 + cpu * 1.6 + interactive * 0.9 + (batchWin ? 90 * bell(h, 0.9, 3.6) : 0) + 12 * noise(t, 15 * MIN, 71), 2, 900);
+
+    out.push({ t, cpu: +cpu.toFixed(1), asp: +asp.toFixed(2), active, batch, interactive, msgw, replies, tempGB: +tempGB.toFixed(2), diskBusy: +diskBusy.toFixed(1),
+      diskHigh: +diskHigh.toFixed(1), mchFaults: +mchFaults.toFixed(1), userFaults: +userFaults.toFixed(1) });
   }
   return out;
 }

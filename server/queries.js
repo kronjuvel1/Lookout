@@ -5,7 +5,7 @@
 
 // Queries Eye for i can run without. If the profile is not authorized for one of these
 // (common on shared systems such as PUB400), Eye for i shows the rest and reports which failed.
-export const OPTIONAL = new Set(['release', 'jobs', 'messages', 'disks', 'subsystems', 'jobQueues']);
+export const OPTIONAL = new Set(['release', 'jobs', 'messages', 'disks', 'pools', 'subsystems', 'jobQueues']);
 
 // Used when the SYSTEM_STATUS table function is not available or not authorized.
 export const SYSTEM_FALLBACK = `
@@ -27,6 +27,13 @@ export const FALLBACKS = {
            CONFIGURED_CPUS, MAIN_STORAGE_SIZE
       FROM TABLE(QSYS2.SYSTEM_STATUS(RESET_STATISTICS => 'YES')) X`],
     ['QSYS2.SYSTEM_STATUS_INFO', SYSTEM_FALLBACK],
+  ],
+  // The view never resets its statistics, so its rates cover the time since they were last reset.
+  pools: [
+    ['QSYS2.MEMORY_POOL_INFO', `
+    SELECT SYSTEM_POOL_ID, POOL_NAME, CURRENT_SIZE, ELAPSED_DATABASE_FAULTS, ELAPSED_NON_DATABASE_FAULTS
+      FROM QSYS2.MEMORY_POOL_INFO
+     ORDER BY SYSTEM_POOL_ID`],
   ],
   release: [
     // Older releases have no MACHINE_TYPE / MACHINE_MODEL columns; read the model from QMODEL.
@@ -82,6 +89,12 @@ export const QUERIES = {
            UNIT_STORAGE_CAPACITY, ELAPSED_PERCENT_BUSY
       FROM QSYS2.SYSDISKSTAT
      ORDER BY ASP_NUMBER, UNIT_NUMBER`,
+
+  // Page faults per second in each memory pool, as on WRKSYSSTS. Pool 1 is the machine pool.
+  pools: `
+    SELECT SYSTEM_POOL_ID, POOL_NAME, CURRENT_SIZE, ELAPSED_DATABASE_FAULTS, ELAPSED_NON_DATABASE_FAULTS
+      FROM TABLE(QSYS2.MEMORY_POOL(RESET_STATISTICS => 'YES')) X
+     ORDER BY SYSTEM_POOL_ID`,
 
   subsystems: `
     SELECT SUBSYSTEM_DESCRIPTION, SUBSYSTEM_DESCRIPTION_LIBRARY, STATUS,
@@ -148,6 +161,10 @@ export function mapSnapshot(r) {
     disks: r.disks.map((d) => ({
       asp: num(d.ASP_NUMBER), unit: num(d.UNIT_NUMBER), type: str(d.UNIT_TYPE), resource: str(d.RESOURCE_NAME),
       capacityGB: Math.round(num(d.UNIT_STORAGE_CAPACITY) / 1e9), pctUsed: num(d.PERCENT_USED), busyPct: num(d.ELAPSED_PERCENT_BUSY),
+    })),
+    pools: (r.pools || []).map((p) => ({
+      id: num(p.SYSTEM_POOL_ID), name: str(p.POOL_NAME), sizeMB: num(p.CURRENT_SIZE),
+      faults: +(num(p.ELAPSED_DATABASE_FAULTS) + num(p.ELAPSED_NON_DATABASE_FAULTS)).toFixed(1),
     })),
     subsystems: r.subsystems.map((s) => ({
       name: str(s.SUBSYSTEM_DESCRIPTION), library: str(s.SUBSYSTEM_DESCRIPTION_LIBRARY), status: str(s.STATUS),

@@ -23,14 +23,14 @@ def check(path):
     if names[0] != "Summary" or len(names) < 2:
         fail(f"{path}: unexpected sheets {names}")
     days = names[1:]
-    if len(wb["Summary"]._charts) != 3:
-        fail("Summary should have 3 charts, one per table")
+    if len(wb["Summary"]._charts) != 4:
+        fail("Summary should have 4 charts, one per table")
     checked = 0
     cpu_by_day = {}
     for name in days:
         ws, vs = wb[name], wv[name]
-        if len(ws._charts) != 1:
-            fail(f"{name}: expected 1 chart, found {len(ws._charts)}")
+        if len(ws._charts) != 4:
+            fail(f"{name}: expected 4 charts (CPU, machine pool, user pools, disk), found {len(ws._charts)}")
         if ws.freeze_panes != "B5":
             fail(f"{name}: header should be frozen at B5, is {ws.freeze_panes}")
         cpu = [row[1] for row in vs.iter_rows(min_row=5, values_only=True) if isinstance(row[1], (int, float))]

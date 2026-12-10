@@ -1,12 +1,12 @@
 // Charts drawn as SVG at their real pixel size, redrawn on resize.
-// Charts on one page share a hover time, so their crosshairs move together.
+// Only the chart under the pointer (or with keyboard focus) shows a crosshair and tooltip.
 import { esc, hm } from './util.js';
 
 const registry = new Set();
 let uidSeq = 0;
-export const hover = { t: null };
+export const hover = { t: null, owner: null };
 export function redrawAll() { for (const c of registry) c.draw(); }
-export function clearCharts() { for (const c of registry) c.destroy(); registry.clear(); hover.t = null; }
+export function clearCharts() { for (const c of registry) c.destroy(); registry.clear(); hover.t = null; hover.owner = null; }
 
 function niceMax(v) {
   if (v <= 0) return 1;
@@ -28,6 +28,7 @@ export function lineChart(el, opts) {
   let geom = null;
 
   const c = {
+    uid,
     opts,
     update(o) { c.opts = { ...c.opts, ...o }; c.draw(); },
     draw() {
@@ -66,8 +67,8 @@ export function lineChart(el, opts) {
         }
         g += `<path class="line${s.faint ? ' faint' : ''}" d="${d}" style="stroke:${s.color};stroke-width:${s.width || 2}"/>`;
       }
-      // Crosshair at the shared hover time, or a dot on the newest value.
-      if (hover.t != null && hover.t >= t0 && hover.t <= t1) {
+      // Crosshair at the hover time on the chart being hovered, or a dot on the newest value.
+      if (hover.owner === uid && hover.t != null && hover.t >= t0 && hover.t <= t1) {
         const near = o.series.map((s) => s.values.reduce((b, p) => (Math.abs(p.t - hover.t) < Math.abs(b.t - hover.t) ? p : b), s.values[0]));
         const hx = x(near[0].t);
         g += `<line class="cross" x1="${hx}" x2="${hx}" y1="${m.t}" y2="${m.t + ih}"/>`;
@@ -88,26 +89,28 @@ export function lineChart(el, opts) {
     destroy() { ro.disconnect(); },
   };
 
+  // Take the hover for this chart, and clear it from whichever chart had it before.
+  const own = (t) => {
+    const prev = hover.owner;
+    hover.owner = t == null ? null : uid; hover.t = t;
+    for (const ch of registry) if (ch === c || (prev != null && ch.uid === prev)) ch.draw();
+  };
   const setHover = (clientX) => {
     if (!geom) return;
     const px = clientX - el.getBoundingClientRect().left;
-    hover.t = geom.t0 + ((px - geom.m.l) / geom.iw) * (geom.t1 - geom.t0);
-    redrawAll();
+    own(geom.t0 + ((px - geom.m.l) / geom.iw) * (geom.t1 - geom.t0));
   };
   el.addEventListener('pointermove', (e) => setHover(e.clientX));
-  el.addEventListener('pointerleave', () => { hover.t = null; redrawAll(); });
+  el.addEventListener('pointerleave', () => { if (hover.owner === uid) own(null); });
   el.tabIndex = 0;
   el.addEventListener('keydown', (e) => {
     if (!geom || !['ArrowLeft', 'ArrowRight', 'Escape'].includes(e.key)) return;
     e.preventDefault();
-    if (e.key === 'Escape') hover.t = null;
-    else {
-      const step = (geom.t1 - geom.t0) / 60;
-      hover.t = Math.min(geom.t1, Math.max(geom.t0, (hover.t ?? geom.t1) + (e.key === 'ArrowLeft' ? -step : step)));
-    }
-    redrawAll();
+    if (e.key === 'Escape') { own(null); return; }
+    const step = (geom.t1 - geom.t0) / 60, from = hover.owner === uid && hover.t != null ? hover.t : geom.t1;
+    own(Math.min(geom.t1, Math.max(geom.t0, from + (e.key === 'ArrowLeft' ? -step : step))));
   });
-  el.addEventListener('blur', () => { hover.t = null; redrawAll(); });
+  el.addEventListener('blur', () => { if (hover.owner === uid) own(null); });
   const ro = new ResizeObserver(() => c.draw());
   ro.observe(el);
   registry.add(c);

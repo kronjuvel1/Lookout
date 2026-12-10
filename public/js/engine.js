@@ -29,6 +29,10 @@ export function createEngine({ source, now = () => Date.now(), version = 'dev', 
 
   function record(s, t) {
     const busy = s.disks?.length ? s.disks.reduce((a, d) => a + (d.busyPct || 0), 0) / s.disks.length : null;
+    const high = s.disks?.length ? Math.max(...s.disks.map((d) => d.busyPct || 0)) : null;
+    // Pool 1 is the machine pool; the rest (*BASE, *INTERACT, *SPOOL, shared and private pools) are user pools.
+    const pools = s.pools || [], mch = pools.find((p) => p.id === 1 || p.name === '*MACHINE');
+    const user = pools.filter((p) => p !== mch);
     history.push({
       t, cpu: s.status.cpuPct, asp: s.status.aspUsedPct, active: s.status.activeJobs,
       msgw: s.jobs.filter((j) => j.status === 'MSGW').length, replies: s.messages.filter((m) => m.needsReply).length,
@@ -36,6 +40,9 @@ export function createEngine({ source, now = () => Date.now(), version = 'dev', 
       batch: s.status.batchRunning, interactive: s.status.interactiveJobs,
       tempGB: s.status.tempStorageMB != null ? +(s.status.tempStorageMB / 1024).toFixed(2) : null,
       diskBusy: busy == null ? null : +busy.toFixed(1),
+      diskHigh: high == null ? null : +high.toFixed(1),
+      mchFaults: mch ? mch.faults : null,
+      userFaults: user.length ? +user.reduce((a, p) => a + (p.faults || 0), 0).toFixed(1) : null,
     });
     prune(history, historyMs);
   }
