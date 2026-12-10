@@ -1563,47 +1563,57 @@ function renderNav(d) {
     alerts: [d.alerts.firing.length, d.alerts.firing.some((a) => a.severity === 'critical') ? 'critical' : 'warning', 'firing'],
     systems: [others.length, others.some((x) => systemHealth(x).state === 'critical') ? 'critical' : 'warning', 'other partitions need a look'],
   } : {};
-  const html = NAV.map(([g, items], gi) => {
+  const nav = $('#nav');
+  // The links are built once; after that only their state changes, in place. Rebuilding on every refresh
+  // or fold would restart the fold animation, drop keyboard focus and make the sidebar jump.
+  if (!nav.querySelector('.nav-group')) {
+    nav.innerHTML = NAV.map(([g, items], gi) => `<div class="nav-group" id="nav-g${gi}" data-group="${esc(g)}">
+      <button class="nav-head" type="button" aria-controls="nav-g${gi}" data-group="${esc(g)}"><span>${g}</span>${icon('chevron', 14)}</button>
+      ${items.map(([k, l]) => `<a href="#${k}" title="${esc(l)}" data-k="${k}">${icon(NAV_ICON[k], 18)}<span class="label">${l}</span></a>`).join('')}</div>`).join('');
+  }
+  const cur = navKey(S.view);
+  NAV.forEach(([g, items], gi) => {
+    const group = $(`#nav-g${gi}`), head = $('.nav-head', group);
     const closed = navClosed.has(g);
-    // A folded group says how many of its folded-away pages need a look, at the worst severity among
-    // them. The page you are on stays visible with its own count, so it is left out here.
-    const folded = items.filter(([k]) => k !== navKey(S.view));
-    const n = folded.reduce((t, [k]) => t + ((counts[k] || [0])[0]), 0);
+    group.classList.toggle('closed', closed);
+    head.setAttribute('aria-expanded', String(!closed));
+    // A folded group says how many of its folded-away pages need a look, at the worst severity among them.
+    // The page you are on stays visible with its own count, so it is left out here.
+    const folded = items.filter(([k]) => k !== cur);
+    const n = closed ? folded.reduce((t, [k]) => t + ((counts[k] || [0])[0]), 0) : 0;
     const sev = folded.some(([k]) => counts[k]?.[0] && counts[k][1] === 'critical') ? 'critical' : 'warning';
-    // A folded group keeps the page you are on in view; its other links fold away.
-    return `<div class="nav-group${closed ? ' closed' : ''}" id="nav-g${gi}">
-      <button class="nav-head" type="button" aria-expanded="${!closed}" aria-controls="nav-g${gi}" data-group="${esc(g)}"><span>${g}</span>${closed && n ? `<span class="count ${sev}" aria-label="${n} need a look">${n}</span>` : ''}${icon('chevron', 14)}</button>
-      ${items.map(([k, l]) => {
-        const [c, s2, what] = counts[k] || [0];
-        const hide = closed && navKey(S.view) !== k ? ' tabindex="-1" aria-hidden="true"' : '';
-        return `<a href="#${k}" title="${esc(l)}" ${navKey(S.view) === k ? 'aria-current="page"' : ''}${hide}>${icon(NAV_ICON[k], 18)}<span class="label">${l}</span>${c ? `<span class="count ${s2}" aria-label="${c} ${esc(what)}">${c}</span>` : ''}</a>`;
-      }).join('')}</div>`;
-  }).join('');
-  // The nav is redrawn on every refresh; only touch the DOM when something changed, so focus and a
-  // running fold animation are not interrupted.
-  if (html !== navHtml) { $('#nav').innerHTML = html; navHtml = html; }
+    setCount(head, n, sev, `${n} need a look`, $('.ic', head));
+    for (const a of $$('a', group)) {
+      const k = a.dataset.k;
+      if (k === cur) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+      const hide = closed && k !== cur;
+      a.toggleAttribute('inert', hide);
+      const [c, s2, what] = counts[k] || [0];
+      setCount(a, c, s2, `${c} ${what}`, null);
+    }
+  });
+}
+// Add, update or remove the count badge inside a nav row without touching anything else in it.
+function setCount(parent, n, sev, label, before) {
+  let el = parent.querySelector(':scope > .count');
+  if (!n) { el?.remove(); return; }
+  if (!el) { el = document.createElement('span'); parent.insertBefore(el, before); }
+  const cls = `count ${sev}`;
+  if (el.className !== cls) el.className = cls;
+  if (el.textContent !== String(n)) el.textContent = String(n);
+  if (el.getAttribute('aria-label') !== label) el.setAttribute('aria-label', label);
 }
 
 // Sidebar groups fold open and closed. Which ones are closed is kept in this browser.
 const NAV_LS = 'lookout:nav-closed';
 const navClosed = new Set((() => { try { return JSON.parse(store?.getItem(NAV_LS)) || []; } catch { return []; } })());
-let navHtml = '';
 $('#nav').addEventListener('click', (e) => {
   const head = e.target.closest('.nav-head');
   if (!head) return;
-  const g = head.dataset.group, group = head.parentElement;
-  const closed = !navClosed.has(g);
-  if (closed) navClosed.add(g); else navClosed.delete(g);
+  const g = head.dataset.group;
+  if (navClosed.has(g)) navClosed.delete(g); else navClosed.add(g);
   try { store?.setItem(NAV_LS, JSON.stringify([...navClosed])); } catch {}
-  // Fold first, so the change animates; then redraw once for the counts, and give focus back.
-  group.classList.toggle('closed', closed);
-  head.setAttribute('aria-expanded', String(!closed));
-  setTimeout(() => {
-    const had = document.activeElement === head;
-    navHtml = '';
-    renderNav(S.data);
-    if (had) $(`#nav .nav-head[data-group="${CSS.escape(g)}"]`)?.focus();
-  }, 240);
+  renderNav(S.data); // in place: the fold animates and focus stays on the heading
 });
 
 function renderChrome(d) {
