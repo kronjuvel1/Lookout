@@ -1,7 +1,7 @@
 {
   "name": "lookout",
   "version": "2.1.0",
-  "description": "Eye for i: observability for IBM i. A dashboard, Prometheus metrics, alert rules, Grafana dashboards and Excel reports, fed by IBM i SQL services.",
+  "description": "Lookout for i: observability for IBM i. A dashboard, Prometheus metrics, alert rules, Grafana dashboards and Excel reports, fed by IBM i SQL services.",
   "type": "module",
   "license": "MIT",
   "engines": {

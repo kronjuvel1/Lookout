@@ -286,3 +286,12 @@ footer a { color: var(--label-2); text-decoration: underline; text-underline-off
   .trust { grid-template-columns: minmax(0, 1fr); gap: 24px; margin-top: 36px; }
 }
 @media (prefers-reduced-motion: reduce) { .more::after, .cap, .btn .ic { transition: none; } }
+
+/* Accuracy pass: links out of the history list, the preview caption, the sample workbook. */
+.events .more { display: inline-block; margin-top: 6px; font-size: 13px; }
+.shot figcaption { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.shot figcaption .more { margin: 0; }
+.reports-copy .ctas { margin-top: 0; }
+.btn .dim { margin-left: 6px; font: 500 11.5px var(--mono); color: var(--label-3); }
+.fine { margin: 12px 0 0 !important; font-size: 13px !important; color: var(--label-3) !important; }
+.fine a { color: var(--label-2); }

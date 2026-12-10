@@ -1,25 +1,25 @@
 <p align="center"><img src="public/img/logo.svg" width="96" height="96" alt=""></p>
 
-<h1 align="center">Eye for i</h1>
+<h1 align="center">Lookout for i</h1>
 <p align="center"><b>Observability for IBM i.</b><br>Know what your IBM i is doing before your users do.</p>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/dashboard-dark.png">
-  <img src="docs/img/dashboard-light.png" alt="The Eye for i Overview: resource health (CPU with its live trace, system ASP against its threshold, active jobs by type) beside what is blocked on a person, then the Needs attention feed with a link to where each alert is fixed, and the jobs using the most CPU.">
+  <img src="docs/img/dashboard-light.png" alt="The Lookout for i Overview: resource health (CPU with its live trace, system ASP against its threshold, active jobs by type) beside what is blocked on a person, then the Needs attention feed with a link to where each alert is fixed, and the jobs using the most CPU.">
 </picture>
 
-Eye for i is an open-source monitoring and observability stack for IBM i (AS/400). It reads the system through IBM i SQL services and does four things with what it reads:
+Lookout for i is an open-source monitoring and observability stack for IBM i (AS/400). It reads the system through IBM i SQL services and does four things with what it reads:
 
 1. **Shows it** in a browser dashboard designed for triage: what is wrong, what is blocked on a person, and a link straight to where you fix it, across CPU, active jobs, QSYSOPR messages, storage, subsystems, job queues, alerts and trends, in light or dark appearance.
 2. **Reports it** as an Excel workbook (an overview, one sheet per day with its own charts, and all the data) or as CSV, for any period and interval.
 3. **Exports it** as Prometheus metrics, with alert rules, Alertmanager routing and a Grafana dashboard ready to run.
-4. **Watches itself.** Eye for i measures its own collections against service level objectives (SLOs) and exposes its health to Prometheus and Kubernetes-style probes.
+4. **Watches itself.** Lookout for i measures its own collections against service level objectives (SLOs) and exposes its health to Prometheus and Kubernetes-style probes.
 
-**Live demo:** https://lookout-one-pi.vercel.app (simulated data, runs entirely in your browser)
+**Live demo:** https://lookout-one-pi.vercel.app (simulated data for a five-partition fleet, runs entirely in your browser). A server deployment watches the one IBM i it is configured for; see [Multi-system](#whats-in-the-box).
 
-Eye for i runs from the same container image on a laptop, on one office server (Docker Compose, deployed by Ansible), on a free single-node k3s server ([lite environment](docs/lite.md)), or on AWS EKS (Terraform and Argo CD). See [Deploying to Kubernetes and AWS](#deploying-to-kubernetes-and-aws).
+Lookout for i runs from the same container image on a laptop, on one office server (Docker Compose, deployed by Ansible), on a free single-node k3s server ([lite environment](docs/lite.md)), or on AWS EKS (Terraform and Argo CD). See [Deploying to Kubernetes and AWS](#deploying-to-kubernetes-and-aws).
 
-Eye for i only reads from IBM i. It never changes anything on the system.
+Lookout for i only reads from IBM i. It never changes anything on the system.
 
 ---
 
@@ -30,7 +30,7 @@ flowchart LR
   subgraph IBMi["IBM i partition"]
     SQL["SQL services<br/>QSYS2.SYSTEM_STATUS<br/>ACTIVE_JOB_INFO<br/>MESSAGE_QUEUE_INFO<br/>SYSDISKSTAT ..."]
   end
-  subgraph Eye for i["Eye for i (Node.js)"]
+  subgraph Lookout for i["Lookout for i (Node.js)"]
     C["Collector<br/>every 15 s"] --> E["Engine<br/>history, alert rules, SLOs"]
     E --> UI["Dashboard + JSON API"]
     E --> M["/metrics"]
@@ -50,14 +50,14 @@ The same engine (`public/js/engine.js`) runs in the server against a real IBM i 
 
 | Area | What you get |
 |---|---|
-| Landing page | `/` opens on a sonar watching the partition (depth contours that ripple under the cursor, a sweep that changes the line under the headline). Below it: what it watches, a screenshot of the real dashboard on demo data, yesterday on the demo partition, the report summary sheet, and how a reading travels read-only from the IBM i. Nothing holds the scroll; `/app` is the dashboard |
+| Landing page | `/` opens on a sonar watching the partition (depth contours that ripple under the cursor, a sweep that changes the line under the headline). Below it: what it watches, a screenshot of the real dashboard on demo data, yesterday on the demo partition, the report summary sheet, and how a reading travels read-only from the IBM i. Nothing holds the scroll. A sample workbook built from demo data can be downloaded from the Reports section (`/samples/`); `/app` is the dashboard |
 | Design | Lookout for i's own look, shared by the landing page, sign-in and dashboard through one token file (`public/css/tokens.css`): Inter for text and IBM Plex Mono for job names, message IDs and commands (both self-hosted, SIL OFL); one corner scale (2 px bars, 4 px controls, 8 px cards and menus, 12 px large previews); flat surfaces with no gradients, and shadows only on things that float. The dashboard is a compact, Linear-style dark UI on an abyssal slate palette with 1 px hairlines and tabular numbers: sonar cyan marks the current page, live indicators and the one primary action; amber marks thresholds and held queues; red marks inquiry messages and jobs in MSGW; normal data stays gray until it crosses a line. A 44 px header carries the breadcrumb, data source, live polling, pause, a Ctrl+K / ⌘K quick jump and the theme menu. Clicking a message, job, subsystem, job queue or disk unit opens a detail inspector on the right with its metadata, the steps to clear it and the IBM i command to look at it. Every text colour passes WCAG AA, with 44 px touch targets on touch screens. The landing page is always dark; the dashboard starts dark and can be switched to light or to follow the system. The logo is a black eye cut by horizontal bars that blinks every few seconds and turns white on dark backgrounds.. Every page starts with the partition's environment tag (PROD, UAT, DR, DEV) and name; the update time and an amber paused state sit in the header. Keyboard: Ctrl/⌘K quick jump, / to search the page, P to pause, Ctrl/⌘\ for the sidebar |
-| Triage links | Every number and alert opens the view where it is worked, already filtered: `#jobs?type=MSGW`, `#jobs?q=INVSYNC`, `#alerts?open=…`. The Overview's blocker counts filter its feed in place, and a thin line under the header shows each refresh |
-| Dashboard | Light, dark or automatic appearance, a collapsible sidebar (icon rail on desktop, drawer on phones) in four folding groups, with Reports (Summary, Scheduled, Export data) and Storage and capacity as tabbed pages. Systems (a fleet overview grouped by environment, with per-partition drill-down), Overview built for triage (resource health beside what is blocked on a person, a Needs attention feed with a fix-it link per alert, and the jobs using the most CPU), Alerts with runbooks, Incidents (acknowledge, assign, note, resolve, silence), Trends (1 h, 6 h, 24 h), Capacity planning (ASP growth rate and days-to-threshold forecast for 80/90/95%), Active jobs with top-CPU / longest-running / MSGW / LCKW insights, Operator messages, Storage, Subsystems and queues, System history, HA / MIMIX, Backups, Audit log, Users, Collector health |
+| Triage links | Every number and alert opens the view where it is worked, already filtered: `#jobs?type=MSGW`, `#jobs?q=INVSYNC`, `#alerts?open=…`. The Overview's blocker counts filter its feed in place. The header always shows the partition's environment tag and name, when the data was last read, and an amber state when updates are paused |
+| Dashboard | Light, dark or automatic appearance, a collapsible sidebar (icon rail on desktop, drawer on phones) in four folding groups, with Reports (Summary, Scheduled, Export data) and Storage and capacity as tabbed pages. Systems (a fleet overview grouped by environment, with per-partition drill-down), Overview built for triage (resource health beside what is blocked on a person, a Needs attention feed with a fix-it link per alert, and the jobs using the most CPU), Alerts with runbooks, Incidents (acknowledge, assign, note, resolve, silence; filter by status, severity and start time, sort by newest, oldest, severity or duration), Trends (1 h, 6 h, 24 h, with the alerts that started in the range marked on the CPU chart and listed), Capacity planning (ASP growth rate and days-to-threshold forecast for 80/90/95%), Active jobs with top-CPU / longest-running / MSGW / LCKW insights and search, type, status and subsystem filters, Operator messages (inquiries with their valid replies), Storage, Subsystems and queues, System history, HA / MIMIX, Backups, Audit log (search and kind filters), Users, Collector health. Rows open a side panel with the details, runbook steps and copyable IBM i commands |
 | Reports | An at-a-glance **Summary** (verdict, traffic lights and an exception list, with capacity, SLO and incidents) as print-ready PDF, CSV or JSON, in daily, weekly and monthly types, and **scheduled** to generate on a cadence. Plus **Export data**: Excel workbooks with native charts and live formulas, or CSV, for any period from one day to three months |
-| Metrics | 30+ Prometheus metric families for IBM i and for Eye for i itself, written to the text exposition format with no dependencies |
+| Metrics | 30+ Prometheus metric families for IBM i and for Lookout for i itself, written to the text exposition format with no dependencies |
 | Alerting | 10 IBM i rules built in, mirrored as Prometheus rules, plus SLO burn-rate alerts. Alertmanager config with severity routing and inhibition |
-| Incident management | Acknowledge, assign, annotate, resolve and silence alerts, with a searchable history across Critical, Warning and Informational. Kept entirely in Eye for i — it never runs anything on the IBM i. Shared across users on the server, per-browser on the static demo |
+| Incident management | Acknowledge, assign, annotate, resolve and silence alerts, with a searchable history across Critical, Warning and Informational. Kept entirely in Lookout for i — it never runs anything on the IBM i. Shared across users on the server, per-browser on the static demo |
 | Capacity & job analytics | System ASP growth rate and an estimated days-to-threshold forecast (80/90/95%) from recent history, shown with the data period and fit confidence and never as a guarantee. Active jobs surfaces top-CPU, longest-running, high-temp and MSGW/LCKW jobs, with run time and long-running batch flagged |
 | Multi-system | A Systems view watches several IBM i partitions at once: an infrastructure health summary, environment groups (PROD/UAT/DEV/TEST/DR), per-partition cards with status and key metrics, a side-by-side comparison, and drill-down into any one. The static demo ships a five-partition fleet; a server instance monitors its configured IBM i, and a per-system collector is the next step |
 | IBM i infrastructure | **System history** (OS and PTF levels, IPLs, and a maintenance timeline), **HA / MIMIX** (replication role, data groups, lag and backlog), and **Backups** (save history, schedule and coverage). Fully worked in the demo; on a server these read from QHST and `QSYS2.PTF_INFO` / `GROUP_PTF_INFO` (history), MIMIX (HA), and BRMS (backups) — the views show exactly what each needs when it isn't wired up |
@@ -70,13 +70,13 @@ The same engine (`public/js/engine.js`) runs in the server against a real IBM i 
 
 ## What this project demonstrates
 
-Eye for i is a portfolio project, built to exercise the full path from an IBM i partition to a running, observable, deployable service. The skills it shows, with where to find them:
+Lookout for i is a portfolio project, built to exercise the full path from an IBM i partition to a running, observable, deployable service. The skills it shows, with where to find them:
 
 - **Observability / SRE** — a from-scratch Prometheus exposition endpoint (no client library), alert rules with severity routing and inhibition ([`ops/`](ops/)), service level objectives with burn-rate alerts ([SLOs](#service-level-objectives)), self-monitoring, written runbooks ([Alerts and runbooks](#alerts-and-runbooks)), and a [game-day exercise](docs/gameday.md) and [postmortems](docs/postmortems/).
 - **Platform / DevOps** — one multi-arch image deployed four ways: laptop, Docker Compose, single-node k3s ([lite](docs/lite.md)), and AWS EKS via Terraform, a Helm chart and Argo CD GitOps. CI/CD, container scanning and an end-to-end install into a throwaway cluster live in [`.github/workflows/`](.github/workflows/).
 - **Backend** — a dependency-free Node.js collector and HTTP/JSON API over IBM i SQL services (ODBC), scrypt password hashing, HMAC session cookies, server-side RBAC, structured JSON logging, and liveness/readiness probes.
-- **Frontend** — a no-build-step dashboard in vanilla ES modules with its own design tokens (IBM Plex, one accent, state colours only for state): light/dark, responsive to a phone, charts drawn as inline SVG, deep links that carry filters, and accessibility (WCAG AA contrast, ARIA, a skip link, keyboard operation, reduced-motion) under a hash-locked Content-Security-Policy.
-- **Security** — read-only by design (Eye for i never writes to the IBM i), a documented control set ([security-controls.md](docs/security-controls.md)), and defence in depth from the SQL user profile to the browser CSP.
+- **Frontend** — a no-build-step dashboard in vanilla ES modules with its own design tokens (Inter and IBM Plex Mono, one cyan accent, red, amber and green only for state): light/dark, responsive to a phone, charts drawn as inline SVG, deep links that carry filters, and accessibility (WCAG AA contrast, ARIA, a skip link, keyboard operation, reduced-motion) under a hash-locked Content-Security-Policy.
+- **Security** — read-only by design (Lookout for i never writes to the IBM i), a documented control set ([security-controls.md](docs/security-controls.md)), and defence in depth from the SQL user profile to the browser CSP.
 - **Engineering practice** — [architecture decision records](docs/adr/), config validated in CI (Prometheus, Alertmanager, Caddy, Helm, Terraform), unit tests, and cost notes ([cost.md](docs/cost.md)).
 
 ## Quick start
@@ -86,11 +86,11 @@ Eye for i is a portfolio project, built to exercise the full path from an IBM i 
 | For | You need |
 |---|---|
 | **Demo / evaluation** | Node.js 20.6+ (no IBM i, no database). Or Docker, for the full stack. |
-| **A live IBM i** | The [IBM i Access ODBC driver](https://www.ibm.com/support/pages/ibm-i-access-client-solutions) on the Eye for i host, network access to the partition on port **8471** (the Db2/DRDA server), and a monitor user profile (below). |
-| **Supported releases** | IBM i **7.4** and **7.5** with current Db2 PTF groups are the targets. Most QSYS2 services also exist on **7.3**; if a column is missing on your release, Eye for i keeps running and shows the error in the dashboard and log. |
+| **A live IBM i** | The [IBM i Access ODBC driver](https://www.ibm.com/support/pages/ibm-i-access-client-solutions) on the Lookout for i host, network access to the partition on port **8471** (the Db2/DRDA server), and a monitor user profile (below). |
+| **Supported releases** | IBM i **7.4** and **7.5** with current Db2 PTF groups are the targets. Most QSYS2 services also exist on **7.3**; if a column is missing on your release, Lookout for i keeps running and shows the error in the dashboard and log. |
 | **Authorities** | A profile with `*JOBCTL` special authority and `*USE` on the `QSYSOPR` message queue. **Never** `*ALLOBJ`. |
 
-Eye for i only ever runs `SELECT` against the system's own QSYS2 services. It cannot change anything on the IBM i.
+Lookout for i only ever runs `SELECT` against the system's own SQL services (QSYS2, and SYSIBMADM for system information). It cannot change anything on the IBM i.
 
 
 ### 1. Demo on your machine (no IBM i)
@@ -109,7 +109,7 @@ docker compose up -d
 
 | Service | URL |
 |---|---|
-| Eye for i | http://localhost:8080 |
+| Lookout for i | http://localhost:8080 |
 | Grafana (dashboard opens on the home page) | http://localhost:3000 |
 | Prometheus | http://localhost:9090 |
 | Alertmanager | http://localhost:9093 |
@@ -126,7 +126,7 @@ Every port is bound to `127.0.0.1`. Put a reverse proxy with sign-in in front be
 2. `npm install odbc`
 3. Fill in `.env`, then `npm run live`.
 
-**ODBC configuration.** Eye for i builds its own connection string from `IBMI_HOST`, `IBMI_USER` and `IBMI_PASSWORD`, so no DSN is required. To set driver options yourself (a non-default driver name, or TLS), use `IBMI_CONNECTION_STRING` instead, for example:
+**ODBC configuration.** Lookout for i builds its own connection string from `IBMI_HOST`, `IBMI_USER` and `IBMI_PASSWORD`, so no DSN is required. To set driver options yourself (a non-default driver name, or TLS), use `IBMI_CONNECTION_STRING` instead, for example:
 
 ```
 IBMI_CONNECTION_STRING=DRIVER=IBM i Access ODBC Driver;SYSTEM=prod01.example.com;UID=LOOKOUT;PWD=…;SSL=1;
@@ -141,7 +141,7 @@ npm install odbc
 npm run check-ibmi
 ```
 
-This connects with the details in `.env`, runs every query Eye for i uses and reports which ones work. If the profile is not authorized for some of them (QSYSOPR, SYSDISKSTAT), Eye for i still runs and leaves those parts empty, and the dashboard and Collector health say why.
+This connects with the details in `.env`, runs every query Lookout for i uses and reports which ones work. If the profile is not authorized for some of them (QSYSOPR, SYSDISKSTAT), Lookout for i still runs and leaves those parts empty, and the dashboard and Collector health say why.
 
 ### Trying it on PUB400
 
@@ -149,7 +149,7 @@ This connects with the details in `.env`, runs every query Eye for i uses and re
 
 ### IBM i user profile
 
-Create a profile just for Eye for i. It needs:
+Create a profile just for Lookout for i. It needs:
 
 - `*JOBCTL` special authority, to see every active job
 - `*USE` on the `QSYSOPR` message queue
@@ -158,10 +158,10 @@ It does not need `*ALLOBJ` and should not have it.
 
 ## Office deployment
 
-Run Eye for i on one always-on machine (a small Linux VM, or a RHEL LPAR) so your team opens a web page instead of a 5250 session. `compose.office.yml` sets this up:
+Run Lookout for i on one always-on machine (a small Linux VM, or a RHEL LPAR) so your team opens a web page instead of a 5250 session. `compose.office.yml` sets this up:
 
 - **HTTPS** through Caddy, at the name you choose (`LOOKOUT_HOSTNAME`)
-- **Sign-in required** for Eye for i. Grafana at `/grafana` has its own sign-in, with anonymous access off
+- **Sign-in required** for Lookout for i. Grafana at `/grafana` has its own sign-in, with anonymous access off
 - **Prometheus and Alertmanager** reachable only on the server itself. `/metrics` is blocked at the proxy
 - **Alerts** to Teams or email: uncomment an example in `ops/alertmanager/alertmanager.yml`
 
@@ -186,7 +186,7 @@ To use a company certificate instead, put `cert.pem` and `key.pem` in `ops/caddy
 
 **How sign-in works.** Passwords are stored only as scrypt hashes in `LOOKOUT_USERS`. Sessions are HMAC-signed, HttpOnly, SameSite=Lax cookies, Secure over HTTPS, and last 12 hours (`SESSION_HOURS`). After 10 failed attempts from one address in 15 minutes, sign-in is refused for that address. Every sign-in, and every failed attempt, is logged with the user name and client address, never the password. To remove someone, delete their entry from `LOOKOUT_USERS` and restart: their session stops working at once.
 
-Eye for i reads only. To act on what it shows (reply to a message, end or hold a job), use 5250 or ACS.
+Lookout for i reads only. To act on what it shows (reply to a message, end or hold a job), use 5250 or ACS.
 
 ## Deploying to Kubernetes and AWS
 
@@ -195,7 +195,7 @@ Eye for i reads only. To act on what it shows (reply to a message, end or hold a
 | Helm chart | [`deploy/helm/lookout`](deploy/helm/lookout) | Non-root, read-only root filesystem, NetworkPolicy, ServiceMonitor, PrometheusRule, Grafana dashboard, ExternalSecret, `helm test` |
 | Free live demo | [`deploy/lite`](deploy/lite), [`envs/lite-oci`](infra/terraform/envs/lite-oci), [`envs/lite-aws`](infra/terraform/envs/lite-aws) | One VM: k3s, Argo CD, Let's Encrypt, public read-only Grafana. Oracle Always Free or AWS free plan; booted end to end in CI |
 | AWS infrastructure | [`infra/terraform`](infra/terraform) | VPC across two AZs with flow logs; EKS with KMS-encrypted Secrets, audit logs and access entries; IRSA; Secrets Manager; GitHub OIDC; a budget |
-| GitOps | [`deploy/argocd`](deploy/argocd) | App of apps: External Secrets, kube-prometheus-stack, Eye for i, ordered by sync waves |
+| GitOps | [`deploy/argocd`](deploy/argocd) | App of apps: External Secrets, kube-prometheus-stack, Lookout for i, ordered by sync waves |
 | Office server | [`ansible/`](ansible) | RHEL 9: Docker CE, systemd, SELinux labels, firewalld, secrets from Ansible Vault |
 | CI | [`.github/workflows/platform.yml`](.github/workflows/platform.yml) | Helm lint, kubeconform, Terraform validate/tflint/checkov, ansible-lint, Trivy, install on kind, OIDC plan, Infracost |
 
@@ -210,7 +210,7 @@ kubectl -n lookout port-forward svc/lookout 8080:8080
 ```
 
 - [Free live demo](docs/lite.md): Oracle Cloud Always Free or AWS free plan, one VM
-- [Eye for i on AWS](docs/cloud.md): EKS architecture and the step-by-step walkthrough
+- [Lookout for i on AWS](docs/cloud.md): EKS architecture and the step-by-step walkthrough
 - [Architecture decisions](docs/adr/README.md): why one replica, why readiness ignores the IBM i, EKS vs ECS, GitOps, secrets, NAT, OIDC
 - [Cost](docs/cost.md) and how to tear it all down
 - [Security controls](docs/security-controls.md), mapped to SOC 2 criteria (design only, not audited)
@@ -218,7 +218,7 @@ kubectl -n lookout port-forward svc/lookout 8080:8080
 
 ## Reports
 
-Eye for i has two kinds of report: an at-a-glance **Summary** for reading, and **Export data** for the full history.
+Lookout for i has two kinds of report: an at-a-glance **Summary** for reading, and **Export data** for the full history.
 
 ### Summary — the glanceable report
 
@@ -264,11 +264,11 @@ The **Export data** tab of the Reports page builds a performance report for any 
 
 Where the history comes from:
 
-| Eye for i is running | Reports read |
+| Lookout for i is running | Reports read |
 |---|---|
 | On demo data (and on the static demo) | Generated history, the same for the same period every time |
 | With `PROMETHEUS_URL` set (Docker Compose and the Helm environments set it) | Prometheus, at exactly the report interval (`avg_over_time`, `max_over_time`), so weeks of history |
-| Without Prometheus | The last 24 hours Eye for i keeps in memory; older intervals stay empty and the page says so |
+| Without Prometheus | The last 24 hours Lookout for i keeps in memory; older intervals stay empty and the page says so |
 
 The same files come from the server, for scripts and schedules:
 
@@ -285,12 +285,12 @@ To try it without a server: `npm run sample-report` writes a week of demo data a
 |---|---|---|
 | `IBMI_HOST`, `IBMI_USER`, `IBMI_PASSWORD` | | IBM i connection. Leave out for demo data |
 | `IBMI_CONNECTION_STRING` | | Full ODBC connection string, instead of the three above |
-| `COLLECT_INTERVAL_MS` | `15000` | How often Eye for i collects |
+| `COLLECT_INTERVAL_MS` | `15000` | How often Lookout for i collects |
 | `QUERY_TIMEOUT_MS` | `10000` | Give up on a connection or query after this long |
 | `PORT`, `BIND` | `8080`, `127.0.0.1` | Where the server listens |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
 | `ALERTMANAGER_URL` | | Show Alertmanager's firing alerts in the dashboard |
-| `PROMETHEUS_URL` | | Where reports read history. Without it, reports cover only the last 24 hours that Eye for i keeps in memory. Docker Compose and the Helm environments set it |
+| `PROMETHEUS_URL` | | Where reports read history. Without it, reports cover only the last 24 hours that Lookout for i keeps in memory. Docker Compose and the Helm environments set it |
 | `GRAFANA_URL` | | Link to the Grafana dashboard from Collector health |
 | `LOOKOUT_USERS` | | Users allowed to sign in, `name=s1.<salt>.<hash>`, comma separated. Empty means no sign-in |
 | `SESSION_SECRET` | random at start | Signs session cookies. Set it, or everyone is signed out on restart |
@@ -317,7 +317,7 @@ To try it without a server: `npm run sample-report` writes a week of demo data a
 | `/readyz` | Readiness: 200 when the last successful collection is less than three intervals old, 503 otherwise |
 | `/api/snapshot` | Current state, alerts and health as JSON |
 | `/api/history?range=1h\|6h\|24h` | Bucketed history for charts |
-| `/api/incidents` | Incident state as JSON (GET); POST the full state to save it. Eye for i's own workflow data — never touches the IBM i |
+| `/api/incidents` | Incident state as JSON (GET); POST the full state to save it. Lookout for i's own workflow data — never touches the IBM i |
 | `/api/audit` | Recent audit entries as JSON (administrators only) |
 | `/api/users` | Accounts and their roles as JSON (administrators only) |
 | `/api/report?period=7d&interval=60&format=xlsx&tz=…` | A report file. `period`: today, yesterday, 7d, 30d, month, lastMonth or custom with `from` and `to` (YYYY-MM-DD). `interval` in minutes: 5, 15, 30, 60, 180 or 360. `format`: xlsx or csv |
@@ -353,7 +353,7 @@ All IBM i series carry a `system` label.
 
 ## Service level objectives
 
-Eye for i holds itself to two objectives over a rolling 24 hours:
+Lookout for i holds itself to two objectives over a rolling 24 hours:
 
 | SLO | Objective | Measured by |
 |---|---|---|
@@ -368,7 +368,7 @@ The dashboard evaluates these rules itself, so alerts work without Prometheus. T
 
 | Alert | Severity | Fires when | For |
 |---|---|---|---|
-| IBMiDown | critical | Eye for i cannot read from IBM i | 30 s |
+| IBMiDown | critical | Lookout for i cannot read from IBM i | 30 s |
 | IBMiInquiryWaiting | critical | An inquiry message in QSYSOPR has no reply | 2 min |
 | IBMiJobInMSGW | warning | A job is in message wait | 5 min |
 | IBMiHighCPU | warning | CPU above 85% | 10 min |
@@ -383,7 +383,7 @@ The dashboard evaluates these rules itself, so alerts work without Prometheus. T
 Alertmanager inhibits every other IBM i alert while `IBMiDown` fires, because their data is stale.
 
 ### IBMiDown
-Check that the IBM i is reachable from the Eye for i host (ping, port 8471). Check that the monitor profile is enabled and its password has not expired. Read the Eye for i log for the ODBC error.
+Check that the IBM i is reachable from the Lookout for i host (ping, port 8471). Check that the monitor profile is enabled and its password has not expired. Read the Lookout for i log for the ODBC error.
 
 ### IBMiInquiryWaiting
 Open the message with `WRKMSG QSYSOPR` or in Navigator for i. Read the second-level help (F1) before you answer. If the reply is routine, consider a reply list entry (`WRKRPYLE`).
@@ -451,7 +451,7 @@ docs/              cloud walkthrough, ADRs, cost, security controls, game day
 | Symptom | Likely cause and fix |
 |---|---|
 | `Can't open lib 'IBM i Access ODBC Driver'` | The driver is not installed or is named differently. Install it (see *Live IBM i without Docker*) and check `odbcinst -q -d`. Override the name with `IBMI_CONNECTION_STRING` if it differs. |
-| Connection refused / timeout | The host database server (port 8471) is unreachable. Check the host name, that the partition is up, and any firewall between Eye for i and the IBM i. Start the host servers on the IBM i with `STRHOSTSVR *DATABASE` if they are down. |
+| Connection refused / timeout | The host database server (port 8471) is unreachable. Check the host name, that the partition is up, and any firewall between Lookout for i and the IBM i. Start the host servers on the IBM i with `STRHOSTSVR *DATABASE` if they are down. |
 | Signed in but most panels are empty | The monitor profile lacks `*JOBCTL` (you see only your own jobs) or `*USE` on `QSYSOPR`. Run `npm run check-ibmi` to see exactly which queries are refused; Collector health shows the same. |
 | `SQL0204 … in QSYS2 type *FILE not found` | A service is missing on your release. Apply the current Db2 PTF group, or accept that panel staying empty on an older release. |
 | The header shows a *Demo* pill against a real IBM i | `IBMI_HOST`/`IBMI_USER`/`IBMI_PASSWORD` are not set, or `DEMO=1` is forcing demo mode. Fill them in (or unset `DEMO`) and restart. |

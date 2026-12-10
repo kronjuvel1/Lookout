@@ -1,10 +1,10 @@
 # The free live demo ("lite" environment)
 
-One small VM runs the same stack as the EKS environment, minus the managed cluster: k3s (a single-node Kubernetes), Argo CD, cert-manager with Let's Encrypt, kube-prometheus-stack and Eye for i on demo data. It gives you two public links:
+One small VM runs the same stack as the EKS environment, minus the managed cluster: k3s (a single-node Kubernetes), Argo CD, cert-manager with Let's Encrypt, kube-prometheus-stack and Lookout for i on demo data. It gives you two public links:
 
 | | URL | Access |
 |---|---|---|
-| Eye for i | `https://<ip-with-dashes>.sslip.io` | Public, simulated IBM i data |
+| Lookout for i | `https://<ip-with-dashes>.sslip.io` | Public, simulated IBM i data |
 | Grafana | `https://grafana.<ip-with-dashes>.sslip.io` | Public read-only (anonymous Viewer); admin login for edits |
 
 [sslip.io](https://sslip.io) is a free DNS service: `203-0-113-10.sslip.io` resolves to `203.0.113.10`, so you need no domain to get a name and a real certificate. To use your own domain, point an A record at the server and set `domain` in Terraform.
@@ -20,14 +20,14 @@ flowchart LR
   subgraph apps["Installed from Git"]
     cm["cert-manager<br/>Let's Encrypt"]
     mon["Prometheus, Alertmanager,<br/>Grafana (public viewer)"]
-    lk["Eye for i (demo data)"]
+    lk["Lookout for i (demo data)"]
   end
   users["Recruiters"] -- "HTTPS 443" --> traefik["Traefik (k3s ingress)"] --> lk & mon
 ```
 
 The server is disposable: everything on it comes from Git, so `terraform destroy && terraform apply` rebuilds it. The only state that matters is Prometheus history and the TLS certificate, and both are recreated.
 
-CI proves the bootstrap works: the **Boot the lite environment on k3s** job runs `bootstrap.sh` on a GitHub runner for every push, waits for Argo CD to report everything healthy, and checks Eye for i, Grafana's anonymous dashboard, the Prometheus scrape and the alert rules.
+CI proves the bootstrap works: the **Boot the lite environment on k3s** job runs `bootstrap.sh` on a GitHub runner for every push, waits for Argo CD to report everything healthy, and checks Lookout for i, Grafana's anonymous dashboard, the Prometheus scrape and the alert rules.
 
 ## Option 1: Oracle Cloud Always Free (stays free)
 
@@ -37,8 +37,8 @@ Things to know:
 
 - **Do not upgrade to Pay As You Go** unless you mean to; on a free-tier account nothing can be billed.
 - **"Out of capacity"** for A1 in your region is common. Try another availability domain (`availability_domain_index = 1` or `2`) or try again later.
-- **Arm:** the image is built for arm64, but IBM publishes the IBM i Access ODBC driver only for amd64 and ppc64le, so Eye for i runs on demo data here. That is what a public demo should show anyway.
-- **Idle reclamation:** Oracle may reclaim Always Free compute it considers idle. Prometheus and Eye for i keep the VM busy, but check your email for notices.
+- **Arm:** the image is built for arm64, but IBM publishes the IBM i Access ODBC driver only for amd64 and ppc64le, so Lookout for i runs on demo data here. That is what a public demo should show anyway.
+- **Idle reclamation:** Oracle may reclaim Always Free compute it considers idle. Prometheus and Lookout for i keep the VM busy, but check your email for notices.
 
 Steps:
 

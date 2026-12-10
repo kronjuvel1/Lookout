@@ -4,8 +4,8 @@ Experiments to run against the demo cluster to check that the design behaves as 
 
 | # | Experiment | How | Expected | Result |
 |---|---|---|---|---|
-| 1 | Eye for i pod dies | `kubectl -n lookout delete pod -l app.kubernetes.io/name=lookout` | New pod ready in under a minute; `LookoutNotScraped` does not fire (it waits 2 min); short gap in Grafana | |
-| 2 | Node dies | Terminate the node running Eye for i in the EC2 console | Pod rescheduled on the other node; Prometheus PVC re-attaches if it was on that node (same AZ only, see note) | |
+| 1 | Lookout for i pod dies | `kubectl -n lookout delete pod -l app.kubernetes.io/name=lookout` | New pod ready in under a minute; `LookoutNotScraped` does not fire (it waits 2 min); short gap in Grafana | |
+| 2 | Node dies | Terminate the node running Lookout for i in the EC2 console | Pod rescheduled on the other node; Prometheus PVC re-attaches if it was on that node (same AZ only, see note) | |
 | 3 | IBM i unreachable | Remove the IBM i CIDR from `networkPolicy.ibmiCidrs` and commit | `IBMiDown` fires after 30 s, other IBM i alerts are inhibited, the dashboard stays reachable (ADR 0002) | |
 | 4 | Slow IBM i | Set `QUERY_TIMEOUT_MS` low through `extraEnv` | Collections fail by timeout, speed SLO burns, `LookoutErrorBudgetFastBurn` fires | |
 | 5 | Drift | `kubectl -n lookout scale deploy/lookout --replicas=0` | Argo CD puts it back to 1 within its sync interval (`selfHeal`) | |

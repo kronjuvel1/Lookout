@@ -4,7 +4,7 @@
 
 ## Context
 
-Eye for i's first users run IBM i on premises. Their monitoring host is usually one RHEL VM or LPAR on the same network as the IBM i, with no Kubernetes and no route from the cloud to the IBM i.
+Lookout for i's first users run IBM i on premises. Their monitoring host is usually one RHEL VM or LPAR on the same network as the IBM i, with no Kubernetes and no route from the cloud to the IBM i.
 
 ## Decision
 

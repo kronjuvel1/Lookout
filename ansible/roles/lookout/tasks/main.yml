@@ -13,7 +13,7 @@
     name: [git, policycoreutils-python-utils]
     state: present
 
-- name: Get Eye for i {{ lookout_version }}
+- name: Get Lookout for i {{ lookout_version }}
   ansible.builtin.git:
     repo: "{{ lookout_repo }}"
     dest: "{{ lookout_dir }}"
@@ -55,7 +55,7 @@
     mode: "0644"
   notify: Restart lookout
 
-- name: Start Eye for i at boot
+- name: Start Lookout for i at boot
   ansible.builtin.systemd_service:
     name: lookout
     enabled: true
@@ -73,7 +73,7 @@
 - name: Apply changes now
   ansible.builtin.meta: flush_handlers
 
-- name: Wait until Eye for i reports healthy
+- name: Wait until Lookout for i reports healthy
   ansible.builtin.command: docker inspect --format {{ '{{.State.Health.Status}}' }} lookout-office-lookout-1
   register: lookout_health
   until: lookout_health.stdout == "healthy"
