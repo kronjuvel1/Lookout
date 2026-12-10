@@ -289,7 +289,8 @@ function turn(el, deg, how) {
     if (motion && how !== 'init') {
       if (prev && prev !== panels[i]) gsap.fromTo(prev, { opacity: 1 }, { opacity: 0, filter: 'blur(8px)', duration: 0.25, ease: 'power2.in', clearProps: 'filter,opacity' });
       gsap.fromTo(panels[i], { opacity: 0, filter: 'blur(10px)', y: 8 }, { opacity: 1, filter: 'blur(0px)', y: 0, duration: 0.5, delay: 0.08, ease: 'power3.out', clearProps: 'filter' });
-      gsap.fromTo('.ping', { scale: 0.2, opacity: 0.8 }, { scale: 1, opacity: 0, duration: 1.2, stagger: 0.25, ease: 'power2.out', svgOrigin: '0 0', overwrite: true });
+      // Grow the radius, not a scale: a scaled SVG circle can take its origin from the wrong box and drift off-centre.
+      gsap.fromTo('.ping', { attr: { r: 36 }, opacity: 0.8 }, { attr: { r: 180 }, opacity: 0, duration: 1.2, stagger: 0.25, ease: 'power2.out', overwrite: true });
     }
   };
   const step = stepper(section, tabs.length, show);

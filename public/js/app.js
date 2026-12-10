@@ -1605,7 +1605,7 @@ function renderNav(d) {
   if (!nav.querySelector('.nav-group')) {
     nav.innerHTML = NAV.map(([g, items], gi) => `<div class="nav-group" id="nav-g${gi}" data-group="${esc(g)}">
       <button class="nav-head" type="button" aria-controls="nav-g${gi}" data-group="${esc(g)}"><span>${g}</span>${icon('chevron', 14)}</button>
-      ${items.map(([k, l]) => `<a href="#${k}" title="${esc(l)}" data-k="${k}">${icon(NAV_ICON[k], 18)}<span class="label">${l}</span></a>`).join('')}</div>`).join('');
+      ${items.map(([k, l]) => `<a href="#${k}" data-k="${k}">${icon(NAV_ICON[k], 18)}<span class="label">${l}</span></a>`).join('')}</div>`).join('');
   }
   const cur = navKey(S.view);
   NAV.forEach(([g, items], gi) => {
@@ -1622,7 +1622,8 @@ function renderNav(d) {
     for (const a of $$('a', group)) {
       const k = a.dataset.k;
       if (k === cur) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
-      const hide = closed && k !== cur;
+      // The icon rail shows every page whatever is folded, so nothing in it may be inert.
+      const hide = closed && k !== cur && !document.documentElement.classList.contains('sb-collapsed');
       a.toggleAttribute('inert', hide);
       const [c, s2, what] = counts[k] || [0];
       setCount(a, c, s2, `${c} ${what}`, null);
@@ -1754,8 +1755,32 @@ function setCollapsed(collapsed, animate = true) {
   b.setAttribute('aria-expanded', String(!collapsed));
   b.title = collapsed ? 'Show sidebar (Ctrl+\\)' : 'Hide sidebar (Ctrl+\\)';
   b.querySelector('.sr').textContent = collapsed ? 'Show sidebar' : 'Hide sidebar';
+  if (S.data) renderNav(S.data);
+  railTip.hidden = true;
   setTimeout(() => window.dispatchEvent(new Event('resize')), 320);
 }
+// Rail labels: with the sidebar collapsed, hovering or focusing an icon shows its name (and count) at once,
+// beside the rail. The native title tooltip takes a second to appear and can't show the count.
+const railTip = Object.assign(document.createElement('div'), { className: 'rail-tip', hidden: true });
+railTip.setAttribute('aria-hidden', 'true');
+document.body.append(railTip);
+const showTip = (e) => {
+  const a = e.target.closest?.('#nav a, #sb-collapse, .sb-head .brand');
+  if (!a || !document.documentElement.classList.contains('sb-collapsed') || mobile()) { railTip.hidden = true; return; }
+  const label = a.querySelector('.label')?.textContent || a.querySelector('.sr')?.textContent || a.title || '';
+  const count = a.querySelector(':scope > .count');
+  railTip.innerHTML = `${esc(label.replace(/ \(Ctrl.*$/, ''))}${count ? ` <b class="${count.classList.contains('critical') ? 'critical' : 'warning'}">${esc(count.textContent)}</b>` : ''}`;
+  const r = a.getBoundingClientRect();
+  railTip.style.left = `${Math.round(r.right + 10)}px`;
+  railTip.style.top = `${Math.round(r.top + r.height / 2)}px`;
+  railTip.hidden = false;
+};
+const hideTip = (e) => { if (!e.relatedTarget || !e.currentTarget.contains(e.relatedTarget)) railTip.hidden = true; };
+for (const ev of ['pointerover', 'focusin']) $('#sidebar').addEventListener(ev, showTip);
+$('#sidebar').addEventListener('pointerleave', () => { railTip.hidden = true; });
+$('#sidebar').addEventListener('focusout', hideTip);
+$('#sidebar').addEventListener('scroll', () => { railTip.hidden = true; }, { passive: true });
+$('#sidebar').addEventListener('click', () => { railTip.hidden = true; });
 function setDrawer(open) {
   if (!mobile() && open) return;
   document.documentElement.classList.toggle('drawer-open', open);

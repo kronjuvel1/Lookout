@@ -136,7 +136,7 @@ h3 { text-wrap: balance; }
 .arc { transition: none; }
 .arc-fill { fill: url(#none); fill: rgb(34 211 238 / .10); stroke: none; }
 .arc-edge { stroke: var(--cyan); stroke-width: 1.5; }
-.ping { stroke: var(--cyan); opacity: 0; transform-origin: 0 0; }
+.ping { fill: none; stroke: var(--cyan); opacity: 0; }
 .ring .eye { position: absolute; left: 50%; top: 50%; width: 13%; translate: -50% -50%; color: var(--label); overflow: visible; }
 .node { position: absolute; left: calc(50% + var(--r) * sin(var(--a))); top: calc(50% - var(--r) * cos(var(--a))); display: grid; place-items: center; width: 44px; height: 44px; margin: -22px 0 0 -22px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--label-2); cursor: pointer; }
 .node i { width: 12px; height: 12px; border-radius: 50%; background: var(--label-2); box-shadow: 0 0 0 5px var(--bg), 0 0 0 6px var(--sep); transition: background-color .25s, box-shadow .25s, transform .25s var(--ease-soft); }
