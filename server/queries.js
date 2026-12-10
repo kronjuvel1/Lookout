@@ -3,8 +3,8 @@
 // The user profile needs *JOBCTL special authority to see every job, and
 // read access to QSYSOPR to list operator messages.
 
-// Queries Eye for i can run without. If the profile is not authorized for one of these
-// (common on shared systems such as PUB400), Eye for i shows the rest and reports which failed.
+// Queries Lookout for i can run without. If the profile is not authorized for one of these
+// (common on shared systems such as PUB400), Lookout for i shows the rest and reports which failed.
 export const OPTIONAL = new Set(['release', 'jobs', 'messages', 'disks', 'pools', 'subsystems', 'jobQueues']);
 
 // Used when the SYSTEM_STATUS table function is not available or not authorized.

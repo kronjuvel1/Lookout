@@ -1,7 +1,7 @@
 // Server-side persistence for incident state (acknowledgements, assignees, notes,
 // resolutions, silences) and a capped archive of past incidents.
 //
-// This store only ever holds Eye for i's own workflow data. It never connects to, or issues
+// This store only ever holds Lookout for i's own workflow data. It never connects to, or issues
 // anything against, the IBM i — acknowledging an alert here is a note in a file, nothing more.
 //
 // The client does all the merge and action logic and saves the whole blob; the server keeps

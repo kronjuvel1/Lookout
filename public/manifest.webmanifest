@@ -1,6 +1,6 @@
 {
-  "name": "Eye for i",
-  "short_name": "Eye for i",
+  "name": "Lookout for i",
+  "short_name": "Lookout for i",
   "description": "Observability for IBM i: live jobs, operator messages, storage, alerts and reports.",
   "start_url": "/app",
   "scope": "/",

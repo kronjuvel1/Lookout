@@ -111,7 +111,7 @@ if (motion) {
     .add(() => $('#hero').classList.add('live'))
     .from(['.hero .rotator', '.hero .ctas', '.hero .trust'], { y: 14, opacity: 0, filter: 'blur(6px)', stagger: 0.08, duration: 0.7 }, '-=0.55');
 
-  // The line under the title changes what Eye for i is watching for. It stops after two
+  // The line under the title changes what Lookout for i is watching for. It stops after two
   // rounds, so it never keeps moving while someone reads the page.
   const box = $('#rot-box'), word = $('#rot-word');
   let i = 0, rounds = 0, split = window.SplitText.create(word, { type: 'chars', charsClass: 'char' });
@@ -263,7 +263,7 @@ function dayStory() {
     if (i === 1) showCallout(x(peak.t + 7.5 * MIN), y(peak.cpu), `<b>Peak ${pct(peak.cpuPeak)}</b>${fmtTime(peak.t)}, nightly batch`, instant);
     if (i === 2 && inc >= 0) showCallout(x(rows[inc].t), y(rows[inc].cpu ?? 0) - 10, `<b>Job in MSGW</b>${fmtTime(rows[inc].t)} · alert after 5 minutes`, instant);
     if (i === 3) { const r = have.at(-1); showCallout(x(r.t), ya(r.asp), `<b>System ASP ${r.asp.toFixed(2)}%</b>${to90Text}`, instant); }
-    if (i === 4) showCallout(geo.m.l + geo.iw / 2, geo.m.t + 60, `<b>eye-for-i-PROD01-${w.y}-${String(w.mo).padStart(2, '0')}-${String(w.d).padStart(2, '0')}-15min.xlsx</b>Overview · ${new Date(from).toLocaleDateString([], { timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short' })} · All data`, instant);
+    if (i === 4) showCallout(geo.m.l + geo.iw / 2, geo.m.t + 60, `<b>lookout-for-i-PROD01-${w.y}-${String(w.mo).padStart(2, '0')}-${String(w.d).padStart(2, '0')}-15min.xlsx</b>Overview · ${new Date(from).toLocaleDateString([], { timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short' })} · All data`, instant);
     $$('.day-dots li').forEach((li, k) => li.classList.toggle('on', k === i));
   }
   const setStep = (i) => { if (i === state) return; state = i; apply(i); };
@@ -373,7 +373,7 @@ function workbook() {
   const days = [];
   for (let k = 0; k < rows.length; k += 24) days.push(rows.slice(k, k + 24));
   const ymd = (x) => `${x.y}-${String(x.mo).padStart(2, '0')}-${String(x.d).padStart(2, '0')}`;
-  $('#sheet-name').textContent = `eye-for-i-PROD01-${ymd(wall(range.from, TZ))}-to-${ymd(wall(range.to - 1, TZ))}-1h.xlsx`;
+  $('#sheet-name').textContent = `lookout-for-i-PROD01-${ymd(wall(range.from, TZ))}-to-${ymd(wall(range.to - 1, TZ))}-1h.xlsx`;
   const tabName = (d) => new Date(d[0].t).toLocaleDateString('en-US', { timeZone: TZ, weekday: 'short', day: 'numeric' });
   $('#sheet-tabs').innerHTML = ['Overview', ...days.map(tabName), 'All data'].map((t, k) => `<span class="${k === 1 ? 'on' : ''}">${t}</span>`).join('');
   const table = $('#sheet-table'), svg = $('#sheet-svg');

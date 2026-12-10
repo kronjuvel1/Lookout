@@ -1,4 +1,4 @@
-// Creates an Eye for i user line for LOOKOUT_USERS.
+// Creates an Lookout for i user line for LOOKOUT_USERS.
 //   npm run add-user -- roberto
 // Asks for the password without showing it, then prints the line to add to .env.
 import { createInterface } from 'node:readline';

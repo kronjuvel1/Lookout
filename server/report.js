@@ -2,8 +2,8 @@
 //
 // Where the history comes from, in order:
 //   1. Demo mode: generated history (series.js demoSamples), any period.
-//   2. PROMETHEUS_URL set: Prometheus, which keeps weeks of what Eye for i exports.
-//   3. Otherwise: Eye for i's own memory, which holds the last 24 hours.
+//   2. PROMETHEUS_URL set: Prometheus, which keeps weeks of what Lookout for i exports.
+//   3. Otherwise: Lookout for i's own memory, which holds the last 24 hours.
 import { deflateRawSync } from 'node:zlib';
 import { demoSamples, rawStep, periodRange, summarize as summarizeRows, PERIODS, INTERVALS, LIMITS, validTimeZone, alignDown } from '../public/js/report/series.js';
 import { makeReport } from '../public/js/report/build.js';
@@ -107,7 +107,7 @@ export function createReports({ engine, live, prometheusUrl, version, log, fetch
   // ---------- executive summary (the glanceable digest) ----------
   const round = (v, d = 1) => (v == null ? null : Math.round(v * 10 ** d) / 10 ** d);
 
-  // A live digest for the one partition Eye for i is watching, from its recorded samples. HA,
+  // A live digest for the one partition Lookout for i is watching, from its recorded samples. HA,
   // backup and change history need their own integrations, so those sections are left empty and
   // flagged (live: true), exactly as the dashboard flags them.
   async function liveDigest({ type, tz, incidents }) {
@@ -179,7 +179,7 @@ export function createReports({ engine, live, prometheusUrl, version, log, fetch
     try {
       const d = await digest({ type: q.get('type') || 'weekly', env: q.get('env') || 'all', tz: q.get('tz') || SERVER_TZ, incidents });
       const r = render(d, format === 'pdf' ? 'html' : format);
-      const disp = format === 'json' ? {} : { 'content-disposition': `${format === 'html' || format === 'pdf' ? 'inline' : 'attachment'}; filename="eye-for-i-${d.type}-report.${r.ext}"` };
+      const disp = format === 'json' ? {} : { 'content-disposition': `${format === 'html' || format === 'pdf' ? 'inline' : 'attachment'}; filename="lookout-for-i-${d.type}-report.${r.ext}"` };
       return send(res, 200, r.body, r.contentType, disp);
     } catch (e) {
       const status = e instanceof RangeError ? 400 : 502;
