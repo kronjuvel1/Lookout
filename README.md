@@ -252,7 +252,7 @@ The **Export data** tab of the Reports page builds a performance report for any 
 |---|---|
 | Period | Today, yesterday, the last 7 or 30 days, this or last month, or any dates (whole days in your time zone, up to 92) |
 | Interval | 5, 15 or 30 minutes, 1, 3 or 6 hours. Each row holds the average of every collection in the interval and the highest CPU |
-| Excel workbook | **Overview**: report details, a daily summary written as formulas over the day sheets (click a date to open it), and four charts by day. **One sheet per day**: the interval table on the left with average and peak rows, and charts for CPU, system ASP, jobs and work waiting on the operator on the right. **All data**: every interval in one filterable table, with whole-period charts. Cells over Eye for i's alert thresholds are highlighted |
+| Excel workbook | Kept short, in the shape of a classic IBM i performance report. **Summary**: one table each for CPU, disk busy and System ASP, with each day's average and peak written as formulas over the day sheets, a daily-average row, and one chart per table. Click a date to open its sheet. **One sheet per day**: time, CPU, disk busy, System ASP and active jobs for each interval, with one chart. Cells over Eye for i's alert thresholds are highlighted. For every measure, use the CSV |
 | CSV | One table, with local and UTC times, starting with a byte order mark so Excel reads it as UTF-8 |
 
 <picture>

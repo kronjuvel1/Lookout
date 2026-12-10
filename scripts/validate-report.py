@@ -20,47 +20,45 @@ def check(path):
     wb = openpyxl.load_workbook(path)
     wv = openpyxl.load_workbook(path, data_only=True)
     names = wb.sheetnames
-    if names[0] != "Overview" or names[-1] != "All data" or len(names) < 3:
+    if names[0] != "Summary" or len(names) < 2:
         fail(f"{path}: unexpected sheets {names}")
-    days = names[1:-1]
-    if len(wb["Overview"]._charts) != 4:
-        fail("Overview should have 4 charts")
-    if len(wb["All data"]._charts) != 2:
-        fail("All data should have 2 charts")
+    days = names[1:]
+    if len(wb["Summary"]._charts) != 3:
+        fail("Summary should have 3 charts, one per table")
     checked = 0
+    cpu_by_day = {}
     for name in days:
         ws, vs = wb[name], wv[name]
-        if len(ws._charts) != 4:
-            fail(f"{name}: expected 4 charts, found {len(ws._charts)}")
+        if len(ws._charts) != 1:
+            fail(f"{name}: expected 1 chart, found {len(ws._charts)}")
         if ws.freeze_panes != "B5":
             fail(f"{name}: header should be frozen at B5, is {ws.freeze_panes}")
-        cpu = []
-        for row in vs.iter_rows(min_row=5, values_only=True):
-            if not isinstance(row[0], (int, float)) and not hasattr(row[0], "hour"):
-                break
-            if isinstance(row[1], (int, float)):
-                cpu.append(row[1])
-        for row in vs.iter_rows(min_row=5):
-            if row[0].value == "Average" and cpu:
-                checked += 1
-                if abs(row[1].value - statistics.mean(cpu)) > 0.051:
-                    fail(f"{name}: cached CPU average {row[1].value} != {statistics.mean(cpu):.2f}")
-            if row[0].value == "Peak" and cpu:
-                checked += 1
-                if abs(row[1].value - max(cpu)) > 0.051:
-                    fail(f"{name}: cached highest CPU average {row[1].value} != {max(cpu)}")
-    ov = wv["Overview"]
-    header = None
-    for row in ov.iter_rows(values_only=True):
-        if row and row[0] == "Date":
-            header = row
+        cpu = [row[1] for row in vs.iter_rows(min_row=5, values_only=True) if isinstance(row[1], (int, float))]
+        cpu_by_day[name] = cpu
+    # The CPU table comes first on the Summary: each date row's cached average and peak must match its day sheet.
+    sv = wv["Summary"]
+    in_cpu = False
+    for row in sv.iter_rows(values_only=True):
+        if row[0] == "CPU utilization (%)":
+            in_cpu = True
             continue
-        if header and row[0] and row[0] != "Whole period" and isinstance(row[0], str) and row[0][:3] in ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"):
-            wd, d, mon = row[0].split()[:3]
-            day = f"{wd} {int(d):02d} {mon}"
-            if day not in names:
-                fail(f"Overview row {row[0]} has no sheet")
-            checked += 1
+        if not in_cpu or row[0] in (None, "Date"):
+            continue
+        if row[0] == "Daily average":
+            break
+        wd, d, mon = row[0].split()[:3]
+        day = f"{wd} {int(d):02d} {mon}"
+        if day not in names:
+            fail(f"Summary row {row[0]} has no sheet")
+        cpu = cpu_by_day[day]
+        if cpu:
+            if abs(row[1] - statistics.mean(cpu)) > 0.051:
+                fail(f"{day}: cached CPU average {row[1]} != {statistics.mean(cpu):.2f}")
+            if abs(row[2] - max(cpu)) > 0.051:
+                fail(f"{day}: cached CPU peak {row[2]} != {max(cpu)}")
+            checked += 2
+    if not checked:
+        fail("no Summary values checked")
     print(f"ok  {path}: {len(days)} day sheets, {checked} values checked")
 
 

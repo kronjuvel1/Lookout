@@ -11,16 +11,18 @@ export const DAY = 24 * HOUR;
  * avg = mean of the samples, max = highest sample. `peakOf` reads another raw field.
  */
 export const METRICS = [
-  { key: 'cpu', label: 'CPU average', short: 'CPU avg', unit: '%', digits: 1, agg: 'avg', color: '0A84FF' },
-  { key: 'cpuPeak', label: 'CPU peak', short: 'CPU peak', unit: '%', digits: 1, agg: 'max', from: 'cpu', color: '5E5CE6' },
-  { key: 'asp', label: 'System ASP used', short: 'ASP', unit: '%', digits: 2, agg: 'avg', color: 'AF52DE' },
-  { key: 'active', label: 'Active jobs', short: 'Active jobs', unit: '', digits: 0, agg: 'avg', color: '30B0C7' },
-  { key: 'batch', label: 'Batch jobs running', short: 'Batch', unit: '', digits: 0, agg: 'avg', color: '34C759' },
-  { key: 'interactive', label: 'Interactive jobs', short: 'Interactive', unit: '', digits: 0, agg: 'avg', color: 'FF9500' },
-  { key: 'msgw', label: 'Jobs in MSGW', short: 'MSGW', unit: '', digits: 0, agg: 'max', color: 'FF9500' },
-  { key: 'replies', label: 'Messages waiting for a reply', short: 'Replies', unit: '', digits: 0, agg: 'max', color: 'FF3B30' },
-  { key: 'tempGB', label: 'Temporary storage', short: 'Temp', unit: 'GB', digits: 1, agg: 'avg', color: '8E8E93' },
-  { key: 'diskBusy', label: 'Disk busy, average', short: 'Disk busy', unit: '%', digits: 1, agg: 'avg', color: 'FF2D55' },
+  // Colours follow the dashboard: the brand blue for the main measure, a lighter blue or a gray for its
+  // companions, amber and red only for work waiting on a person.
+  { key: 'cpu', label: 'CPU average', short: 'CPU avg', unit: '%', digits: 1, agg: 'avg', color: '3F5EF5' },
+  { key: 'cpuPeak', label: 'CPU peak', short: 'CPU peak', unit: '%', digits: 1, agg: 'max', from: 'cpu', color: '9AA9F7' },
+  { key: 'asp', label: 'System ASP used', short: 'ASP', unit: '%', digits: 2, agg: 'avg', color: '3F5EF5' },
+  { key: 'active', label: 'Active jobs', short: 'Active jobs', unit: '', digits: 0, agg: 'avg', color: '3F5EF5' },
+  { key: 'batch', label: 'Batch jobs running', short: 'Batch', unit: '', digits: 0, agg: 'avg', color: '5B6170' },
+  { key: 'interactive', label: 'Interactive jobs', short: 'Interactive', unit: '', digits: 0, agg: 'avg', color: 'A3A8B3' },
+  { key: 'msgw', label: 'Jobs in MSGW', short: 'MSGW', unit: '', digits: 0, agg: 'max', color: 'D97706' },
+  { key: 'replies', label: 'Messages waiting for a reply', short: 'Replies', unit: '', digits: 0, agg: 'max', color: 'C62828' },
+  { key: 'tempGB', label: 'Temporary storage', short: 'Temp', unit: 'GB', digits: 1, agg: 'avg', color: '8A8F9A' },
+  { key: 'diskBusy', label: 'Disk busy, average', short: 'Disk busy', unit: '%', digits: 1, agg: 'avg', color: '5B6170' },
 ];
 
 export const INTERVALS = [
