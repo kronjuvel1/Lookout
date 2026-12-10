@@ -29,8 +29,16 @@ addEventListener('scroll', () => top.classList.toggle('scrolled', scrollY > 8), 
 // ---------- hero: the sea and the sweep ----------
 // Real names only, so any one of them holds up when read closely.
 const NAMES = ['QBATCH', 'QINTER', 'QSYSWRK', 'QUSRWRK', 'QSPL', 'QCTL', 'QZDASOINIT', 'QSYSOPR', 'CPA5305', 'CPF0001',
-  'CPI0953', 'CPF1124', '123456/QPGMR/INVSYNC', '418700/FINOPS/NIGHTLYGL', 'ORDERSJQ', 'MSGW', 'QPGMR', 'QUSER'];
-const PHRASES = ['a job stops on a message.', 'the system ASP starts to fill.', 'an operator needs to reply.', 'the nightly batch runs long.', 'a subsystem goes down.'];
+  'CPI0953', 'CPF1124', '418539/BATCHUSR/INVSYNC', '418529/FINOPS/NIGHTLYGL', 'ORDERSJQ', 'MSGW', 'QPGMR', 'QUSER'];
+// Each line under the title comes with the contact the sonar shows for it, so the two always agree.
+// Names, IDs and numbers match the dashboard's demo data.
+const PHRASES = [
+  ['a job stops on a message.', 'CONTACT · CPA5305', 'INVSYNC · MSGW 23 MIN', 'crit'],
+  ['the system ASP starts to fill.', 'CONTACT · ASP 1', '80.6% USED · OVER 80%', 'warn'],
+  ['an operator needs to reply.', 'CONTACT · CPA3394', 'QPRTJOB · REPLY H I G C', 'crit'],
+  ['the nightly batch runs long.', 'CONTACT · NIGHTLYGL', 'FINOPS · QBATCH · LCKW', 'warn'],
+  ['a subsystem goes down.', 'CONTACT · QCMN', 'SUBSYSTEM · INACTIVE', 'warn'],
+];
 
 function sonar() {
   const hero = $('#hero'), sea = $('#sea'), sw = $('#sweep'), contact = $('#contact');
@@ -106,7 +114,7 @@ function sonar() {
     for (const l of labels) {
       const pts = paths[l.c];
       if (!pts) continue;
-      const n = pts.length - 1, chars = [...l.text], gap = 7.6;
+      const n = pts.length - 1;
       // Arc length table along this contour.
       const acc = [0];
       for (let i = 1; i <= n; i++) acc.push(acc[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
@@ -117,16 +125,13 @@ function sonar() {
         const f = (d - acc[i - 1]) / (acc[i] - acc[i - 1] || 1);
         return { x: pts[i - 1].x + (pts[i].x - pts[i - 1].x) * f, y: pts[i - 1].y + (pts[i].y - pts[i - 1].y) * f, a: Math.atan2(pts[i].y - pts[i - 1].y, pts[i].x - pts[i - 1].x) };
       };
-      const mid = at(start + (chars.length * gap) / 2);
-      const flip = Math.cos(mid.a) < 0;
-      const alpha = 0.5;
-      cs.fillStyle = `rgba(166, 200, 255, ${alpha})`;
-      const spots = chars.map((_, j) => at(start + (flip ? (chars.length - 1 - j) : j) * gap));
-      if (spots.some((p) => keepOut.some((k) => p.x > k.l && p.x < k.r && p.y > k.t && p.y < k.b))) continue;
-      chars.forEach((ch, j) => {
-        const p = spots[j];
-        cs.save(); cs.translate(p.x, p.y); cs.rotate(flip ? p.a + Math.PI : p.a); cs.fillText(ch, -3, -6); cs.restore();
-      });
+      // One straight word laid along the contour's tangent: drawn letter by letter on a bend it smears.
+      const len = cs.measureText(l.text).width;
+      const a0 = at(start), mid = at(start + len / 2), a1 = at(start + len);
+      const ang = Math.atan2(a1.y - a0.y, a1.x - a0.x), flip = Math.cos(ang) < 0;
+      if ([a0, mid, a1].some((p) => keepOut.some((k) => p.x > k.l && p.x < k.r && p.y > k.t && p.y < k.b))) continue;
+      cs.fillStyle = 'rgba(166, 200, 255, 0.5)';
+      cs.save(); cs.translate(mid.x, mid.y); cs.rotate(flip ? ang + Math.PI : ang); cs.textAlign = 'center'; cs.fillText(l.text, 0, -6); cs.restore();
     }
   }
 
@@ -198,7 +203,9 @@ function nextPhrase() {
   const word = $('#rot-word');
   if (!word || changing) return;
   phrase = (phrase + 1) % PHRASES.length;
-  const text = PHRASES[phrase];
+  const [text, title, detail, sev] = PHRASES[phrase];
+  const contact = $('#contact');
+  if (contact) { contact.querySelector('b').textContent = title; contact.querySelector('span').textContent = detail; contact.classList.toggle('warn', sev === 'warn'); }
   word.classList.add('lit');
   setTimeout(() => word.classList.remove('lit'), 900);
   if (!motion) { word.textContent = text; return; }
@@ -343,7 +350,8 @@ function dayData() {
   const xy = (deg, r) => [Math.sin((deg * Math.PI) / 180) * r, -Math.cos((deg * Math.PI) / 180) * r];
   const trace = have.map((r, k) => { const [x, y] = xy(ang(r.t + 7.5 * MIN), r0 + ((r1 - r0) * r.cpu) / 100); return `${k ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`; }).join('') + 'Z';
   const ticks = Array.from({ length: 24 }, (_, h) => { const d = h * 15, [x1, y1] = xy(d, 266), [x2, y2] = xy(d, h % 6 ? 272 : 280); return `<line class="tick${h % 6 ? '' : ' major'}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`; }).join('');
-  const hours = [0, 6, 12, 18].map((h) => { const [x, y] = xy(h * 15, 296); return `<text class="hour" x="${x}" y="${y + 4}" text-anchor="middle">${String(h).padStart(2, '0')}:00</text>`; }).join('');
+  // 00:00 is not drawn here: the first moment's button at the top already says it.
+  const hours = [6, 12, 18].map((h) => { const [x, y] = xy(h * 15, 296); return `<text class="hour" x="${x}" y="${y + 4}" text-anchor="middle">${String(h).padStart(2, '0')}:00</text>`; }).join('');
   const [, limY] = [0, r0 + (r1 - r0) * 0.85];
   svg.innerHTML = `<circle class="base" r="${r0}"/><circle class="base" r="${r1}"/><circle class="base" r="266"/>
     <circle class="limit" r="${limY}"/>${ticks}${hours}
@@ -361,7 +369,8 @@ function dayData() {
   evBox.innerHTML = moments.map((m, k) => {
     // The whole day has no single time on the dial: its button sits in the middle, under the readout.
     if (k === 4) return `<button class="ev whole" type="button" role="tab" aria-selected="false" aria-label="The whole day, in Excel" style="left:50%;top:66%"><i></i><em>Whole day</em></button>`;
-    const d = k === 0 ? 6 : k === 3 ? Math.min(ang(m.t), 352) : ang(m.t), [x, y] = xy(d, r1 + 16);
+    // On a phone the buttons ride just inside the tick ring, so they and their times stay clear of it.
+    const d = k === 0 ? 6 : k === 3 ? Math.min(ang(m.t), 352) : ang(m.t), [x, y] = xy(d, matchMedia('(max-width: 760px)').matches ? r1 - 4 : r1 + 16);
     const left = 50 + (x / 600) * 100, topP = 50 + (y / 600) * 100;
     const side = Math.sin((d * Math.PI) / 180) >= 0 ? 'left: calc(100% + 2px)' : 'right: calc(100% + 2px)';
     return `<button class="ev${m.crit ? ' crit' : ''}" type="button" role="tab" aria-selected="false" aria-label="${m.label}, ${m.name}" style="left:${left}%;top:${topP}%"><i></i><em style="${side}">${m.label}</em></button>`;
@@ -405,15 +414,28 @@ function dayData() {
   const net = $('#net'), svg = $('#net-svg'), pts = $$('.pt', net);
   const draw = () => {
     if (!wide()) { svg.innerHTML = ''; return; }
-    const box = net.getBoundingClientRect();
-    const c = pts.map((p) => { const i = $('i', p).getBoundingClientRect(); return [i.left + i.width / 2 - box.left, i.top + i.height / 2 - box.top]; });
+    const box = { width: net.clientWidth, height: net.clientHeight };
+    // Layout positions, not screen boxes: the cards may still be mid-animation when this runs.
+    const at = (el) => { let x = 0, y = 0; for (let e = el; e && e !== net; e = e.offsetParent) { x += e.offsetLeft; y += e.offsetTop; } return { x, y, w: el.offsetWidth, h: el.offsetHeight }; };
+    const c = pts.map((p) => { const i = at($('i', p)); return [i.x + i.w / 2, i.y + i.h / 2]; });
     svg.setAttribute('viewBox', `0 0 ${box.width} ${box.height}`);
     const links = [];
-    pts.forEach((p, a) => (p.dataset.links || '').split(' ').filter(Boolean).forEach((b) => links.push([a, +b])));
+    pts.forEach((p, a) => (p.dataset.links || '').split(' ').filter(Boolean).forEach((l) => { const [b, how] = l.split(':'); links.push([a, +b, how || 'v']); }));
+    // Links run as right angles from dot to dot, down the clear side of each dot and along the open row to the
+    // next one, so a line never crosses a heading or ends in the middle of nowhere. 'u' goes over the top.
+    const route = ([ax, ay], [bx, by], how) => {
+      const r = 12, f = (n) => n.toFixed(1);
+      if (how === 'u') {
+        const top = Math.max(6, Math.min(ay, by) - 30), dx = Math.sign(bx - ax) * r;
+        return `M${f(ax)},${f(ay)} L${f(ax)},${f(top + r)} Q${f(ax)},${f(top)} ${f(ax + dx)},${f(top)} L${f(bx - dx)},${f(top)} Q${f(bx)},${f(top)} ${f(bx)},${f(top + r)} L${f(bx)},${f(by)}`;
+      }
+      const dy = Math.sign(by - ay) * r, dx = Math.sign(bx - ax) * r;
+      return `M${f(ax)},${f(ay)} L${f(ax)},${f(by - dy)} Q${f(ax)},${f(by)} ${f(ax + dx)},${f(by)} L${f(bx)},${f(by)}`;
+    };
     // Links run behind the words: a mask cuts them out wherever a heading, text or snippet sits.
-    const holes = pts.flatMap((p) => $$('h3, p, pre', p)).map((el) => { const r = el.getBoundingClientRect(); return `<rect x="${r.left - box.left - 8}" y="${r.top - box.top - 6}" width="${r.width + 16}" height="${r.height + 12}" rx="4" fill="#000"/>`; }).join('');
+    const holes = pts.flatMap((p) => $$('h3, p, pre', p)).map((el) => { const r = at(el); return `<rect x="${r.x - 8}" y="${r.y - 6}" width="${r.w + 16}" height="${r.h + 12}" rx="4" fill="#000"/>`; }).join('');
     svg.innerHTML = `<defs><mask id="net-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="${box.width}" height="${box.height}"><rect width="${box.width}" height="${box.height}" fill="#fff"/>${holes}</mask></defs>
-      <g mask="url(#net-mask)">${links.map(([a, b]) => `<path class="link" data-a="${a}" data-b="${b}" d="M${c[a][0]},${c[a][1]} L${c[b][0]},${c[b][1]}"/>`).join('')}${motion ? '<circle class="blip" r="3"/>' : ''}</g>`;
+      <g mask="url(#net-mask)">${links.map(([a, b, how]) => `<path class="link" data-a="${a}" data-b="${b}" d="${route(c[a], c[b], how)}"/>`).join('')}${motion ? '<circle class="blip" r="3"/>' : ''}</g>`;
     if (motion) {
       gsap.from($$('.link', svg), { drawSVG: 0, duration: 1.2, stagger: 0.15, ease: 'power2.inOut', scrollTrigger: { trigger: net, start: 'top 75%' } });
       // A blip travels the links in turn.

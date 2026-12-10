@@ -95,7 +95,8 @@ export function createDemo(scenarioKey = 'incident', system = null) {
   const cpuBase = clamp(sc.cpuBase + (sys.cpuShift || 0), 8, 80);
   const aspStart = clamp(sc.aspStart + (sys.aspShift || 0), 40, 97);
   let jobNumber = 418200;
-  const nextNumber = () => String(jobNumber += Math.floor(rand(1, 40))).padStart(6, '0');
+  // Job numbers step the same way every load, so a job keeps its number between visits (and in screenshots).
+  const nextNumber = () => String(jobNumber += 1 + ((jobNumber * 7) % 23)).padStart(6, '0');
 
   const jobs = [];
   for (const t of JOB_TEMPLATES) {
@@ -115,6 +116,8 @@ export function createDemo(scenarioKey = 'incident', system = null) {
   }
   const msgwJob = jobs.find((j) => j.name === 'INVSYNC');
   const writerJob = jobs.find((j) => j.name === 'QPRTJOB');
+  const sbsJob = (n) => { const j = jobs.find((x) => x.type === 'SBS' && x.name === n); return j ? `${j.number}/${j.user}/${j.name}` : `000000/QSYS/${n}`; };
+  const sysJob = (n) => { const j = jobs.find((x) => x.name === n); return j ? `${j.number}/${j.user}/${j.name}` : `000000/QSYS/${n}`; };
   writerJob.status = 'RUN';
   if (!sc.msgw) msgwJob.status = 'DEQW';
 
@@ -125,19 +128,19 @@ export function createDemo(scenarioKey = 'incident', system = null) {
       time: now - 23 * MIN, fromUser: msgwJob.user, fromJob: `${msgwJob.number}/${msgwJob.user}/${msgwJob.name}` },
     { key: 'A2', id: 'CPA3394', type: 'INQUIRY', severity: 99, needsReply: sc.inquiries,
       text: 'Load form type *STD device PRT01 writer PRT01. (H I G C)',
-      time: now - 7 * MIN, fromUser: 'MSANTOS', fromJob: `${writerJob.number}/QSPLJOB/PRT01` },
+      time: now - 7 * MIN, fromUser: 'MSANTOS', fromJob: `${writerJob.number}/${writerJob.user}/${writerJob.name}` },
     { key: 'A3', id: 'CPI0953', type: 'INFORMATIONAL', severity: 80, needsReply: false,
       text: 'ASP storage threshold reached. ASP 1 is 80% full.',
-      time: now - 64 * MIN, fromUser: 'QSYS', fromJob: '000000/QSYS/QSYSARB' },
+      time: now - 64 * MIN, fromUser: 'QSYS', fromJob: sysJob('QSYSARB') },
     { key: 'A4', id: 'CPF1124', type: 'INFORMATIONAL', severity: 0, needsReply: false,
       text: 'Job ORDIMPORT started in subsystem ORDERS in APPLIB.',
-      time: now - 41 * MIN, fromUser: 'BATCHUSR', fromJob: 'ORDERS' },
+      time: now - 41 * MIN, fromUser: 'QSYS', fromJob: sbsJob('ORDERS') },
     { key: 'A5', id: 'CPF1164', type: 'COMPLETION', severity: 0, needsReply: false,
       text: 'Job PURGEHIST completed normally.',
-      time: now - 95 * MIN, fromUser: 'FINOPS', fromJob: 'QBATCH' },
+      time: now - 95 * MIN, fromUser: 'QSYS', fromJob: sbsJob('QBATCH') },
     { key: 'A6', id: 'TCP2617', type: 'INFORMATIONAL', severity: 10, needsReply: false,
       text: 'TCP/IP connection to remote system 10.20.4.18 closed, reason code 2.',
-      time: now - 12 * MIN, fromUser: 'QTCP', fromJob: 'QSYSWRK' },
+      time: now - 12 * MIN, fromUser: 'QTCP', fromJob: sysJob('QTCPIP') },
   ];
 
   const disks = Array.from({ length: 8 }, (_, i) => ({
@@ -190,7 +193,8 @@ export function createDemo(scenarioKey = 'incident', system = null) {
       status: {
         cpuPct: +v.toFixed(1),
         totalJobs: Math.round((1400 + sys.cpus * 200) + rand(-6, 6)),
-        activeJobs: Math.round(jobs.length + 80 + sys.cpus * 34 + rand(-5, 5)),
+        // Steady, like the history below: a jittering count reads as a different number on every page.
+        activeJobs: jobs.length + 78 + sys.cpus * 34,
         interactiveJobs: jobs.filter((j) => j.type === 'INT').length,
         batchRunning: jobs.filter((j) => j.type === 'BCH' && j.status === 'RUN').length,
         activeThreads: Math.round((1100 + sys.cpus * 200) + rand(-20, 20)),
