@@ -53,7 +53,7 @@ The same engine (`public/js/engine.js`) runs in the server against a real IBM i 
 | Landing page | `/` introduces Eye for i with a live preview of the Overview; `/app` is the dashboard |
 | Design | Eye for i's own look, shared by the landing page, sign-in and dashboard through one token file (`public/css/tokens.css`): Inter for text and IBM Plex Mono for job names, message IDs and commands (both self-hosted, SIL OFL); one corner scale (2 px bars, 4 px controls, 8 px cards and menus, 12 px large previews); flat surfaces with no gradients, and shadows only on things that float. The brand blue marks links, the current page and the one primary action; red, amber and green are kept for state, and normal data stays gray until it crosses a line. Every text colour passes WCAG AA, with 44 px touch targets on touch screens. The landing page is always dark; the dashboard follows the system or your choice. The logo is a black eye cut by horizontal bars that blinks every few seconds and turns white on dark backgrounds. |
 | Triage links | Every number and alert opens the view where it is worked, already filtered: `#jobs?type=MSGW`, `#jobs?q=INVSYNC`, `#alerts?open=…`. The Overview's blocker counts filter its feed in place, and a thin line under the header shows each refresh |
-| Dashboard | Light, dark or automatic appearance, a collapsible sidebar (icon rail on desktop, drawer on phones). Systems (a fleet overview grouped by environment, with per-partition drill-down), Overview built for triage (resource health beside what is blocked on a person, a Needs attention feed with a fix-it link per alert, and the jobs using the most CPU), Alerts with runbooks, Incidents (acknowledge, assign, note, resolve, silence), Trends (1 h, 6 h, 24 h), Capacity planning (ASP growth rate and days-to-threshold forecast for 80/90/95%), Active jobs with top-CPU / longest-running / MSGW / LCKW insights, Operator messages, Storage, Subsystems and queues, System history, HA / MIMIX, Backups, Audit log, Users, Collector health |
+| Dashboard | Light, dark or automatic appearance, a collapsible sidebar (icon rail on desktop, drawer on phones) in four folding groups, with Reports (Summary, Scheduled, Export data) and Storage and capacity as tabbed pages. Systems (a fleet overview grouped by environment, with per-partition drill-down), Overview built for triage (resource health beside what is blocked on a person, a Needs attention feed with a fix-it link per alert, and the jobs using the most CPU), Alerts with runbooks, Incidents (acknowledge, assign, note, resolve, silence), Trends (1 h, 6 h, 24 h), Capacity planning (ASP growth rate and days-to-threshold forecast for 80/90/95%), Active jobs with top-CPU / longest-running / MSGW / LCKW insights, Operator messages, Storage, Subsystems and queues, System history, HA / MIMIX, Backups, Audit log, Users, Collector health |
 | Reports | An at-a-glance **Summary** (verdict, traffic lights and an exception list, with capacity, SLO and incidents) as print-ready PDF, CSV or JSON, in daily, weekly and monthly types, and **scheduled** to generate on a cadence. Plus **Export data**: Excel workbooks with native charts and live formulas, or CSV, for any period from one day to three months |
 | Metrics | 30+ Prometheus metric families for IBM i and for Eye for i itself, written to the text exposition format with no dependencies |
 | Alerting | 10 IBM i rules built in, mirrored as Prometheus rules, plus SLO burn-rate alerts. Alertmanager config with severity routing and inhibition |
@@ -240,13 +240,13 @@ Three **report types** choose the cadence and the sections: **Daily health** (a 
   <img src="docs/img/summary-light.png" alt="The Summary page: a verdict banner, a traffic-light tile per partition, a ranked needs-attention list, and capacity, availability and incident sections below.">
 </picture>
 
-**Scheduled reports.** The **Scheduled** page defines reports that generate on a cadence (daily, weekly, monthly). A running server checks them each cycle and, when `LOOKOUT_REPORT_DIR` is set, writes each due report to that directory as it comes due; otherwise it stamps the run time. Delivery to the recipients (email, a shared drive, a ticket) is the one integration a deployment adds. Schedules are persisted when `LOOKOUT_SCHEDULES_FILE` points somewhere writable, and managing them needs an administrator. On the static demo they live in the browser so the workflow still works.
+**Scheduled reports.** The **Scheduled** tab of the Reports page defines reports that generate on a cadence (daily, weekly, monthly). A running server checks them each cycle and, when `LOOKOUT_REPORT_DIR` is set, writes each due report to that directory as it comes due; otherwise it stamps the run time. Delivery to the recipients (email, a shared drive, a ticket) is the one integration a deployment adds. Schedules are persisted when `LOOKOUT_SCHEDULES_FILE` points somewhere writable, and managing them needs an administrator. On the static demo they live in the browser so the workflow still works.
 
-<img src="docs/img/scheduled-light.png" alt="The Scheduled reports page: a list of schedules with their cadence, scope, format and last run, and a form to add a new one.">
+<img src="docs/img/scheduled-light.png" alt="The Scheduled tab of the Reports page: a list of schedules with their cadence, scope, format and last run, and a form to add a new one.">
 
 ### Export data
 
-The **Export data** page in the dashboard builds a performance report for any period and interval:
+The **Export data** tab of the Reports page builds a performance report for any period and interval:
 
 | | |
 |---|---|
@@ -257,7 +257,7 @@ The **Export data** page in the dashboard builds a performance report for any pe
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/reports-dark.png">
-  <img src="docs/img/reports-light.png" alt="The Export data page: period, interval, format and time zone, a list of the sheets in the workbook, and a preview chart and daily table.">
+  <img src="docs/img/reports-light.png" alt="The Export data tab of the Reports page: period, interval, format and time zone, a list of the sheets in the workbook, and a preview chart and daily table.">
 </picture>
 
 <img src="docs/img/report-day-sheet.png" alt="A day sheet in Excel: the hourly table on the left, four charts on the right.">
