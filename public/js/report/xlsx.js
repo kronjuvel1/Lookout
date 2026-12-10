@@ -51,7 +51,7 @@ export const rangeRef = (sheet, r1, c1, r2, c2) => `${sheetRef(sheet)}!${cellRef
 class Styles {
   constructor() {
     this.named = new Map();
-    this.fonts = ['<font><sz val="11"/><color rgb="FF1D1D1F"/><name val="Calibri"/><family val="2"/></font>'];
+    this.fonts = ['<font><sz val="11"/><color rgb="FF16181D"/><name val="Calibri"/><family val="2"/></font>'];
     this.fills = ['<fill><patternFill patternType="none"/></fill>', '<fill><patternFill patternType="gray125"/></fill>'];
     this.borders = ['<border><left/><right/><top/><bottom/><diagonal/></border>'];
     this.numFmts = [];
@@ -60,7 +60,7 @@ class Styles {
   }
 
   static font(f = {}) {
-    return `<font>${f.b ? '<b/>' : ''}${f.i ? '<i/>' : ''}${f.u ? '<u/>' : ''}<sz val="${f.sz || 11}"/><color rgb="FF${f.color || '1D1D1F'}"/><name val="${xml(f.name || 'Calibri')}"/><family val="2"/></font>`;
+    return `<font>${f.b ? '<b/>' : ''}${f.i ? '<i/>' : ''}${f.u ? '<u/>' : ''}<sz val="${f.sz || 11}"/><color rgb="FF${f.color || '16181D'}"/><name val="${xml(f.name || 'Calibri')}"/><family val="2"/></font>`;
   }
 
   index(list, item) {
@@ -228,8 +228,8 @@ export class Sheet {
 
 // ---------- charts ----------
 const EMU_PER_PX = 9525;
-const txPr = (sz = 900, color = '6E6E73', bold = false) => `<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="${sz}" b="${bold ? 1 : 0}"><a:solidFill><a:srgbClr val="${color}"/></a:solidFill><a:latin typeface="Calibri"/></a:defRPr></a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr>`;
-const richTitle = (text, sz = 1200) => `<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="${sz}" b="1"><a:solidFill><a:srgbClr val="1D1D1F"/></a:solidFill></a:defRPr></a:pPr><a:r><a:rPr lang="en-US" sz="${sz}" b="1"><a:solidFill><a:srgbClr val="1D1D1F"/></a:solidFill></a:rPr><a:t>${xml(text)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>`;
+const txPr = (sz = 900, color = '5B6170', bold = false) => `<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="${sz}" b="${bold ? 1 : 0}"><a:solidFill><a:srgbClr val="${color}"/></a:solidFill><a:latin typeface="Calibri"/></a:defRPr></a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr>`;
+const richTitle = (text, sz = 1200) => `<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="${sz}" b="1"><a:solidFill><a:srgbClr val="16181D"/></a:solidFill></a:defRPr></a:pPr><a:r><a:rPr lang="en-US" sz="${sz}" b="1"><a:solidFill><a:srgbClr val="16181D"/></a:solidFill></a:rPr><a:t>${xml(text)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>`;
 const numCache = (values, fmt = 'General') => `<c:numCache><c:formatCode>${xml(fmt)}</c:formatCode><c:ptCount val="${values.length}"/>${values.map((v, i) => (v == null || !Number.isFinite(v) ? '' : `<c:pt idx="${i}"><c:v>${v}</c:v></c:pt>`)).join('')}</c:numCache>`;
 const strCache = (values) => `<c:strCache><c:ptCount val="${values.length}"/>${values.map((v, i) => `<c:pt idx="${i}"><c:v>${xml(v)}</c:v></c:pt>`).join('')}</c:strCache>`;
 const line = (color, width = 2.25, dash) => `<a:ln w="${Math.round(width * 12700)}" cap="rnd"><a:solidFill><a:srgbClr val="${color}"/></a:solidFill>${dash ? `<a:prstDash val="${dash}"/>` : ''}<a:round/></a:ln>`;
@@ -258,11 +258,11 @@ function chartXml(spec) {
   else if (type === 'area') plot = `<c:areaChart><c:grouping val="standard"/><c:varyColors val="0"/>${ser}${axIds}</c:areaChart>`;
   else plot = `<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/>${ser}<c:gapWidth val="${spec.gap ?? 60}"/><c:overlap val="${spec.overlap ?? -10}"/>${axIds}</c:barChart>`;
 
-  const gridLine = '<c:majorGridlines><c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="E5E5EA"/></a:solidFill></a:ln></c:spPr></c:majorGridlines>';
-  const axisLine = '<c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="C7C7CC"/></a:solidFill></a:ln></c:spPr>';
+  const gridLine = '<c:majorGridlines><c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="ECEDF0"/></a:solidFill></a:ln></c:spPr></c:majorGridlines>';
+  const axisLine = '<c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="CFD3DA"/></a:solidFill></a:ln></c:spPr>';
   const noLine = '<c:spPr><a:ln><a:noFill/></a:ln></c:spPr>';
   const x = spec.x || {}, y = spec.y || {};
-  const axTitle = (t) => (t ? `<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="900" b="0"><a:solidFill><a:srgbClr val="6E6E73"/></a:solidFill></a:defRPr></a:pPr><a:r><a:rPr lang="en-US" sz="900" b="0"><a:solidFill><a:srgbClr val="6E6E73"/></a:solidFill></a:rPr><a:t>${xml(t)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>` : '');
+  const axTitle = (t) => (t ? `<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="900" b="0"><a:solidFill><a:srgbClr val="5B6170"/></a:solidFill></a:defRPr></a:pPr><a:r><a:rPr lang="en-US" sz="900" b="0"><a:solidFill><a:srgbClr val="5B6170"/></a:solidFill></a:rPr><a:t>${xml(t)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>` : '');
   const catAx = `<c:catAx><c:axId val="${AX[0]}"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/>${axTitle(x.title)}`
     + `<c:numFmt formatCode="${xml(x.numFmt || cat?.numFmt || 'General')}" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="low"/>${axisLine}${txPr()}`
     + `<c:crossAx val="${AX[1]}"/><c:crosses val="autoZero"/><c:auto val="0"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/>${x.skip ? `<c:tickLblSkip val="${x.skip}"/><c:tickMarkSkip val="${x.skip}"/>` : ''}<c:noMultiLvlLbl val="0"/></c:catAx>`;
@@ -274,7 +274,7 @@ function chartXml(spec) {
 
   return `${HEAD}<c:chartSpace xmlns:c="${NS.c}" xmlns:a="${NS.a}" xmlns:r="${NS.r}"><c:date1904 val="0"/><c:lang val="en-US"/><c:roundedCorners val="0"/>`
     + `<c:chart>${spec.title ? richTitle(spec.title) : ''}<c:autoTitleDeleted val="${spec.title ? 0 : 1}"/><c:plotArea><c:layout/>${plot}${catAx}${valAx}<c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr></c:plotArea>${legend}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>`
-    + `<c:spPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:ln w="9525"><a:solidFill><a:srgbClr val="E5E5EA"/></a:solidFill></a:ln></c:spPr>`
+    + `<c:spPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:ln><a:noFill/></a:ln></c:spPr>`
     + `<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr><a:latin typeface="Calibri"/></a:defRPr></a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr>`
     + '<c:printSettings><c:headerFooter/><c:pageMargins b="0.75" l="0.7" r="0.7" t="0.75" header="0.3" footer="0.3"/><c:pageSetup/></c:printSettings></c:chartSpace>';
 }

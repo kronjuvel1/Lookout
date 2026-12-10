@@ -150,7 +150,8 @@ export function buildSummary({ type = 'weekly', systems, now = Date.now(), tz = 
     if (r.asp.level === 'critical') attention.push({ sev: 'critical', system: r.id, what: 'System ASP critical', detail: `${r.asp.now}% used` });
     else if (r.asp.level === 'warning') attention.push({ sev: 'warning', system: r.id, what: 'System ASP over warning line', detail: `${r.asp.now}% used` });
     if (!r.avail.met) attention.push({ sev: 'critical', system: r.id, what: 'Availability under target', detail: `${r.avail.upPct}% vs ${r.avail.target}% (${r.avail.downMin} min down)` });
-    if (r.asp.daysToWarn != null && r.asp.daysToWarn <= 14) attention.push({ sev: 'warning', system: r.id, what: 'ASP approaching the warning line', detail: `~${r.asp.daysToWarn} days to ${THRESHOLDS.asp[0]}%` });
+    // Only forecast the warning line while the ASP is still under it; once over, the line above says so.
+    if (r.asp.level === 'ok' && r.asp.daysToWarn != null && r.asp.daysToWarn <= 14) attention.push({ sev: 'warning', system: r.id, what: 'ASP approaching the warning line', detail: `~${r.asp.daysToWarn} days to ${THRESHOLDS.asp[0]}%` });
     if (r.ha.enabled && r.ha.health === 'Attention') attention.push({ sev: 'warning', system: r.id, what: 'HA replication needs attention', detail: `${r.ha.product}: a data group is held` });
     if (r.bkp.lastStatus === 'Failed') attention.push({ sev: 'warning', system: r.id, what: 'Last backup failed', detail: `${r.bkp.product} ${r.bkp.lastControl}` });
     else if (r.bkp.missed) attention.push({ sev: 'warning', system: r.id, what: 'A scheduled backup was missed', detail: r.bkp.product });

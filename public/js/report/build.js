@@ -14,7 +14,8 @@ const dayShort = (w) => `${WD[w.wd]} ${w.d} ${MO[w.mo - 1]} ${w.y}`;
 const hhmm = (w) => `${pad(w.h)}:${pad(w.mi)}`;
 export const intervalLabel = (ms) => INTERVALS.find((i) => i.ms === ms)?.label || (ms % (3600e3) === 0 ? `${ms / 3600e3} hours` : `${Math.round(ms / 60e3)} minutes`);
 
-const COLORS = { ink: '1D1D1F', ink2: '6E6E73', ink3: 'AEAEB2', line: 'E5E5EA', head: 'F2F2F7', zebra: 'FAFAFC', blue: '0A84FF' };
+// The dashboard's palette: near-black ink, cool grays, hairlines, and the brand blue for links and the main measure.
+const COLORS = { ink: '16181D', ink2: '5B6170', ink3: '8A8F9A', line: 'E6E8EC', line2: 'CFD3DA', zebra: 'F7F8FA', blue: '3A55E0' };
 const SOURCE_TEXT = {
   demo: 'Demo data, simulated by Eye for i',
   prometheus: 'Prometheus (the history Eye for i exports on /metrics)',
@@ -32,29 +33,29 @@ function defineStyles(wb) {
   const cell = { font: { sz: 10 }, align: { v: 'center' } };
   s.define('title', { font: { b: true, sz: 20, color: COLORS.ink } })
     .define('subtitle', { font: { sz: 11, color: COLORS.ink2 } })
-    .define('section', { font: { b: true, sz: 13, color: COLORS.ink } })
+    .define('section', { font: { b: true, sz: 12, color: COLORS.ink } })
     .define('key', { font: { sz: 10, color: COLORS.ink2 } })
     .define('value', { font: { sz: 10, color: COLORS.ink } })
     .define('note', { font: { sz: 9, i: true, color: COLORS.ink2 } })
-    .define('th', { font: { b: true, sz: 9, color: '3A3A3C' }, fill: COLORS.head, align: { h: 'center', v: 'center', wrap: true }, border: { b: 'C7C7CC' } })
-    .define('thL', { font: { b: true, sz: 9, color: '3A3A3C' }, fill: COLORS.head, align: { h: 'left', v: 'center', wrap: true, indent: 1 }, border: { b: 'C7C7CC' } })
-    .define('link', { font: { sz: 10, color: COLORS.blue, u: true }, align: { v: 'center', indent: 1 } })
+    .define('th', { font: { b: true, sz: 9, color: COLORS.ink2 }, align: { h: 'right', v: 'bottom', wrap: true }, border: { b: COLORS.line2 } })
+    .define('thL', { font: { b: true, sz: 9, color: COLORS.ink2 }, align: { h: 'left', v: 'bottom', wrap: true, indent: 1 }, border: { b: COLORS.line2 } })
+    .define('link', { font: { sz: 10, color: COLORS.blue }, align: { v: 'center', indent: 1 } })
     .define('text', { ...cell, align: { v: 'center', indent: 1 } })
     .define('textZ', { ...cell, fill: COLORS.zebra, align: { v: 'center', indent: 1 } });
   for (const z of ['', 'Z']) {
     const fill = z ? COLORS.zebra : undefined;
     s.define(`time${z}`, { ...cell, fill, numFmt: 'hh:mm', align: { h: 'center', v: 'center' } })
       .define(`datetime${z}`, { ...cell, fill, numFmt: 'yyyy-mm-dd hh:mm', align: { h: 'left', v: 'center', indent: 1 } })
-      .define(`linkZ${z}`, { font: { sz: 10, color: COLORS.blue, u: true }, fill, align: { v: 'center', indent: 1 } });
+      .define(`linkZ${z}`, { font: { sz: 10, color: COLORS.blue }, fill, align: { v: 'center', indent: 1 } });
     for (const d of [0, 1, 2]) s.define(`n${d}${z}`, { ...cell, fill, numFmt: numFmt(d) });
   }
-  s.define('footL', { font: { b: true, sz: 10 }, border: { t: 'C7C7CC' }, align: { v: 'center', indent: 1 } })
-    .define('footTime', { font: { b: true, sz: 10 }, border: { t: 'C7C7CC' }, numFmt: 'hh:mm', align: { h: 'center', v: 'center' } });
-  for (const d of [0, 1, 2]) s.define(`foot${d}`, { font: { b: true, sz: 10 }, border: { t: 'C7C7CC' }, numFmt: numFmt(d) });
+  s.define('footL', { font: { b: true, sz: 10 }, border: { t: COLORS.ink3 }, align: { v: 'center', indent: 1 } })
+    .define('footTime', { font: { b: true, sz: 10 }, border: { t: COLORS.ink3 }, numFmt: 'hh:mm', align: { h: 'center', v: 'center' } });
+  for (const d of [0, 1, 2]) s.define(`foot${d}`, { font: { b: true, sz: 10 }, border: { t: COLORS.ink3 }, numFmt: numFmt(d) });
 }
 
-const WARN = { fill: 'FFF1DB', color: '9A4F00' };
-const CRIT = { fill: 'FFE0DE', color: 'B3261E' };
+const WARN = { fill: 'FDF1E2', color: 'B25F00' };
+const CRIT = { fill: 'FDE8E7', color: 'C62828' };
 
 /** Conditional highlights for metric columns: the same thresholds as Eye for i's alerts. */
 function highlights(ws, r1, r2, colOf) {
@@ -90,7 +91,7 @@ export function buildWorkbook(opts) {
   });
   defineStyles(wb);
 
-  const overview = wb.addSheet('Overview', { tab: COLORS.blue, gridLines: false, landscape: true });
+  const overview = wb.addSheet('Overview', { tab: '3F5EF5', gridLines: false, landscape: true });
   const sheetNames = days.map((d) => dayName(d.w));
   const daySheets = days.map((d, i) => daySheet(wb, d, sheetNames[i], { stepMs, tz, system }));
   const all = allDataSheet(wb, rows, { stepMs, tz, system });
@@ -103,7 +104,7 @@ const DAY_COLS = ['time', ...METRICS.map((m) => m.key), 'n'];
 const HEAD_ROW = 4, FIRST = 5;
 
 function daySheet(wb, day, name, { stepMs, tz, system }) {
-  const ws = wb.addSheet(name, { tab: day.w.wd === 0 || day.w.wd === 6 ? 'C7C7CC' : '8E8E93', gridLines: false, freeze: { row: FIRST, col: 2 } });
+  const ws = wb.addSheet(name, { tab: day.w.wd === 0 || day.w.wd === 6 ? COLORS.line2 : COLORS.ink3, gridLines: false, freeze: { row: FIRST, col: 2 } });
   const n = day.rows.length, lastRow = FIRST + n - 1;
   ws.set(1, 1, dayLong(day.w), 'title').height(1, 30);
   ws.set(2, 1, `${system.name || 'IBM i'}  ·  ${intervalLabel(stepMs)} intervals  ·  times are interval starts in ${tz}`, 'subtitle');
@@ -161,7 +162,7 @@ function daySheet(wb, day, name, { stepMs, tz, system }) {
 // ---------- all data ----------
 function allDataSheet(wb, rows, { stepMs, tz, system }) {
   const name = 'All data';
-  const ws = wb.addSheet(name, { tab: '34C759', gridLines: false, freeze: { row: FIRST, col: 2 } });
+  const ws = wb.addSheet(name, { tab: COLORS.ink, gridLines: false, freeze: { row: FIRST, col: 2 } });
   const lastRow = FIRST + rows.length - 1;
   ws.set(1, 1, 'All intervals', 'title').height(1, 30);
   ws.set(2, 1, `${system.name || 'IBM i'}  ·  every ${intervalLabel(stepMs)} interval in one table, for filters and pivot tables  ·  ${tz}`, 'subtitle');
@@ -292,12 +293,12 @@ function fillOverview(ws, days, daySheets, o) {
     return { name: OV.find(([k]) => k === key)[1].replace(/ \(%\)$/, ''), nameRef: `${sheetRef('Overview')}!${cellRef(head, c, true)}`, ref: rangeRef('Overview', r1, c, r2, c), values: summaries.map((s) => s[key]), color, ...extra };
   };
   const w = 7, h = 16;
-  ws.chart({ type: 'column', title: 'CPU by day', at: [1, cr], size: [w, h], categories: cat, series: [ser('cpu', '0A84FF'), ser('cpuPeak', '5E5CE6')], y: { min: 0, max: 100, majorUnit: 25, numFmt: '0"%"' } });
+  ws.chart({ type: 'column', title: 'CPU by day', at: [1, cr], size: [w, h], categories: cat, series: [ser('cpu', '3F5EF5'), ser('cpuPeak', '9AA9F7')], y: { min: 0, max: 100, majorUnit: 25, numFmt: '0"%"' } });
   ws.chart({ type: 'line', title: 'System ASP by day', at: [1 + w + 1, cr], size: [w, h], categories: cat,
-    series: [ser('asp', 'AF52DE', { width: 2.5 }), ser('aspMax', 'FF9500', { width: 1.25, dash: 'dash' })], y: { ...yRange(summaries.flatMap((s) => [s.asp, s.aspMax]), 0.3), numFmt: '0.0"%"' } });
-  ws.chart({ type: 'column', title: 'Active jobs by day', at: [1, cr + h + 1], size: [w, h], categories: cat, series: [ser('active', '30B0C7'), ser('activePeak', '64D2FF')], y: { min: 0, numFmt: '#,##0' } });
+    series: [ser('asp', '3F5EF5', { width: 2.25 }), ser('aspMax', '8A8F9A', { width: 1.25, dash: 'dash' })], y: { ...yRange(summaries.flatMap((s) => [s.asp, s.aspMax]), 0.3), numFmt: '0.0"%"' } });
+  ws.chart({ type: 'column', title: 'Active jobs by day', at: [1, cr + h + 1], size: [w, h], categories: cat, series: [ser('active', '3F5EF5'), ser('activePeak', '9AA9F7')], y: { min: 0, numFmt: '#,##0' } });
   ws.chart({ type: 'column', title: 'Waiting on the operator, most at once', at: [1 + w + 1, cr + h + 1], size: [w, h], categories: cat,
-    series: [ser('msgw', 'FF9500'), ser('replies', 'FF3B30')], y: { min: 0, max: Math.max(2, ...summaries.map((s) => Math.max(s.msgw || 0, s.replies || 0))) + 1, majorUnit: 1, numFmt: '0' } });
+    series: [ser('msgw', 'D97706'), ser('replies', 'C62828')], y: { min: 0, max: Math.max(2, ...summaries.map((s) => Math.max(s.msgw || 0, s.replies || 0))) + 1, majorUnit: 1, numFmt: '0' } });
   ws.set(cr + 2 * h + 3, 1, `Sheets: Overview, one sheet per day (${daySheets[0].name} to ${daySheets.at(-1).name}) and All data (${all.last - all.first + 1} rows). Made with Eye for i, observability for IBM i.`, 'note');
   return ws;
 }
