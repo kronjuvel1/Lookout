@@ -19,7 +19,7 @@ const S = {
   paused: false, interval: recall('interval', 5000), timer: null,
   range: recall('range', '6h'), hoverSync: recall('hover-sync', 'one'), history: null, historyKey: '', historyAt: 0,
   alertTab: 'firing', openAlerts: new Set(),
-  incStore: null, incidents: [], incById: new Map(), openIncidents: new Set(), incFilter: { status: 'all', sev: 'all', q: '' },
+  incStore: null, incidents: [], incById: new Map(), openIncidents: new Set(), incFilter: { status: 'all', sev: 'all', q: '', when: 'all', sort: 'recent' },
   fleet: [], envFilter: 'all',
   sort: recall('sort', { key: 'cpuPct', dir: -1 }), q: '', jobSbs: '', type: recall('type', 'all'),
   charts: {}, ringsShown: false,
@@ -217,6 +217,8 @@ const empty = (state, title, text) => `<div class="empty">${glyph(state, 30)}<b>
 const levelColor = (l) => ({ ok: 'var(--blue)', warning: 'var(--orange)', critical: 'var(--red)' }[l]);
 const alertState = (a) => (a.state === 'firing' ? a.severity : a.state);
 const jobId = (j) => `${j.number}/${j.user}/${j.name}`;
+// What an alert or incident is about, from its labels, in IBM i terms: a job, a queue, a subsystem, a message.
+const resourceOf = (l = {}) => l.job || l.queue || l.subsystem || l.jobq || l.disk || l.msgid || l.message_id || null;
 const ENV_NAMES = { PROD: 'Production', UAT: 'User acceptance testing', DR: 'Disaster recovery', DEV: 'Development', QA: 'Quality assurance' };
 function envOf(d) {
   const cfg = S.provider?.systems?.find?.((x) => x.id === S.provider.activeSystem || x.name === d?.system?.name);
@@ -336,7 +338,7 @@ function alertRow(a, compact = false) {
     a.endsAt ? ['Resolved', `${dayTime(a.endsAt)}, after ${span(a.endsAt - (a.startsAt || a.since))}`] : null,
   ].filter(Boolean);
   return `<li><details data-key="${esc(a.key)}" ${S.openAlerts.has(a.key) ? 'open' : ''}>
-    <summary>${glyph(st)}<div><p class="alert-name">${esc(alertTitle(a))}</p><p class="alert-sum">${esc(a.summary)}</p></div><span class="alert-when">${esc(when)}</span><span class="chev">${icon('chevron', 16)}</span></summary>
+    <summary>${glyph(st)}<div><p class="alert-name">${esc(alertTitle(a))}${resourceOf(a.labels) ? `<span class="res mono">${esc(resourceOf(a.labels))}</span>` : ''}${S.incById?.get(a.key)?.acknowledged ? '<span class="tag ack">Acknowledged</span>' : ''}</p><p class="alert-sum">${esc(a.summary)}</p></div><span class="alert-when">${esc(when)}${a.state === 'firing' ? `<small>since ${esc(hm(a.startsAt || a.since))}</small>` : ''}</span><span class="chev">${icon('chevron', 16)}</span></summary>
     <div class="alert-body">
       ${steps ? `<div><h3>What to do</h3><ol>${steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol></div>` : ''}
       <div><a class="btn sm" href="${alertTarget(a).href}">${esc(alertTarget(a).label)}${icon('chevron', 14)}</a></div>
@@ -404,7 +406,7 @@ function incidentCard(i) {
   return `<li class="inc-card ${esc(i.status)}${i.silenced ? ' silenced' : ''}">
     <div class="inc-top" data-inc="${esc(i.key)}" data-action="toggle" role="button" tabindex="0" aria-expanded="${open}">
       ${glyph(g, 18)}
-      <div class="inc-head"><p class="inc-title">${esc(i.title)}</p><p class="inc-sum">${esc(i.summary)}</p></div>
+      <div class="inc-head"><p class="inc-title">${esc(i.title)}${resourceOf(i.labels) ? `<span class="res mono">${esc(resourceOf(i.labels))}</span>` : ''}</p><p class="inc-sum">${esc(i.summary)}</p></div>
       <span class="inc-status">${incStatusBadge(i)}</span><span class="inc-when">${esc(when)}</span><span class="chev">${icon('chevron', 16)}</span>
     </div>
     ${open ? `<div class="inc-body">
@@ -422,9 +424,18 @@ function renderIncidentList() {
     if (f.status === 'acknowledged' && i.status !== 'acknowledged') return false;
     if (f.status === 'resolved' && i.status !== 'resolved') return false;
     if (f.sev !== 'all' && i.severity !== f.sev) return false;
-    if (q) { const hay = `${i.title} ${i.summary} ${i.name} ${i.assignee || ''} ${(i.notes || []).map((n) => n.text).join(' ')}`.toLowerCase(); if (!hay.includes(q)) return false; }
+    const t = i.startedFiring || i.firstSeen;
+    if (f.when === '24h' && Date.now() - t > 24 * 3600e3) return false;
+    if (f.when === '7d' && Date.now() - t > 7 * 24 * 3600e3) return false;
+    if (q) { const hay = `${i.title} ${i.summary} ${i.name} ${i.assignee || ''} ${resourceOf(i.labels) || ''} ${(i.notes || []).map((n) => n.text).join(' ')}`.toLowerCase(); if (!hay.includes(q)) return false; }
     return true;
   });
+  const start = (i) => i.startedFiring || i.firstSeen, end = (i) => (i.status === 'resolved' ? (i.resolution?.at || i.endsAt || start(i)) : Date.now());
+  const SEV = { critical: 0, warning: 1, informational: 2 };
+  if (f.sort === 'oldest') list.sort((a, b) => start(a) - start(b));
+  else if (f.sort === 'severity') list.sort((a, b) => (SEV[a.severity] ?? 3) - (SEV[b.severity] ?? 3) || start(b) - start(a));
+  else if (f.sort === 'duration') list.sort((a, b) => (end(b) - start(b)) - (end(a) - start(a)));
+  $('#inc-count') && ($('#inc-count').textContent = `${n0(list.length)} of ${n0(S.incidents.length)}`);
   el.innerHTML = list.length ? list.map(incidentCard).join('') : `<li class="inc-empty">${empty('ok', 'No incidents', 'Nothing matches these filters.')}</li>`;
 }
 
@@ -612,7 +623,7 @@ const VIEWS = {
     title: () => 'Alerts',
     subtitle: (d) => (d.alerts.source === 'alertmanager' ? 'Firing alerts come from Alertmanager. Pending and resolved alerts come from Lookout for i’s built-in rules.' : 'Lookout for i checks these rules on every collection. The same rules ship for Prometheus in ops/prometheus.'),
     mount(el) {
-      el.innerHTML = `<div class="bar-row" id="al-tabs"></div><section class="card"><div id="al-list"></div></section>`;
+      el.innerHTML = `<div class="bar-row"><div id="al-tabs"></div><span class="bar-gap"></span><a class="bar-link" href="#incidents">Acknowledge, assign or resolve in Incidents${icon('chevron', 14)}</a></div><section class="card"><div id="al-list"></div></section>`;
       el.addEventListener('toggle', (e) => {
         const k = e.target.dataset?.key; if (!k) return;
         if (e.target.open) S.openAlerts.add(k); else S.openAlerts.delete(k);
@@ -637,14 +648,18 @@ const VIEWS = {
     mount(el) {
       el.innerHTML = `<div class="inc-filters">
           <label class="search">${icon('search', 16)}<span class="sr">Search incidents</span><input id="inc-q" type="search" placeholder="Search incidents, rules and notes" autocomplete="off"></label>
-          <div class="inc-segs"><div id="inc-status"></div><div id="inc-sev"></div></div>
+          <div class="inc-segs"><div id="inc-status"></div><div id="inc-sev"></div><div id="inc-when"></div>
+            <label class="popup"><span class="sr">Sort</span><select id="inc-sort"><option value="recent">Newest first</option><option value="oldest">Oldest first</option><option value="severity">Severity</option><option value="duration">Longest</option></select></label></div>
         </div>
+        <p class="results" id="inc-count"></p>
         <section class="card"><ul class="inc-list" id="inc-list"></ul></section>`;
       const q = $('#inc-q', el); q.value = S.incFilter.q;
+      const so = $('#inc-sort', el); so.value = S.incFilter.sort;
+      so.addEventListener('change', () => { S.incFilter.sort = so.value; renderIncidentList(); });
       el.addEventListener('input', (e) => { if (e.target.id === 'inc-q') { S.incFilter.q = e.target.value; renderIncidentList(); } });
       el.addEventListener('click', (e) => {
-        const seg = e.target.closest('#inc-status-seg [data-k], #inc-sev-seg [data-k]'); if (!seg) return;
-        if (seg.closest('#inc-status-seg')) S.incFilter.status = seg.dataset.k; else S.incFilter.sev = seg.dataset.k;
+        const seg = e.target.closest('#inc-status-seg [data-k], #inc-sev-seg [data-k], #inc-when-seg [data-k]'); if (!seg) return;
+        if (seg.closest('#inc-status-seg')) S.incFilter.status = seg.dataset.k; else if (seg.closest('#inc-when-seg')) S.incFilter.when = seg.dataset.k; else S.incFilter.sev = seg.dataset.k;
         render();
       });
     },
@@ -657,6 +672,7 @@ const VIEWS = {
         resolved: inc.filter((i) => i.status === 'resolved').length,
       };
       $('#inc-status').innerHTML = segmented('inc-status-seg', [['all', `All ${c.all}`], ['open', `Open ${c.open}`], ['acknowledged', `Ack ${c.acknowledged}`], ['resolved', `Resolved ${c.resolved}`]], S.incFilter.status, 'Incident status');
+      $('#inc-when').innerHTML = segmented('inc-when-seg', [['all', 'Any time'], ['24h', '24 h'], ['7d', '7 days']], S.incFilter.when, 'Started');
       $('#inc-sev').innerHTML = segmented('inc-sev-seg', [['all', 'All severities'], ['critical', 'Critical'], ['warning', 'Warning'], ['informational', 'Info']], S.incFilter.sev, 'Severity');
       renderIncidentList();
     },
@@ -672,6 +688,7 @@ const VIEWS = {
           <section class="card s6"><div class="card-head"><h2>System ASP</h2><p id="tr-asp-note"></p></div><div class="chart short" id="tr-asp"></div><p class="note" id="tr-forecast"></p></section>
           <section class="card s6"><div class="card-head"><h2>Active jobs</h2><p id="tr-jobs-note"></p></div><div class="chart short" id="tr-jobs"></div></section>
           <section class="card s6"><div class="card-head"><h2>Work waiting on people</h2><p id="tr-wait-note"></p></div><div class="chart short" id="tr-wait"></div><div class="legend"><span><i style="background:var(--orange)"></i>Jobs in MSGW</span><span><i style="background:var(--red)"></i>Messages waiting for a reply</span></div></section>
+          <section class="card s12"><div class="card-head"><h2>Alerts in this range</h2><p id="tr-ev-n"></p></div><p class="card-note">Marked as dots along the top of the CPU chart, so you can see what else was happening when they started.</p><ul class="list ev-list" id="tr-ev"></ul></section>
         </div>`;
       const tf = (t) => (S.range === '1h' ? hm(t) : new Date(t).toLocaleTimeString([], { hour: 'numeric' }));
       const base = { series: [], xFmt: tf, nowLabel: true };
@@ -700,7 +717,14 @@ const VIEWS = {
       const P = h.points;
       const to = Date.now(), from = to - h.range;
       const pick = (k) => P.map((p) => ({ t: p.t, v: p[k] }));
-      S.charts.cpu.update({ from, to, series: [{ name: 'Average', color: 'var(--chart-1)', values: pick('cpu'), fill: true }, { name: 'Peak', color: 'var(--chart-1)', values: pick('cpuMax'), faint: true, width: 1.5 }] });
+      // Alerts that started in the range, from the incident log, as annotations on the CPU chart and as a list.
+      const evs = (S.incidents || []).filter((i) => i.kind !== 'message' && (i.startedFiring || i.firstSeen) >= from && (i.startedFiring || i.firstSeen) <= to)
+        .sort((a, b) => (b.startedFiring || b.firstSeen) - (a.startedFiring || a.firstSeen));
+      const sevColor = (sv) => (sv === 'critical' ? 'var(--red)' : sv === 'warning' ? 'var(--orange)' : 'var(--label-3)');
+      S.charts.cpu.update({ from, to, marks: evs.map((i) => ({ t: i.startedFiring || i.firstSeen, color: sevColor(i.severity) })), series: [{ name: 'Average', color: 'var(--chart-1)', values: pick('cpu'), fill: true }, { name: 'Peak', color: 'var(--chart-1)', values: pick('cpuMax'), faint: true, width: 1.5 }] });
+      $('#tr-ev-n').textContent = evs.length ? `${evs.length} in the last ${RANGE_LABEL[S.range]}` : '';
+      $('#tr-ev').innerHTML = evs.length ? evs.map((i) => `<li><time>${esc(hm(i.startedFiring || i.firstSeen))}</time>${glyph(i.status === 'resolved' ? 'resolved' : SEV_GLYPH[i.severity] || 'warning', 16)}<div class="grow"><p class="title">${esc(i.title)}${resourceOf(i.labels) ? `<span class="res mono">${esc(resourceOf(i.labels))}</span>` : ''}</p><p class="sub">${esc(i.summary)}</p></div><span class="ev-state">${i.status === 'resolved' ? `Resolved after ${esc(span((i.resolution?.at || i.endsAt) - (i.startedFiring || i.firstSeen)))}` : i.status === 'acknowledged' ? 'Acknowledged' : 'Still firing'}</span></li>`).join('')
+        : `<li class="ev-empty">${empty('ok', 'No alerts started in this range', 'Choose a longer range to look further back.')}</li>`;
       const peak = P.reduce((a, p) => (p.cpuMax > a.cpuMax ? p : a), P[0]);
       $('#tr-cpu-note').textContent = `Peak ${pct(peak.cpuMax)} at ${hm(peak.t)}`;
 
@@ -1203,7 +1227,7 @@ function renderHistory() {
       ${h.ptfGroups.map((g) => `<tr><td class="mono">${esc(g.id)}</td><td>${esc(g.title)}</td><td class="num mono">${g.level}</td><td>${g.status === 'Installed' ? badge('ok', 'Installed') : badge('pending', `Superseded · ${g.behind} behind`)}</td></tr>`).join('')}
       </tbody></table></div></section>
     <section class="card s12"><div class="card-head"><h2>Maintenance timeline</h2><div id="hist-seg"></div></div>
-      <ol class="timeline">${events.map((e) => `<li class="tl ${esc(e.cat)}"><span class="tl-dot"></span><div class="tl-body"><div class="tl-top"><b>${esc(e.title)}</b><span class="tl-when">${esc(dayTime(e.t))}</span></div><p>${esc(e.detail)}</p></div></li>`).join('') || `<li class="tl-empty">No events of this kind in range.</li>`}</ol>
+      <ol class="timeline">${(() => { let day = ''; return events.map((e) => { const d = new Date(e.t).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }); const head = d !== day ? `<li class="tl-day">${esc(d)}</li>` : ''; day = d; return `${head}<li class="tl ${esc(e.cat)}"><span class="tl-dot"></span><div class="tl-body"><div class="tl-top"><b>${esc(e.title)}</b><span class="tl-when">${esc(hm(e.t))}</span></div><p>${esc(e.detail)}</p></div></li>`; }).join(''); })() || `<li class="tl-empty">No events of this kind in range.</li>`}</ol>
     </section>
   </div>`;
   $('#hist-seg').innerHTML = segmented('hist-seg', [['all', `All ${h.events.length}`], ['IPL', 'IPL'], ['PTF', 'PTF'], ['Subsystem', 'Subsystem'], ['Save', 'Save']], f, 'Filter events');
