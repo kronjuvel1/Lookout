@@ -1,11 +1,9 @@
 // Landing page motion. GSAP (ScrollTrigger, SplitText, DrawSVG) drives what moves with the
-// scroll: soft blur-ins, a capabilities panel that crossfades through a blur, and cards that
-// drift a little with the page. Without GSAP, or with reduced motion, every section shows its
+// scroll: soft blur-ins and a capabilities panel that crossfades through a blur. The hero has a
+// field of lines drawn on a canvas. Without GSAP, or with reduced motion, every section shows its
 // finished state, so nothing depends on animation to be read.
 import { themeMenu } from './theme.js';
-import { icon, pct, n0, esc } from './util.js';
-import { createDemo } from './demo.js';
-import { createEngine } from './engine.js';
+import { icon, pct, n0 } from './util.js';
 import { demoSamples, intervals, wall, periodRange, MIN, HOUR, DAY } from './report/series.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -17,24 +15,11 @@ if (motion) gsap.registerPlugin(window.ScrollTrigger, window.SplitText, window.D
 const ST = window.ScrollTrigger;
 const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-/** Read a theme colour as rgb(), so canvas can use it. */
-const probe = document.createElement('span');
-probe.style.display = 'none';
-document.body.append(probe);
-const color = (v) => { probe.style.color = `var(--${v})`; return getComputedStyle(probe).color; };
-const alpha = (rgb, a) => { const m = rgb.match(/[\d.]+/g) || [0, 0, 0]; return `rgba(${m[0]}, ${m[1]}, ${m[2]}, ${a})`; };
-
 // The landing page is always dark; the theme menu only exists where the page has one.
 if ($('#theme')) themeMenu($('#theme'), { onChange: () => setTimeout(() => window.dispatchEvent(new Event('themechange')), 30) });
 
 const top = $('#top');
 addEventListener('scroll', () => top.classList.toggle('scrolled', scrollY > 8), { passive: true });
-
-fetch('api/snapshot', { headers: { accept: 'application/json' } }).then(async (r) => {
-  if (!r.ok || !(r.headers.get('content-type') || '').includes('json')) return;
-  const d = await r.json();
-  if (d.source === 'live') $('#mode-note').textContent = `This Eye for i server is reading ${d.system?.name || 'your IBM i'} live.`;
-}).catch(() => {});
 
 // ---------- count-ups ----------
 function countUp(el, delay = 0) {
@@ -43,6 +28,75 @@ function countUp(el, delay = 0) {
   el.textContent = (0).toFixed(dec) + suffix;
   return gsap.to(o, { v: to, duration: 1.6, delay, ease: 'power3.out', onUpdate: () => { el.textContent = o.v.toFixed(dec) + suffix; } });
 }
+
+// ---------- hero background ----------
+// Thin horizontal lines across the hero, like the bars cut through the eye. A slow wave runs along them,
+// a band of brand blue sweeps down through them every few seconds, and they brighten a little near the
+// pointer. The canvas only draws while the hero is on screen and the tab is visible; with reduced motion
+// it draws one still frame.
+function heroBackground(canvas) {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const hero = canvas.parentElement;
+  const GAP = 14; // px between lines
+  let W = 0, H = 0, dpr = 1, raf = 0, visible = true, t0 = performance.now();
+  const pointer = { x: -1e4, y: -1e4, k: 0 };
+  const resize = () => {
+    dpr = Math.min(2, devicePixelRatio || 1);
+    W = canvas.clientWidth; H = canvas.clientHeight;
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (reduce) draw(4000);
+  };
+  // Brightness along a line, 0..1: two slow waves crossing, so the pattern never quite repeats.
+  const wave = (x, y, t) => 0.5 + 0.25 * Math.sin(x * 0.0042 + t * 0.00035 + y * 0.011) + 0.25 * Math.sin(x * 0.0017 - t * 0.00022 + y * 0.004);
+  const STEP = 28; // px per segment along a line
+  // Segments are grouped by colour (8 shades from white to brand blue × 32 levels of opacity), so each
+  // frame strokes a few hundred paths instead of thousands of segments.
+  const SHADES = 8, LEVELS = 32, MAXA = 0.5;
+  const style = Array.from({ length: SHADES }, (_, b) => Array.from({ length: LEVELS }, (_, k) => {
+    const m = b / (SHADES - 1);
+    return `rgba(${Math.round(255 - 117 * m)}, ${Math.round(255 - 91 * m)}, 255, ${((k / (LEVELS - 1)) * MAXA).toFixed(3)})`;
+  }));
+  function draw(t) {
+    ctx.clearRect(0, 0, W, H);
+    const band = ((t / 13000) % 1.3 - 0.15) * H; // the blue band sweeps down every 13 s
+    const buckets = new Map();
+    for (let y = GAP / 2; y < H; y += GAP) {
+      const near = Math.exp(-(((y - band) / 110) ** 2));
+      for (let x = 0; x < W; x += STEP) {
+        const cx = x + STEP / 2, w = wave(cx, y, t);
+        const dx = cx - pointer.x, dy = y - pointer.y;
+        const glow = pointer.k * Math.exp(-(dx * dx + dy * dy) / 32000);
+        const blue = Math.min(1, near * (0.4 + 0.6 * w) + glow * 0.6);
+        const a = 0.03 + 0.17 * w * w + 0.4 * blue + 0.12 * glow;
+        const key = Math.round(blue * (SHADES - 1)) * LEVELS + Math.min(LEVELS - 1, Math.round((a / MAXA) * (LEVELS - 1)));
+        let path = buckets.get(key);
+        if (!path) buckets.set(key, (path = new Path2D()));
+        path.moveTo(x, y + 0.5); path.lineTo(x + STEP, y + 0.5);
+      }
+    }
+    ctx.lineWidth = 1;
+    for (const [key, path] of buckets) { ctx.strokeStyle = style[Math.floor(key / LEVELS)][key % LEVELS]; ctx.stroke(path); }
+  }
+  const loop = (now) => {
+    pointer.k += ((pointer.x > -1e3 ? 1 : 0) - pointer.k) * 0.06;
+    draw(now - t0);
+    raf = visible && !document.hidden ? requestAnimationFrame(loop) : 0;
+  };
+  const start = () => { if (!reduce && !raf && visible && !document.hidden) raf = requestAnimationFrame(loop); };
+  new ResizeObserver(resize).observe(canvas);
+  new IntersectionObserver(([e]) => { visible = e.isIntersecting; start(); }).observe(hero);
+  document.addEventListener('visibilitychange', start);
+  hero.addEventListener('pointermove', (e) => { const r = canvas.getBoundingClientRect(); pointer.x = e.clientX - r.left; pointer.y = e.clientY - r.top; }, { passive: true });
+  hero.addEventListener('pointerleave', () => { pointer.x = pointer.y = -1e4; });
+  resize();
+  if (motion || !reduce) {
+    if (motion) gsap.from(canvas, { opacity: 0, duration: 1.6, ease: 'power2.out' });
+    start();
+  }
+}
+heroBackground($('#hero-bg'));
 
 // ---------- hero ----------
 const PHRASES = ['a job stops on a message.', 'the system ASP starts to fill.', 'an operator needs to reply.', 'the nightly batch runs long.', 'a subsystem goes down.'];
@@ -55,14 +109,7 @@ if (motion) {
     .fromTo('#hero-title .title-ink', { '--fill': '0%', y: 18 }, { '--fill': '100%', y: 0, duration: 1.1, ease: 'expo.out' }, '-=0.45')
     .fromTo('#hero-title .tittle', { scale: 0 }, { scale: 1, duration: 0.5, ease: 'back.out(3)', clearProps: 'transform' }, '-=0.35')
     .add(() => $('#hero').classList.add('live'))
-    .from(['.hero .rotator', '.hero .ctas', '.hero .trust'], { y: 14, opacity: 0, filter: 'blur(6px)', stagger: 0.08, duration: 0.7 }, '-=0.55')
-    .from('#window', { y: 60, opacity: 0, rotateX: 14, filter: 'blur(10px)', duration: 1.2, transformPerspective: 1600, clearProps: 'filter' }, '-=0.5')
-    .from('.float', { y: 30, opacity: 0, filter: 'blur(8px)', stagger: 0.09, duration: 0.9, clearProps: 'filter' }, '-=0.8')
-    .from('.stats li', { y: 16, opacity: 0, stagger: 0.06, duration: 0.6 }, '-=0.6')
-    .add(() => $$('.stats b').forEach((b, i) => countUp(b, i * 0.08)), '-=0.5');
-
-  // The floating cards drift at their own pace as the page scrolls, for a little depth.
-  $$('.float').forEach((el, i) => gsap.to(el, { yPercent: [-18, 14, -10, 20][i] || 0, ease: 'none', scrollTrigger: { trigger: '#stage', start: 'top bottom', end: 'bottom top', scrub: 0.8 } }));
+    .from(['.hero .rotator', '.hero .ctas', '.hero .trust'], { y: 14, opacity: 0, filter: 'blur(6px)', stagger: 0.08, duration: 0.7 }, '-=0.55');
 
   // The line under the title changes what Eye for i is watching for. It stops after two
   // rounds, so it never keeps moving while someone reads the page.
@@ -100,81 +147,6 @@ if (motion) {
   gsap.to(bar, { scaleX: 1, ease: 'none', scrollTrigger: { start: 0, end: 'max', scrub: 0.3 } });
 }
 
-// ---------- live mini dashboard ----------
-// The same rail as the dashboard: one triage badge, on Alerts.
-const miniSide = (firing, crit) => `<b>PROD01</b>${[['systems', 'Systems'], ['overview', 'Overview', true], ['alerts', 'Alerts', false, firing], ['incidents', 'Incidents'], ['capacity', 'Capacity'], ['jobs', 'Active jobs'], ['backup', 'Backups']]
-  .map(([ic, l, on, n]) => `<span class="${on ? 'on' : ''}">${icon(ic, 14)}${l}${n ? `<em class="${crit ? 'crit' : 'warn'}">${n}</em>` : ''}</span>`).join('')}`;
-$('#mini-side').innerHTML = miniSide(0, false);
-const demo = createDemo();
-const engine = createEngine({ source: demo.source, version: 'demo' });
-engine.seed(demo.backfill());
-
-/** A live line chart that slides left as each new point arrives. */
-function liveChart(el) {
-  const N = 48;
-  let values = [];
-  el.innerHTML = '<svg aria-hidden="true"><defs><clipPath id="live-clip"><rect x="0" y="-10" width="100%" height="200%"/></clipPath></defs><g clip-path="url(#live-clip)"><g class="lc-move"><path class="lc-area" style="fill:var(--chart-1);fill-opacity:.1"/><path class="lc-line" fill="none" style="stroke:var(--chart-1)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></g></g><circle class="lc-halo" r="4" fill="none" style="stroke:var(--chart-1)" stroke-width="2" opacity="0"/><circle class="lc-dot" r="4" style="fill:var(--chart-1);stroke:var(--card)" stroke-width="2.5"/></svg>';
-  const svg = $('svg', el), move = $('.lc-move', el), line = $('.lc-line', el), area = $('.lc-area', el), dot = $('.lc-dot', el), halo = $('.lc-halo', el);
-  const draw = () => {
-    const W = el.clientWidth, H = el.clientHeight;
-    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-    if (values.length < 2 || !W) return 0;
-    const step = W / (N - 1), y = (v) => H - 4 - (v / 100) * (H - 8);
-    const pts = values.map((v, k) => [W - (values.length - 1 - k) * step, y(v)]);
-    const d = pts.map(([x, yy], k) => `${k ? 'L' : 'M'}${x.toFixed(1)},${yy.toFixed(1)}`).join('');
-    line.setAttribute('d', d);
-    area.setAttribute('d', `${d}L${W},${H}L${pts[0][0]},${H}Z`);
-    for (const c of [dot, halo]) { c.setAttribute('cx', W); c.setAttribute('cy', pts.at(-1)[1]); }
-    return step;
-  };
-  new ResizeObserver(draw).observe(el);
-  return {
-    seed(v) { values = v.slice(-N); draw(); },
-    push(v) {
-      values.push(v); if (values.length > N) values.shift();
-      const step = draw();
-      if (motion && step) {
-        gsap.fromTo(move, { x: step }, { x: 0, duration: 1.9, ease: 'none' });
-        gsap.fromTo(halo, { attr: { r: 4 }, opacity: 0.8 }, { attr: { r: 16 }, opacity: 0, duration: 1.4, ease: 'power2.out' });
-      }
-    },
-  };
-}
-const live = liveChart($('#mini-cpu'));
-live.seed(engine.series(4 * MIN * 48, 48).points.map((p) => p.cpu));
-
-// Where each alert is worked, as on the dashboard's Needs attention feed.
-const NEXT = { IBMiInquiryWaiting: 'Open QSYSOPR', IBMiJobInMSGW: 'Open job', IBMiJobQueueHeld: 'Job queues', IBMiHighCPU: 'Jobs by CPU' };
-const nextFor = (n) => NEXT[n] || (n.startsWith('IBMiASP') ? 'Capacity' : n.startsWith('IBMiDisk') ? 'Disk units' : 'Details');
-const SEV_ICON = { critical: '!', warning: '▲' };
-
-async function tick() {
-  await engine.collect();
-  const d = engine.snapshot();
-  const st = d.status, firing = d.alerts.firing, crit = firing.filter((a) => a.severity === 'critical').length;
-  $('#mini-side').innerHTML = miniSide(firing.length, crit > 0);
-  // Resource health: gray until a measure crosses its line.
-  const cpuHot = st.cpuPct >= 85, aspHot = st.aspUsedPct >= 80;
-  $('#mini-cpu-v').innerHTML = `${n0(Math.round(st.cpuPct * 10) / 10)}<small>%</small>`;
-  $('#mini-cpu-v').className = cpuHot ? 'hot' : '';
-  $('#mini-asp').innerHTML = `<p class="mini-label">System ASP</p><b class="${aspHot ? 'hot' : ''}">${(Math.round(st.aspUsedPct * 10) / 10).toFixed(1)}<small>%</small></b>
-    <div class="mv-bar ${aspHot ? 'hot' : ''}"><i style="width:${Math.min(100, st.aspUsedPct).toFixed(0)}%"></i><span style="left:80%"></span></div><p class="mini-cap">warn at 80%</p>`;
-  const other = Math.max(0, st.activeJobs - st.batchRunning - st.interactiveJobs);
-  $('#mini-jobs').innerHTML = `<p class="mini-label">Active jobs</p><b>${n0(st.activeJobs)}</b><p class="mini-cap">${n0(st.batchRunning)} batch · ${n0(st.interactiveJobs)} interactive</p><p class="mini-cap">${n0(other)} system and server</p>`;
-  // Blocked on a person.
-  const msgw = d.jobs.filter((j) => j.status === 'MSGW'), replies = d.messages.filter((m) => m.needsReply);
-  const held = d.jobQueues.filter((q) => q.status === 'HELD' && q.waiting > 0);
-  $('#mini-block').innerHTML = [
-    [replies.length, 'Replies waiting', 'crit'], [msgw.length, 'Jobs in MSGW', 'warn'], [held.length, 'Held job queues', 'warn'],
-  ].map(([n, l, c]) => `<div class="mb-row ${n ? c : ''}"><b>${n}</b><span>${l}</span></div>`).join('');
-  // Needs attention: the first three, each with where to go next.
-  $('#mini-feed').innerHTML = firing.length
-    ? firing.slice(0, 3).map((a) => `<li class="${a.severity === 'critical' ? 'crit' : 'warn'}"><i aria-hidden="true">${SEV_ICON[a.severity] || '•'}</i><span>${esc(a.summary)}</span><em>${nextFor(a.name)} ›</em></li>`).join('')
-    : '<li class="ok"><span>All clear. No alerts are firing.</span></li>';
-  live.push(st.cpuPct);
-  if (!reduce) setTimeout(tick, 2000);
-}
-tick();
 
 // ---------- a day on PROD01 ----------
 const narrow = () => matchMedia('(max-width: 960px)').matches;
