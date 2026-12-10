@@ -26,6 +26,8 @@ export const METRICS = [
   { key: 'diskHigh', label: 'Disk busy, busiest unit', short: 'Busiest disk', unit: '%', digits: 1, agg: 'avg', color: '5B6170' },
   { key: 'mchFaults', label: 'Machine pool faults', short: 'Machine pool', unit: '/sec', digits: 1, agg: 'avg', color: '3F5EF5' },
   { key: 'userFaults', label: 'User pool faults', short: 'User pools', unit: '/sec', digits: 1, agg: 'avg', color: '8A8F9A' },
+  { key: 'cpuInt', label: 'Interactive CPU', short: 'Interactive CPU', unit: '%', digits: 1, agg: 'avg', color: '9AA9F7' },
+  { key: 'rsp', label: 'Interactive response time', short: 'Response time', unit: 'sec', digits: 2, agg: 'avg', color: 'D97706' },
 ];
 
 export const INTERVALS = [
@@ -272,10 +274,14 @@ export function demoSamples(from, to, { stepMs = 5 * MIN, tz = 'UTC' } = {}) {
 
     const diskHigh = clamp(diskBusy * 1.7 + 4 + 3 * noise(t, 10 * MIN, 61), diskBusy, 95);
     // Page faults per second. The machine pool stays low; user pools fault more as work grows.
-    const mchFaults = clamp(1.2 + cpu * 0.03 + 0.8 * noise(t, 20 * MIN, 67) + (batchWin ? 2.5 * bell(h, 0.9, 3.6) : 0), 0.1, 40);
+    const mchFaults = clamp(1.2 + cpu * 0.03 + 0.8 * noise(t, 20 * MIN, 67) + (batchWin ? 9 * bell(h, 0.9, 3.6) : 0), 0.1, 40);
     const userFaults = clamp(18 + cpu * 1.6 + interactive * 0.9 + (batchWin ? 90 * bell(h, 0.9, 3.6) : 0) + 12 * noise(t, 15 * MIN, 71), 2, 900);
 
-    out.push({ t, cpu: +cpu.toFixed(1), asp: +asp.toFixed(2), active, batch, interactive, msgw, replies, tempGB: +tempGB.toFixed(2), diskBusy: +diskBusy.toFixed(1),
+    // Interactive work: its share of CPU, and the response time per transaction (seconds).
+    const cpuInt = clamp(interactive * 0.32 + 1.2 * noise(t, 20 * MIN, 73), 0, cpu * 0.6);
+    const rsp = interactive > 2 ? clamp(0.12 + cpu * 0.0035 + (cpu > 80 ? (cpu - 80) * 0.02 : 0) + 0.04 * noise(t, 15 * MIN, 79), 0.05, 5) : null;
+
+    out.push({ t, cpu: +cpu.toFixed(1), cpuInt: +cpuInt.toFixed(1), rsp: rsp == null ? null : +rsp.toFixed(3), asp: +asp.toFixed(2), active, batch, interactive, msgw, replies, tempGB: +tempGB.toFixed(2), diskBusy: +diskBusy.toFixed(1),
       diskHigh: +diskHigh.toFixed(1), mchFaults: +mchFaults.toFixed(1), userFaults: +userFaults.toFixed(1) });
   }
   return out;

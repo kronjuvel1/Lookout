@@ -197,6 +197,8 @@ export function createDemo(scenarioKey = 'incident', system = null) {
         aspUsedPct: +aspUsed.toFixed(2),
         aspTotalGB: disks.reduce((s, d) => s + d.capacityGB, 0),
         tempStorageMB: Math.round(jobs.reduce((s, j) => s + j.tempMB, 0) + 14_200),
+        interactiveCpuPct: +jobs.filter((j) => j.type === 'INT').reduce((s, j) => s + j.cpuPct, 0).toFixed(2),
+        responseSec: +clamp(0.12 + v * 0.0035 + rand(-0.03, 0.05), 0.05, 5).toFixed(3),
       },
       jobs: jobs.map(({ _t, _w, activeSince, ...j }) => ({ ...j, elapsedMs: Math.max(0, t - activeSince) })),
       messages: messages.filter((m) => sc.inquiries || (m.id !== 'CPA5305' && m.id !== 'CPA3394')).map((m) => ({ ...m })),

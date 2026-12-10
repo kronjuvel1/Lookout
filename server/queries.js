@@ -28,6 +28,16 @@ export const FALLBACKS = {
       FROM TABLE(QSYS2.SYSTEM_STATUS(RESET_STATISTICS => 'YES')) X`],
     ['QSYS2.SYSTEM_STATUS_INFO', SYSTEM_FALLBACK],
   ],
+  // Without the totals (older releases may lack the interaction columns): no interactive CPU or response time.
+  jobs: [
+    ['ACTIVE_JOB_INFO without interactive totals', `
+    SELECT JOB_NAME, AUTHORIZATION_NAME, SUBSYSTEM, JOB_TYPE, FUNCTION_TYPE, FUNCTION,
+           JOB_STATUS, ELAPSED_CPU_PERCENTAGE, CPU_TIME, TOTAL_DISK_IO_COUNT,
+           THREAD_COUNT, TEMPORARY_STORAGE, JOB_ACTIVE_TIME
+      FROM TABLE(QSYS2.ACTIVE_JOB_INFO(RESET_STATISTICS => 'YES', DETAILED_INFO => 'NONE')) X
+     ORDER BY ELAPSED_CPU_PERCENTAGE DESC
+     FETCH FIRST 300 ROWS ONLY`],
+  ],
   // The view never resets its statistics, so its rates cover the time since they were last reset.
   pools: [
     ['QSYS2.MEMORY_POOL_INFO', `
@@ -61,10 +71,16 @@ export const QUERIES = {
     SELECT OS_VERSION, OS_RELEASE, MACHINE_TYPE, MACHINE_MODEL
       FROM SYSIBMADM.ENV_SYS_INFO`,
 
+  // The three SUM(...) OVER () columns are totals over every active job, not just the 300 returned:
+  // interactive CPU, and the interactions and their total response time (seconds) since the last call.
+  // Together they give the interactive response time, as WRKSYSACT and the system report show it.
   jobs: `
     SELECT JOB_NAME, AUTHORIZATION_NAME, SUBSYSTEM, JOB_TYPE, FUNCTION_TYPE, FUNCTION,
            JOB_STATUS, ELAPSED_CPU_PERCENTAGE, CPU_TIME, TOTAL_DISK_IO_COUNT,
-           THREAD_COUNT, TEMPORARY_STORAGE, JOB_ACTIVE_TIME
+           THREAD_COUNT, TEMPORARY_STORAGE, JOB_ACTIVE_TIME,
+           SUM(CASE WHEN JOB_TYPE = 'INT' THEN ELAPSED_CPU_PERCENTAGE ELSE 0 END) OVER () AS ALL_INT_CPU,
+           SUM(ELAPSED_INTERACTION_COUNT) OVER () AS ALL_INTERACTIONS,
+           SUM(ELAPSED_TOTAL_RESPONSE_TIME) OVER () AS ALL_RESPONSE_SECONDS
       FROM TABLE(QSYS2.ACTIVE_JOB_INFO(RESET_STATISTICS => 'YES', DETAILED_INFO => 'NONE')) X
      ORDER BY ELAPSED_CPU_PERCENTAGE DESC
      FETCH FIRST 300 ROWS ONLY`,
@@ -113,6 +129,18 @@ export const QUERIES = {
 const num = (v) => (v == null ? 0 : Number(v));
 const str = (v) => (v == null ? '' : String(v).trim());
 
+// Interactive CPU and response time from the totals on the jobs query, when it has them.
+function interactive(jobs) {
+  const j = jobs?.[0];
+  if (!j || j.ALL_INTERACTIONS === undefined) return { interactiveCpuPct: null, responseSec: null };
+  const n = num(j.ALL_INTERACTIONS);
+  return {
+    interactiveCpuPct: +num(j.ALL_INT_CPU).toFixed(2),
+    // No interactions in the interval: no response time to report, rather than zero.
+    responseSec: n > 0 ? +(num(j.ALL_RESPONSE_SECONDS) / n).toFixed(3) : null,
+  };
+}
+
 // Map raw rows into the same shape demo.js produces.
 export function mapSnapshot(r) {
   const sys = r.system[0] || {};
@@ -139,6 +167,7 @@ export function mapSnapshot(r) {
       aspUsedPct: +num(sys.SYSTEM_ASP_USED).toFixed(2),
       aspTotalGB: Math.round(num(sys.SYSTEM_ASP_STORAGE) / 1024), // reported in MB
       tempStorageMB: num(sys.CURRENT_TEMPORARY_STORAGE),
+      ...interactive(r.jobs),
     },
     jobs: r.jobs.map((j) => {
       const [number, user, name] = str(j.JOB_NAME).split('/');

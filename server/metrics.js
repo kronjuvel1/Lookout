@@ -53,6 +53,9 @@ export function renderMetrics(engine, { system = 'ibmi' } = {}) {
     family('ibmi_disk_busy_percent', 'gauge', 'Disk unit busy, percent, since the previous collection.', s.disks.map((d) => [unit(d), d.busyPct]));
     family('ibmi_disk_capacity_bytes', 'gauge', 'Disk unit capacity in bytes.', s.disks.map((d) => [unit(d), d.capacityGB * 1e9]));
 
+    if (s.status.interactiveCpuPct != null) family('ibmi_interactive_cpu_percent', 'gauge', 'CPU used by interactive jobs, percent, since the previous collection.', [[sys, s.status.interactiveCpuPct]]);
+    if (s.status.responseSec != null) family('ibmi_interactive_response_seconds', 'gauge', 'Average interactive response time per transaction, seconds, since the previous collection.', [[sys, s.status.responseSec]]);
+
     const pool = (p) => ({ ...sys, pool: p.name, pool_id: String(p.id) });
     family('ibmi_memory_pool_faults_per_second', 'gauge', 'Page faults per second in the memory pool, database and non-database, since the previous collection.', (s.pools || []).map((p) => [pool(p), p.faults]));
     family('ibmi_memory_pool_size_bytes', 'gauge', 'Current size of the memory pool in bytes.', (s.pools || []).map((p) => [pool(p), p.sizeMB * 1048576]));

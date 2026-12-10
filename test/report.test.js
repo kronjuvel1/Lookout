@@ -73,7 +73,7 @@ test('zip round-trips, stored or deflated', async () => {
   assert.equal(colName(703), 'AAA');
 });
 
-test('a week report has a summary, a sheet per day and charts', async () => {
+test('a week report has a summary and CPU, Memory and Disk sheets with one chart each', async () => {
   const tz = TZ, now = Date.UTC(2026, 10, 30, 6);
   const { from, to } = periodRange('7d', { tz, now });
   const samples = demoSamples(from, to, { stepMs: rawStep(HOUR), tz });
@@ -82,10 +82,14 @@ test('a week report has a summary, a sheet per day and charts', async () => {
   const parts = unzip(r.bytes);
   const wbXml = parts['xl/workbook.xml'];
   const names = [...wbXml.matchAll(/<sheet name="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(names, ['Summary', 'Tue 24 Nov', 'Wed 25 Nov', 'Thu 26 Nov', 'Fri 27 Nov', 'Sat 28 Nov', 'Sun 29 Nov', 'Mon 30 Nov']);
-  assert.equal(Object.keys(parts).filter((n) => n.startsWith('xl/charts/')).length, 4 + 7 * 4);
-  assert.match(parts['xl/worksheets/sheet1.xml'], /AVERAGE\('Tue 24 Nov'!\$B\$5:\$B\$28\)/);
-  assert.match(parts['xl/worksheets/sheet2.xml'], /<pane xSplit="1" ySplit="4" topLeftCell="B5"/);
+  assert.deepEqual(names, ['Summary', 'CPU', 'Memory', 'Disk']);
+  assert.equal(Object.keys(parts).filter((n) => n.startsWith('xl/charts/')).length, 3 + 3);
+  // Day 1 is rows 5-28 of the CPU sheet: average, the self-weighted average, and peak.
+  assert.match(parts['xl/worksheets/sheet1.xml'], /AVERAGE\('CPU'!\$C\$5:\$C\$28\)/);
+  assert.match(parts['xl/worksheets/sheet1.xml'], /SUMPRODUCT\('CPU'!\$C\$5:\$C\$28,'CPU'!\$C\$5:\$C\$28\)\/SUM\('CPU'!\$C\$5:\$C\$28\)/);
+  assert.match(parts['xl/worksheets/sheet1.xml'], /COUNTIF\('Memory'!\$C\$5:\$C\$28,&quot;&lt;10&quot;\)/);
+  assert.match(parts['xl/worksheets/sheet2.xml'], /<pane xSplit="2" ySplit="4" topLeftCell="C5"/);
+  assert.match(parts['xl/charts/chart4.xml'], /<c:valAx><c:axId val="500000004"\/>.*<c:axPos val="r"\/>/);
   for (const [name, text] of Object.entries(parts)) assert.ok(!/[\u0000-\u0008]/.test(text), `control characters in ${name}`);
   assert.ok(parts['[Content_Types].xml'].includes('/xl/charts/chart1.xml'));
 });

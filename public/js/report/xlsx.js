@@ -157,7 +157,7 @@ export class Sheet {
   width(col, w) { this.cols[col] = w; return this; }
   height(row, h) { this.heights.set(row, h); return this; }
   merge(r1, c1, r2, c2) { this.merges.push(`${cellRef(r1, c1)}:${cellRef(r2, c2)}`); return this; }
-  link(row, col, sheetName) { this.links.push({ ref: cellRef(row, col), location: `${sheetRef(sheetName)}!A1` }); return this; }
+  link(row, col, sheetName, target = 'A1') { this.links.push({ ref: cellRef(row, col), location: `${sheetRef(sheetName)}!${target}` }); return this; }
   autoFilter(r1, c1, r2, c2) { this.filter = `${cellRef(r1, c1)}:${cellRef(r2, c2)}`; return this; }
 
   /** Highlight cells in a range: rule = { op: 'greaterThanOrEqual' | 'greaterThan' | 'between', values: [n], style: { fill, color, b } } */
@@ -172,7 +172,8 @@ export class Sheet {
    * { type: 'line' | 'column' | 'area', title, at: [col, row] (1-based top-left), size: [cols, rows],
    *   categories: { ref, values: [...], numFmt },
    *   series: [{ name, ref, values: [...], color: 'RRGGBB', width, dash, fillAlpha }],
-   *   y: { title, min, max, numFmt, majorUnit }, x: { title, numFmt, skip }, legend: 'b' | 't' | 'r' | null }
+   *   y: { title, min, max, numFmt, majorUnit }, x: { title, numFmt, skip }, legend: 'b' | 't' | 'r' | null,
+   *   y2: { title, min, max, numFmt, majorUnit } — a right-hand axis; series with axis: 2 are drawn on it as lines }
    */
   chart(spec) { this.charts.push(spec); return this; }
 
@@ -242,7 +243,8 @@ function chartXml(spec) {
       ? `<c:cat><c:strRef><c:f>${xml(cat.ref)}</c:f>${strCache(cat.values)}</c:strRef></c:cat>`
       : `<c:cat><c:numRef><c:f>${xml(cat.ref)}</c:f>${numCache(cat.values, cat.numFmt)}</c:numRef></c:cat>`)
     : '';
-  const ser = spec.series.map((s, i) => {
+  const serXml = (list, type, offset = 0) => list.map((s, k) => {
+    const i = k + offset;
     const tx = s.nameRef ? `<c:tx><c:strRef><c:f>${xml(s.nameRef)}</c:f>${strCache([s.name])}</c:strRef></c:tx>` : `<c:tx><c:v>${xml(s.name)}</c:v></c:tx>`;
     let sp;
     if (type === 'line') sp = `<c:spPr>${line(s.color, s.width ?? 2.25, s.dash)}</c:spPr><c:marker><c:symbol val="none"/></c:marker>`;
@@ -251,12 +253,16 @@ function chartXml(spec) {
     const val = `<c:val><c:numRef><c:f>${xml(s.ref)}</c:f>${numCache(s.values, s.numFmt || 'General')}</c:numRef></c:val>`;
     return `<c:ser><c:idx val="${i}"/><c:order val="${i}"/>${tx}${sp}${catXml}${val}${type === 'line' ? '<c:smooth val="0"/>' : ''}</c:ser>`;
   }).join('');
-  const AX = [500000001, 500000002];
+  const main = spec.series.filter((s) => s.axis !== 2), side = spec.y2 ? spec.series.filter((s) => s.axis === 2) : [];
+  const ser = serXml(main, type);
+  const AX = [500000001, 500000002, 500000003, 500000004];
   const axIds = `<c:axId val="${AX[0]}"/><c:axId val="${AX[1]}"/>`;
   let plot;
   if (type === 'line') plot = `<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${ser}<c:marker val="1"/>${axIds}</c:lineChart>`;
   else if (type === 'area') plot = `<c:areaChart><c:grouping val="standard"/><c:varyColors val="0"/>${ser}${axIds}</c:areaChart>`;
   else plot = `<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/>${ser}<c:gapWidth val="${spec.gap ?? 60}"/><c:overlap val="${spec.overlap ?? -10}"/>${axIds}</c:barChart>`;
+
+  if (side.length) plot += `<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${serXml(side, 'line', main.length)}<c:marker val="1"/><c:axId val="${AX[2]}"/><c:axId val="${AX[3]}"/></c:lineChart>`;
 
   const gridLine = '<c:majorGridlines><c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="ECEDF0"/></a:solidFill></a:ln></c:spPr></c:majorGridlines>';
   const axisLine = '<c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="CFD3DA"/></a:solidFill></a:ln></c:spPr>';
@@ -270,10 +276,16 @@ function chartXml(spec) {
   const valAx = `<c:valAx><c:axId val="${AX[1]}"/>${scaling}<c:delete val="0"/><c:axPos val="l"/>${gridLine}${axTitle(y.title)}`
     + `<c:numFmt formatCode="${xml(y.numFmt || 'General')}" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/>${noLine}${txPr()}`
     + `<c:crossAx val="${AX[0]}"/><c:crosses val="autoZero"/><c:crossBetween val="${type === 'column' ? 'between' : 'midCat'}"/>${y.majorUnit ? `<c:majorUnit val="${y.majorUnit}"/>` : ''}</c:valAx>`;
+  const y2 = spec.y2 || {};
+  const sideAx = side.length
+    ? `<c:catAx><c:axId val="${AX[2]}"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="1"/><c:axPos val="b"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:crossAx val="${AX[3]}"/><c:crosses val="autoZero"/><c:auto val="0"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>`
+      + `<c:valAx><c:axId val="${AX[3]}"/><c:scaling><c:orientation val="minMax"/>${y2.max != null ? `<c:max val="${y2.max}"/>` : ''}${y2.min != null ? `<c:min val="${y2.min}"/>` : ''}</c:scaling><c:delete val="0"/><c:axPos val="r"/>${axTitle(y2.title)}`
+      + `<c:numFmt formatCode="${xml(y2.numFmt || 'General')}" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/>${noLine}${txPr()}<c:crossAx val="${AX[2]}"/><c:crosses val="max"/><c:crossBetween val="midCat"/>${y2.majorUnit ? `<c:majorUnit val="${y2.majorUnit}"/>` : ''}</c:valAx>`
+    : '';
   const legend = spec.legend === null ? '' : `<c:legend><c:legendPos val="${spec.legend || 'b'}"/><c:overlay val="0"/>${txPr(900, '3A3A3C')}</c:legend>`;
 
   return `${HEAD}<c:chartSpace xmlns:c="${NS.c}" xmlns:a="${NS.a}" xmlns:r="${NS.r}"><c:date1904 val="0"/><c:lang val="en-US"/><c:roundedCorners val="0"/>`
-    + `<c:chart>${spec.title ? richTitle(spec.title) : ''}<c:autoTitleDeleted val="${spec.title ? 0 : 1}"/><c:plotArea><c:layout/>${plot}${catAx}${valAx}<c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr></c:plotArea>${legend}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>`
+    + `<c:chart>${spec.title ? richTitle(spec.title) : ''}<c:autoTitleDeleted val="${spec.title ? 0 : 1}"/><c:plotArea><c:layout/>${plot}${catAx}${valAx}${sideAx}<c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr></c:plotArea>${legend}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>`
     + `<c:spPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:ln><a:noFill/></a:ln></c:spPr>`
     + `<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr><a:latin typeface="Calibri"/></a:defRPr></a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr>`
     + '<c:printSettings><c:headerFooter/><c:pageMargins b="0.75" l="0.7" r="0.7" t="0.75" header="0.3" footer="0.3"/><c:pageSetup/></c:printSettings></c:chartSpace>';
