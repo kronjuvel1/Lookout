@@ -35,9 +35,9 @@
   </header>
 
   <main id="main">
-    <!-- Hero: the promise, then the product doing it -->
+    <!-- Hero: the name and the promise, over a field of lines like the bars cut through the eye -->
     <section class="hero" id="hero">
-      <div class="rings" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <canvas class="hero-bg" id="hero-bg" aria-hidden="true"></canvas>
       <div class="wrap hero-copy">
         <!-- The logo, inline so its blink and the blink of the dot on the "i" share one clock. -->
         <svg class="hero-icon" id="hero-icon" viewBox="0 0 512 512" aria-hidden="true">
@@ -66,61 +66,6 @@
         </ul>
       </div>
 
-      <!-- The product, with the moments it catches around it -->
-      <div class="wrap mosaic" id="stage">
-        <aside class="float f-msg" aria-hidden="true">
-          <p class="f-head"><span class="sev crit">!</span>Reply needed · QSYSOPR</p>
-          <p class="f-mono">CPA5305</p>
-          <p class="f-body">Record not added. Member INVTRN is full. (C I)</p>
-          <p class="f-meta">INVSYNC · QPGMR · waiting 23 min</p>
-          <div class="f-steps"><span>1</span>WRKMSG QSYSOPR<span>2</span>Read F1 help, then reply</div>
-        </aside>
-        <aside class="float f-top" aria-hidden="true">
-          <p class="f-head">Using the most CPU</p>
-          <ul class="f-bars"><li><b>ORDIMPORT</b><i style="--w:92%"></i><em>23.4%</em></li><li><b>NIGHTLYGL</b><i style="--w:50%"></i><em>12.6%</em></li><li><b>QZDASOINIT</b><i style="--w:14%"></i><em>3.1%</em></li></ul>
-        </aside>
-
-        <div class="window" id="window" aria-label="A live preview of the Eye for i dashboard, on simulated data" role="img">
-          <div class="window-bar" aria-hidden="true"><i></i><i></i><i></i><span>PROD01 · Overview</span><span class="win-demo">Live demo</span></div>
-          <div class="window-body" aria-hidden="true">
-            <div class="mini-side" id="mini-side"></div>
-            <div class="mini-main">
-              <div class="mini-top">
-                <div class="mini-health">
-                  <div class="mini-kpi mini-cpu-cell"><p class="mini-label">CPU <span>live</span></p><b id="mini-cpu-v">0%</b><div class="live-chart" id="mini-cpu"></div></div>
-                  <div class="mini-kpi" id="mini-asp"></div>
-                  <div class="mini-kpi" id="mini-jobs"></div>
-                </div>
-                <div class="mini-block"><p class="mini-label">Blocked on a person</p><div class="mini-block-list" id="mini-block"></div></div>
-              </div>
-              <div class="mini-feed"><p class="mini-label">Needs attention</p><ul id="mini-feed"></ul></div>
-            </div>
-          </div>
-        </div>
-
-        <aside class="float f-asp" aria-hidden="true">
-          <p class="f-head">System ASP</p>
-          <p class="f-big">80.6<small>%</small></p>
-          <svg viewBox="0 0 160 44" preserveAspectRatio="none"><path class="f-line" d="M0 36 L20 34 L40 33 L60 30 L80 29 L100 26 L120 24"/><path class="f-fc" d="M120 24 L160 12"/><line x1="0" x2="160" y1="10" y2="10"/></svg>
-          <p class="f-meta">Crosses 90% in about 3 months</p>
-        </aside>
-        <aside class="float f-code" aria-hidden="true">
-          <p class="f-head">/metrics</p>
-          <pre><b>ibmi_cpu_utilization_percent</b> 42.1
-<b>ibmi_system_asp_used_percent</b> 80.6
-<b>ibmi_jobs_by_status</b>{status="MSGW"} 2</pre>
-        </aside>
-      </div>
-
-      <div class="wrap">
-        <ul class="stats" aria-label="Eye for i in numbers">
-          <li><b data-count="10">10</b><span>alert rules, each with a runbook</span></li>
-          <li><b data-count="30" data-suffix="+">30+</b><span>Prometheus metric families</span></li>
-          <li><b data-count="15" data-suffix=" s">15 s</b><span>between readings, by default</span></li>
-          <li><b data-count="0">0</b><span>writes to your IBM i</span></li>
-        </ul>
-        <p class="fine" id="mode-note">The demo runs on simulated data, in your browser. No sign-up.</p>
-      </div>
     </section>
 
     <!-- Capabilities: one list, one panel that changes with it -->
