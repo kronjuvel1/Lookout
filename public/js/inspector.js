@@ -2,7 +2,7 @@
 // queue or disk unit is opened. It shows everything Lookout for i knows about that row and the steps to
 // deal with it. It is read-only like the rest of Lookout for i: the commands are for the operator to run.
 // The panel follows live data: while it is open, each refresh redraws it from the newest snapshot.
-import { $, esc, n0, n1, pct, mb, gb, span, ago, cpuTime, THRESHOLDS, level, badge } from './util.js';
+import { $, esc, icon, n0, n1, pct, mb, gb, span, ago, cpuTime, THRESHOLDS, level, badge } from './util.js';
 import { RUNBOOKS } from './rules.js';
 
 const JOB_TYPES = { BCH: 'Batch', INT: 'Interactive', SBS: 'Subsystem monitor', SYS: 'System', WTR: 'Spooled writer', RDR: 'Reader', ASJ: 'Autostart', PJ: 'Prestart', BCI: 'Batch immediate', PDJ: 'Print driver' };
@@ -10,7 +10,7 @@ const JOB_TYPES = { BCH: 'Batch', INT: 'Interactive', SBS: 'Subsystem monitor', 
 const fields = (rows) => `<dl class="insp-fields">${rows.filter(Boolean).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
 const mono = (v) => `<span class="chip">${esc(v)}</span>`;
 const steps = (list) => (list?.length ? `<ol class="insp-steps">${list.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` : '');
-const cmd = (c) => `<pre class="insp-cmd"><code>${esc(c)}</code></pre>`;
+const cmd = (c) => `<div class="insp-cmd"><pre><code>${esc(c)}</code></pre><button type="button" class="cmd-copy" data-cmd="${esc(c)}" aria-label="Copy command" title="Copy">${icon('copy', 14)}<svg class="tick" width="14" height="14" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 10.5 3.2 3.2L15 6.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>`;
 const section = (h, body) => (body ? `<section class="insp-sec"><h3>${esc(h)}</h3>${body}</section>` : '');
 
 // Inquiry messages list their valid replies at the end of the text, like "(C I)" or "(H I G C)".
@@ -180,6 +180,17 @@ export function createInspector(getData) {
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('#content [data-insp]:not(button)')) trigger(e);
   });
   $('#insp-close').addEventListener('click', close);
+  // One-click copy for the CL commands, so nobody has to drag-select them.
+  $('#inspector').addEventListener('click', async (e) => {
+    const b = e.target.closest('.cmd-copy');
+    if (!b) return;
+    e.stopPropagation();
+    let ok = true;
+    try { await navigator.clipboard.writeText(b.dataset.cmd); } catch { ok = false; }
+    b.classList.toggle('done', ok);
+    b.setAttribute('aria-label', ok ? 'Copied' : 'Copy failed'); b.title = ok ? 'Copied' : 'Copy failed';
+    setTimeout(() => { b.classList.remove('done'); b.setAttribute('aria-label', 'Copy command'); b.title = 'Copy'; }, 1500);
+  });
   // Rows that open the inspector are reachable with Tab.
   new MutationObserver(() => {
     for (const el of document.querySelectorAll('#content [data-insp]:not(button):not([tabindex])')) {

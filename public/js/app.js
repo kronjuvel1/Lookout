@@ -283,6 +283,21 @@ function jobTable(jobs, compact = false) {
   return `<div class="scroll"><table class="${compact ? '' : 'stack'}"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
+// Pairs each IBMiJobInMSGW alert with the inquiry its job is waiting on, if that inquiry is in the list.
+function groupBlocked(list) {
+  const inq = new Map(list.filter((a) => a.name === 'IBMiInquiryWaiting' && a.labels?.job).map((a) => [a.labels.job, a]));
+  const out = [];
+  for (const a of list) {
+    const host = a.name === 'IBMiJobInMSGW' && inq.get(a.labels?.job);
+    if (host) continue;
+    if (a.name === 'IBMiInquiryWaiting') {
+      const m = list.find((x) => x.name === 'IBMiJobInMSGW' && x.labels?.job === a.labels?.job);
+      out.push(m ? { ...a, _blocks: m } : a);
+    } else out.push(a);
+  }
+  return out;
+}
+
 function alertRow(a, compact = false) {
   const st = alertState(a);
   const when = a.state === 'firing' ? `for ${span(Date.now() - a.since)}`
@@ -293,7 +308,8 @@ function alertRow(a, compact = false) {
     // Lead with the message ID when the summary starts with one (CPA5305: ...), so it scans like WRKMSG.
     const m = /^([A-Z]{3}[0-9A-F]{4}):\s*(.*)$/.exec(a.summary || '');
     const sub = m ? `<span class="msgid">${esc(m[1])}</span> ${esc(m[2])}` : esc(a.summary);
-    return `<li>${glyph(st)}<div class="grow"><p class="title"><a href="#alerts?open=${encodeURIComponent(a.key)}">${esc(alertTitle(a))}</a></p><p class="sub">${sub}</p></div><div class="end"><span class="dur">${esc(when.replace(/^for /, 'Firing for ')).replace(/^\w/, (c) => c.toUpperCase())}</span><a class="next" href="${go.href}">${esc(go.label)}${icon('chevron', 14)}</a></div></li>`;
+    const blocked = a._blocks ? `<p class="blocked">${icon('chevron', 12)}Blocks <span class="mono">${esc(a._blocks.labels.job)}</span>, in MSGW ${esc(span(Date.now() - a._blocks.since))}</p>` : '';
+    return `<li>${glyph(st)}<div class="grow"><p class="title"><a href="#alerts?open=${encodeURIComponent(a.key)}">${esc(alertTitle(a))}</a></p><p class="sub">${sub}</p>${blocked}</div><div class="end"><span class="dur">${esc(when.replace(/^for /, 'Firing for ')).replace(/^\w/, (c) => c.toUpperCase())}</span><a class="next" href="${go.href}">${esc(go.label)}${icon('chevron', 14)}</a></div></li>`;
   }
   const labels = Object.entries(a.labels || {}).map(([k, v]) => `<span class="chip">${esc(k)}=${esc(v)}</span>`).join('');
   const steps = RUNBOOKS[a.name];
@@ -527,8 +543,10 @@ const VIEWS = {
       const shown = firing.filter((a) => (F.sev === 'all' || a.severity === F.sev) && (!F.cat || CAT[F.cat].includes(a.name)));
       const catLabel = blockers.find((b) => b.cat === F.cat)?.label;
       $('#ov-filter').innerHTML = F.cat ? `<p class="filter-chip">Showing ${esc(catLabel)} <button type="button" class="linklike" data-ov-clear>Show all</button></p>` : '';
-      $('#ov-alerts').innerHTML = shown.length
-        ? `<ul class="list attention">${shown.slice(0, 6).map((a) => alertRow(a, true)).join('')}</ul>${shown.length > 6 ? `<p class="note"><a href="#alerts">${shown.length - 6} more on the Alerts page</a></p>` : ''}`
+      // A job in MSGW and the inquiry it waits on are one problem: fold the job into the inquiry's row.
+      const grouped = groupBlocked(shown);
+      $('#ov-alerts').innerHTML = grouped.length
+        ? `<ul class="list attention">${grouped.slice(0, 6).map((a) => alertRow(a, true)).join('')}</ul>${grouped.length > 6 ? `<p class="note"><a href="#alerts">${grouped.length - 6} more on the Alerts page</a></p>` : ''}`
         : firing.length ? `<p class="note feed-empty">Nothing in this filter. <button type="button" class="linklike" data-ov-clear>Show all ${firing.length}</button></p>`
           : empty('ok', 'All clear', `No alerts are firing on ${sys.name}.`);
 
@@ -699,7 +717,7 @@ const VIEWS = {
 
   jobs: {
     title: () => 'Active jobs',
-    subtitle: (d) => `${d.jobs.length} jobs shown, read from QSYS2.ACTIVE_JOB_INFO. CPU is the share of capacity used since the previous collection.`,
+    subtitle: (d) => `${d.jobs.length} of ${d.status?.activeJobs ?? d.jobs.length} active jobs shown, read from QSYS2.ACTIVE_JOB_INFO. CPU is the share of capacity used since the previous collection.`,
     mount(el) {
       el.innerHTML = `<div class="bar-row"><label class="search">${icon('search', 16)}<span class="sr">Search jobs</span><input id="job-q" type="search" placeholder="Search job, user, subsystem or program" autocomplete="off" value="${esc(S.q)}"></label><div id="job-types"></div></div><div class="job-insights" id="job-insights"></div><section class="card"><div id="job-table"></div></section>`;
       $('#job-q').addEventListener('input', (e) => { S.q = e.target.value; render(); });
@@ -1057,6 +1075,10 @@ function opsSys() {
   const s = S.data?.system || {};
   return { id: s.name || 'SYSTEM', env: s.env || 'PROD', release: s.release || 'V7R5M0' };
 }
+// History, HA and backup pages run on simulated data whenever the rest of the app does
+// (the browser demo, or a server with no IBM i configured), so the demo has no dead ends.
+const simulatedOps = () => S.provider?.kind === 'demo' || (S.data && S.data.source !== 'live');
+
 function opsNotice(title, body) {
   return `<section class="card ops-notice">${icon('info', 22)}<div><h2>${esc(title)}</h2><p>${esc(body)}</p></div><span class="ops-tag">Needs live integration</span></section>`;
 }
@@ -1096,7 +1118,7 @@ async function renderUsers() {
 
 function renderHistory() {
   const host = $('#hist'); if (!host) return;
-  if (S.provider?.kind !== 'demo') { host.innerHTML = opsNotice('System history', 'Reads QHST (QSYS2.HISTORY_LOG_INFO) for IPL and subsystem events, and QSYS2.PTF_INFO / GROUP_PTF_INFO for fix levels. Not yet collected on this server.'); return; }
+  if (!simulatedOps()) { host.innerHTML = opsNotice('System history', 'Reads QHST (QSYS2.HISTORY_LOG_INFO) for IPL and subsystem events, and QSYS2.PTF_INFO / GROUP_PTF_INFO for fix levels. Not yet collected on this server.'); return; }
   const h = systemHistory(opsSys());
   const f = S.histFilter || 'all';
   const cat = { IPL: 'IPL', PTF_APPLY: 'PTF', PTF_LOAD: 'PTF', SBS_START: 'Subsystem', SBS_END: 'Subsystem', SAVE: 'Save', SYSVAL: 'Config', RESTART: 'Restart' };
@@ -1123,7 +1145,7 @@ function renderHistory() {
 
 function renderHa() {
   const host = $('#ha'); if (!host) return;
-  if (S.provider?.kind !== 'demo') { host.innerHTML = opsNotice('HA / MIMIX', 'Reads replication status from MIMIX — data group status, lag and backlog. Requires MIMIX on the partition and the integration enabled.'); return; }
+  if (!simulatedOps()) { host.innerHTML = opsNotice('HA / MIMIX', 'Reads replication status from MIMIX — data group status, lag and backlog. Requires MIMIX on the partition and the integration enabled.'); return; }
   const ha = haStatus(opsSys());
   if (!ha.enabled) { host.innerHTML = `<section class="card">${empty('info', 'Not replicated', ha.reason)}</section>`; return; }
   const hs = ha.health === 'Healthy' ? 'ok' : ha.health === 'Behind' ? 'warning' : 'critical';
@@ -1145,7 +1167,7 @@ function renderHa() {
 
 function renderBackup() {
   const host = $('#bk'); if (!host) return;
-  if (S.provider?.kind !== 'demo') { host.innerHTML = opsNotice('Backups', 'Reads save history and coverage from BRMS — control groups and the save history log. Requires BRMS or a backup integration on the partition.'); return; }
+  if (!simulatedOps()) { host.innerHTML = opsNotice('Backups', 'Reads save history and coverage from BRMS — control groups and the save history log. Requires BRMS or a backup integration on the partition.'); return; }
   const b = backupStatus(opsSys());
   const ok = b.last.status === 'Completed';
   host.innerHTML = `<div class="grid">

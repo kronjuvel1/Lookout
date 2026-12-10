@@ -733,7 +733,11 @@ tr[data-insp].on td, .list > li.on, .msg.on { background: var(--fill); }
 .pal-foot kbd { margin-right: 3px; }
 
 @media (max-width: 760px) {
-  .cmdk, .source-pill { display: none; }
+  .source-pill { display: none; }
+  /* Search stays on phones as a plain icon button next to the theme toggle. */
+  .cmdk { width: 30px; height: 30px; margin: 0; padding: 0; justify-content: center; background: none; box-shadow: none; }
+  .cmdk kbd { display: none; }
+  .cmdk svg { width: 15px; height: 15px; }
   .live select { padding-right: 18px; font-size: 12px; }
   .crumbs #crumb-sys, .crumbs .sep { display: none; }
 }
@@ -794,3 +798,24 @@ option, optgroup { background-color: var(--elevated); color: var(--label); }
 .ops-notice .ops-tag::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 /* OK is the normal state: its tick stays gray so only warning and critical carry colour. */
 .badge.ok .glyph :is(circle, path) { stroke: var(--label-3); }
+
+/* Inspector commands: the text and a copy button in one box. */
+.insp-cmd { display: flex; align-items: flex-start; gap: 8px; padding: 6px 6px 6px 10px; white-space: normal; user-select: auto; }
+.insp-cmd pre { flex: 1; min-width: 0; margin: 2px 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
+.cmd-copy { display: grid; place-items: center; flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--r-ctl); background: none; color: var(--label-3); cursor: pointer; transition: color .1s, background-color .1s; }
+.cmd-copy:hover { color: var(--label); background: var(--fill); }
+.cmd-copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+.cmd-copy .tick { display: none; }
+.cmd-copy.done { color: var(--green); }
+.cmd-copy.done .ic { display: none; }
+.cmd-copy.done .tick { display: block; }
+
+/* A job in MSGW folded under the inquiry it waits on. */
+.attention .blocked { margin: 4px 0 0; font-size: 12px; color: var(--label-2); }
+.attention .blocked .ic { width: 12px; height: 12px; margin-right: 4px; vertical-align: -1px; color: var(--label-3); }
+.attention .blocked .mono { font: 500 11.5px var(--mono); color: var(--label); }
+
+/* Blocked on a person: the counts are a step brighter than their labels, on a small tint. */
+.bchip b { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 3px; font: 600 12px/1 var(--mono); color: var(--label); background: var(--fill); }
+.bchip.critical b { color: light-dark(#991b1b, #fecaca); background: color-mix(in srgb, var(--red) 22%, transparent); }
+.bchip.warning b { color: light-dark(#92400e, #fde68a); background: color-mix(in srgb, var(--orange) 22%, transparent); }
