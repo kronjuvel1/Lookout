@@ -1,5 +1,5 @@
 import { $, $$, esc, n0, n1, pct, pct2, mb, gb, ms, clock, hm, dayTime, span, ago, cpuTime, THRESHOLDS, level, icon, glyph, badge, aspForecast } from './util.js';
-import { lineChart, sparkline, clearCharts } from './charts.js';
+import { lineChart, sparkline, clearCharts, setHoverSync } from './charts.js';
 import { RUNBOOKS } from './rules.js';
 import { themeMenu } from './theme.js';
 import { dateRangePicker } from './daterange.js';
@@ -14,7 +14,7 @@ const recall = (k, d) => { try { const v = store?.getItem(`lookout:${k}`); retur
 const S = {
   view: 'overview', mounted: null, data: null, provider: null, error: null,
   paused: false, interval: recall('interval', 5000), timer: null,
-  range: recall('range', '6h'), history: null, historyKey: '', historyAt: 0,
+  range: recall('range', '6h'), hoverSync: recall('hover-sync', 'one'), history: null, historyKey: '', historyAt: 0,
   alertTab: 'firing', openAlerts: new Set(),
   incStore: null, incidents: [], incById: new Map(), openIncidents: new Set(), incFilter: { status: 'all', sev: 'all', q: '' },
   fleet: [], envFilter: 'all',
@@ -617,7 +617,7 @@ const VIEWS = {
     title: () => 'Trends',
     subtitle: () => 'History kept by Eye for i for the last 24 hours. Prometheus keeps 30 days.',
     mount(el) {
-      el.innerHTML = `<div class="bar-row">${segmented('tr-range', Object.entries(RANGE_LABEL), S.range, 'Time range')}</div>
+      el.innerHTML = `<div class="bar-row">${segmented('tr-range', Object.entries(RANGE_LABEL), S.range, 'Time range')}<span class="bar-gap"></span><span class="bar-label" id="tr-hover-l">Hover</span>${segmented('tr-hover', [['one', 'One chart'], ['all', 'All charts']], S.hoverSync, 'Hover shows the time on')}</div>
         <div class="grid">
           <section class="card s6"><div class="card-head"><h2>CPU</h2><p id="tr-cpu-note"></p></div><div class="chart short" id="tr-cpu"></div><div class="legend"><span><i style="background:var(--chart-1)"></i>Average</span><span><i style="background:var(--chart-1);opacity:.35"></i>Peak</span></div></section>
           <section class="card s6"><div class="card-head"><h2>System ASP</h2><p id="tr-asp-note"></p></div><div class="chart short" id="tr-asp"></div><p class="note" id="tr-forecast"></p></section>
@@ -630,7 +630,15 @@ const VIEWS = {
       S.charts.asp = lineChart($('#tr-asp'), { ...base, yFmt: (v, tip) => (tip ? `${v.toFixed(2)}%` : `${v.toFixed(1)}%`) });
       S.charts.jobs = lineChart($('#tr-jobs'), { ...base, yFmt: (v) => n0(v) });
       S.charts.wait = lineChart($('#tr-wait'), { ...base, yFmt: (v) => n0(v) });
+      setHoverSync(S.hoverSync === 'all');
       el.addEventListener('click', async (e) => {
+        const h = e.target.closest('#tr-hover [data-k]');
+        if (h) {
+          S.hoverSync = h.dataset.k; remember('hover-sync', S.hoverSync);
+          $$('#tr-hover button').forEach((x) => x.setAttribute('aria-pressed', String(x === h)));
+          setHoverSync(S.hoverSync === 'all');
+          return;
+        }
         const b = e.target.closest('#tr-range [data-k]'); if (!b) return;
         S.range = b.dataset.k; remember('range', S.range);
         $$('#tr-range button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));

@@ -1,12 +1,14 @@
 // Charts drawn as SVG at their real pixel size, redrawn on resize.
-// Only the chart under the pointer (or with keyboard focus) shows a crosshair and tooltip.
+// Only the chart under the pointer (or with keyboard focus) shows a crosshair and tooltip,
+// unless hover.sync is on: then every chart on the page shows the same time together.
 import { esc, hm } from './util.js';
 
 const registry = new Set();
 let uidSeq = 0;
-export const hover = { t: null, owner: null };
+export const hover = { t: null, owner: null, sync: false };
+export function setHoverSync(on) { hover.sync = !!on; redrawAll(); }
 export function redrawAll() { for (const c of registry) c.draw(); }
-export function clearCharts() { for (const c of registry) c.destroy(); registry.clear(); hover.t = null; hover.owner = null; }
+export function clearCharts() { for (const c of registry) c.destroy(); registry.clear(); hover.t = null; hover.owner = null; hover.sync = false; }
 
 function niceMax(v) {
   if (v <= 0) return 1;
@@ -68,7 +70,7 @@ export function lineChart(el, opts) {
         g += `<path class="line${s.faint ? ' faint' : ''}" d="${d}" style="stroke:${s.color};stroke-width:${s.width || 2}"/>`;
       }
       // Crosshair at the hover time on the chart being hovered, or a dot on the newest value.
-      if (hover.owner === uid && hover.t != null && hover.t >= t0 && hover.t <= t1) {
+      if ((hover.sync || hover.owner === uid) && hover.t != null && hover.t >= t0 && hover.t <= t1) {
         const near = o.series.map((s) => s.values.reduce((b, p) => (Math.abs(p.t - hover.t) < Math.abs(b.t - hover.t) ? p : b), s.values[0]));
         const hx = x(near[0].t);
         g += `<line class="cross" x1="${hx}" x2="${hx}" y1="${m.t}" y2="${m.t + ih}"/>`;
@@ -93,6 +95,7 @@ export function lineChart(el, opts) {
   const own = (t) => {
     const prev = hover.owner;
     hover.owner = t == null ? null : uid; hover.t = t;
+    if (hover.sync) { redrawAll(); return; }
     for (const ch of registry) if (ch === c || (prev != null && ch.uid === prev)) ch.draw();
   };
   const setHover = (clientX) => {
