@@ -41,6 +41,8 @@ export function createEngine({ source, now = () => Date.now(), version = 'dev', 
       tempGB: s.status.tempStorageMB != null ? +(s.status.tempStorageMB / 1024).toFixed(2) : null,
       diskBusy: busy == null ? null : +busy.toFixed(1),
       diskHigh: high == null ? null : +high.toFixed(1),
+      cpuInt: s.status.interactiveCpuPct ?? null,
+      rsp: s.status.responseSec ?? null,
       mchFaults: mch ? mch.faults : null,
       userFaults: user.length ? +user.reduce((a, p) => a + (p.faults || 0), 0).toFixed(1) : null,
     });

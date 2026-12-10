@@ -65,3 +65,17 @@ test('optional query failures are kept and exported, not fatal', async () => {
   assert.equal(e.snapshot().stale, false);
   assert.match(renderMetrics(e), /^lookout_query_errors\{query="messages"\} 1$/m);
 });
+
+test('interactive CPU and response time come from the jobs query totals', () => {
+  const base = { system: [{ HOST_NAME: 'P1', ELAPSED_CPU_USED: 40 }], release: [], messages: [], disks: [], subsystems: [], jobQueues: [] };
+  const job = { JOB_NAME: '1/A/B', JOB_TYPE: 'INT', ELAPSED_CPU_PERCENTAGE: 2 };
+  const s = mapSnapshot({ ...base, jobs: [{ ...job, ALL_INT_CPU: 6.5, ALL_INTERACTIONS: 40, ALL_RESPONSE_SECONDS: 10 }] });
+  assert.equal(s.status.interactiveCpuPct, 6.5);
+  assert.equal(s.status.responseSec, 0.25);
+  // No interactions: no response time, rather than zero.
+  assert.equal(mapSnapshot({ ...base, jobs: [{ ...job, ALL_INT_CPU: 0, ALL_INTERACTIONS: 0, ALL_RESPONSE_SECONDS: 0 }] }).status.responseSec, null);
+  // The older-release query has no totals.
+  const old = mapSnapshot({ ...base, jobs: [job] });
+  assert.equal(old.status.interactiveCpuPct, null);
+  assert.equal(old.status.responseSec, null);
+});

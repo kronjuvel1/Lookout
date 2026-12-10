@@ -26,6 +26,8 @@ const PROM = {
   replies: (s) => `max(max_over_time(ibmi_messages_waiting_reply[${s}]))`,
   tempGB: (s) => `max(avg_over_time(ibmi_temporary_storage_bytes[${s}])) / 1073741824`,
   diskBusy: (s) => `avg(avg_over_time(ibmi_disk_busy_percent[${s}]))`,
+  cpuInt: (s) => `max(avg_over_time(ibmi_interactive_cpu_percent[${s}]))`,
+  rsp: (s) => `max(avg_over_time(ibmi_interactive_response_seconds[${s}]))`,
   diskHigh: (s) => `max(avg_over_time(ibmi_disk_busy_percent[${s}]))`,
   mchFaults: (s) => `max(avg_over_time(ibmi_memory_pool_faults_per_second{pool_id="1"}[${s}]))`,
   userFaults: (s) => `sum(avg_over_time(ibmi_memory_pool_faults_per_second{pool_id!="1"}[${s}]))`,

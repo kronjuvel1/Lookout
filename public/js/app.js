@@ -830,7 +830,7 @@ const VIEWS = {
 
   reports: {
     title: () => 'Export data',
-    subtitle: () => 'Download performance history as an Excel workbook or a CSV file. The workbook has a summary of each day’s average and peak, then one sheet per day. The CSV has every measure for every interval in one table.',
+    subtitle: () => 'Download performance history as an Excel workbook or a CSV file. The workbook has a summary per day, then CPU, Memory and Disk sheets. The CSV has every measure for every interval in one table.',
     mount(el) {
       if (!REPORT.PERIODS.length) {
         el.innerHTML = '<div class="empty"><span class="spinner"></span></div>';
@@ -1490,12 +1490,12 @@ function reportSummary() {
   $('#rp-go-label').textContent = R.format === 'csv' ? 'Export CSV' : 'Export workbook';
   if (!c.rows) { $('#rp-summary').textContent = ''; $('#rp-sheets').innerHTML = ''; return; }
   const n = c.days.length, rows = c.rows.length;
-  $('#rp-summary').innerHTML = `<b>${n} ${n === 1 ? 'day' : 'days'}</b>, ${n0(rows)} rows${R.format === 'xlsx' ? `, ${n + 1} sheets` : ''}`;
+  $('#rp-summary').innerHTML = `<b>${n} ${n === 1 ? 'day' : 'days'}</b>, ${n0(rows)} rows${R.format === 'xlsx' ? ', 4 sheets' : ''}`;
   const first = c.days[0], last = c.days.at(-1);
   const dname = (d) => fmtIn(d.rows[0].t, R.tz, { weekday: 'short', day: 'numeric', month: 'short' });
   const items = R.format === 'xlsx' ? [
-    ['overview', 'var(--blue)', 'Summary', 'CPU, memory pool faults and the busiest disk: each day’s average and peak, with charts'],
-    ['calendar', 'var(--gray)', n === 1 ? dname(first) : `${dname(first)} to ${dname(last)}`, `One sheet per day: CPU, machine and user pool faults and the busiest disk for each ${REPORT.INTERVALS.find((i) => i.ms === R.interval * 60e3)?.label || ''} interval, with one chart`],
+    ['overview', 'var(--blue)', 'Summary', 'Per day: CPU average, Wavg and peak; machine pool share under 10 faults a second and user pool max; disk high utilization average, Wavg and peak'],
+    ['calendar', 'var(--gray)', 'CPU, Memory and Disk', `One sheet each, every ${REPORT.INTERVALS.find((i) => i.ms === R.interval * 60e3)?.label || ''} interval by date: CPU total and interactive, machine and user pool faults, disk utilization, each with response time and one chart`],
   ] : [['table', 'var(--green)', 'One CSV table', 'Every interval, with local and UTC times, ready for any tool']];
   $('#rp-sheets').innerHTML = items.map(([ic, c2, t, sub]) => `<li><span class="sheet-ic" style="background:${c2}">${icon(ic, 18)}</span><p>${esc(t)}<small>${esc(sub)}</small></p></li>`).join('');
   const src = c.data.source;
