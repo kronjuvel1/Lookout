@@ -972,3 +972,21 @@ tr.lckw td { background: color-mix(in srgb, var(--orange) 6%, transparent); }
 .timeline .tl-day { list-style: none; margin: 14px 0 4px; padding: 0; font-size: 11.5px; font-weight: 600; letter-spacing: .02em; color: var(--label-3); }
 .timeline .tl-day:first-child { margin-top: 0; }
 @media (max-width: 760px) { .ev-list > li { grid-template-columns: 52px 18px minmax(0, 1fr); } .ev-list .ev-state { grid-column: 3; } }
+
+/* ---- Phase 5: admin pages and consistency --------------------------------------------------- */
+.fleet-env .env-tag { color: revert-layer; font-weight: 600; }
+.fleet-env .env-tag.env-prod { color: light-dark(#0e7490, #67e8f9); }
+.fleet-env .env-tag.env-uat { color: light-dark(#6d28d9, #c4b5fd); }
+.fleet-env .env-tag.env-dr { color: light-dark(#1d4ed8, #93c5fd); }
+.fleet-env .env-tag.env-dev, .fleet-env .env-tag.env-qa { color: var(--label-2); }
+td .env-tag { height: 18px; font-size: 10px; }
+.rep-tile-top .env-tag { margin-left: auto; height: 18px; font-size: 10px; }
+tr.au-fail td { background: color-mix(in srgb, var(--orange) 6%, transparent); }
+/* Phones: the page title gives way (ellipsis) before any header control does. */
+@media (max-width: 760px) {
+  .toolbar .crumbs { flex: 1 1 auto; min-width: 0; overflow: hidden; }
+  .toolbar .crumbs #toolbar-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .toolbar .toolbar-right { flex: none; gap: 2px; }
+  .toolbar .live { margin-left: 0; padding-left: 8px; }
+}
+.env-tag, .crumbs #crumb-ctx { flex: none; }

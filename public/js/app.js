@@ -220,6 +220,7 @@ const jobId = (j) => `${j.number}/${j.user}/${j.name}`;
 // What an alert or incident is about, from its labels, in IBM i terms: a job, a queue, a subsystem, a message.
 const resourceOf = (l = {}) => l.job || l.queue || l.subsystem || l.jobq || l.disk || l.msgid || l.message_id || null;
 const ENV_NAMES = { PROD: 'Production', UAT: 'User acceptance testing', DR: 'Disaster recovery', DEV: 'Development', QA: 'Quality assurance' };
+const envTag = (env) => (env ? `<span class="env-tag env-${esc(String(env).toLowerCase())}" title="${esc(ENV_NAMES[String(env).toUpperCase()] || env)}">${esc(env)}</span>` : '');
 function envOf(d) {
   const cfg = S.provider?.systems?.find?.((x) => x.id === S.provider.activeSystem || x.name === d?.system?.name);
   return (cfg?.env || d?.system?.environment || d?.system?.env || '').toUpperCase() || null;
@@ -1153,7 +1154,7 @@ function compareTable(fleet) {
   return `<div class="scroll"><table class="stack"><thead><tr><th>System</th><th>Env</th><th class="num">CPU</th><th class="num">System ASP</th><th class="num">Active jobs</th><th class="num">MSGW</th><th class="num">Firing</th></tr></thead><tbody>${fleet.map((sys) => {
     const s = sys.snapshot; if (!s) return '';
     const st = s.status, msgw = s.jobs.filter((j) => j.status === 'MSGW').length, f = s.alerts.firing.length, hs = systemHealth(sys);
-    return `<tr class="${sys.id === S.provider?.activeSystem ? 'active' : ''}"><td><button type="button" class="linklike" data-system="${esc(sys.id)}">${glyph(hs.state, 14)} ${esc(sys.name)}</button></td><td>${esc(sys.env)}</td><td class="num">${esc(pct(st.cpuPct))}</td><td class="num">${esc(pct(st.aspUsedPct))}</td><td class="num">${esc(n0(st.activeJobs))}</td><td class="num">${esc(n0(msgw))}</td><td class="num">${n0(f)}</td></tr>`;
+    return `<tr class="${sys.id === S.provider?.activeSystem ? 'active' : ''}"><td><button type="button" class="linklike" data-system="${esc(sys.id)}">${glyph(hs.state, 14)} ${esc(sys.name)}</button></td><td>${envTag(sys.env)}</td><td class="num">${esc(pct(st.cpuPct))}</td><td class="num">${esc(pct(st.aspUsedPct))}</td><td class="num">${esc(n0(st.activeJobs))}</td><td class="num">${esc(n0(msgw))}</td><td class="num">${n0(f)}</td></tr>`;
   }).join('')}</tbody></table></div>`;
 }
 
@@ -1183,10 +1184,24 @@ async function renderAudit() {
     catch { host.innerHTML = opsNotice('Audit log', 'Records sign-ins, incident changes and exports on the server, in memory and in LOOKOUT_AUDIT_FILE when set. Shown here when signed in as an administrator.'); return; }
   }
   const catOf = (e) => e.cat || (e.action.includes('failed') ? 'warn' : e.action.includes('login') || e.action.includes('update') ? 'ok' : 'info');
-  host.innerHTML = `<section class="card"><div class="card-head"><h2>Recent activity</h2><p>${entries.length} entries</p></div>
+  // Search and a kind filter: sign-ins (failed ones first to look at), incident changes, exports, the rest.
+  const KIND = (e) => (e.action.startsWith('auth.') ? 'auth' : e.action.startsWith('incidents.') ? 'incidents' : e.action.startsWith('report.') ? 'reports' : 'other');
+  const F = (S.auditF ??= { q: '', k: 'all' });
+  const q = F.q.trim().toLowerCase();
+  const all = entries;
+  entries = all.filter((e) => (F.k === 'all' || (F.k === 'failed' ? /failed/.test(e.action) : KIND(e) === F.k)) && (!q || `${e.user || ''} ${e.action} ${e.detail || ''} ${e.client || ''}`.toLowerCase().includes(q)));
+  const n = (k) => all.filter((e) => (k === 'failed' ? /failed/.test(e.action) : KIND(e) === k)).length;
+  const had = document.activeElement?.id === 'au-q';
+  host.innerHTML = `<div class="bar-row"><label class="search">${icon('search', 16)}<span class="sr">Search the audit log</span><input id="au-q" type="search" placeholder="Search user, action, detail or address" autocomplete="off" value="${esc(F.q)}"><kbd class="key-hint" aria-hidden="true">/</kbd></label>${segmented('au-k', [['all', `All ${all.length}`], ['auth', `Sign-ins ${n('auth')}`], ['failed', `Failed ${n('failed')}`], ['incidents', `Incidents ${n('incidents')}`], ['reports', `Reports ${n('reports')}`]], F.k, 'Kind')}</div>
+    <section class="card"><div class="card-head"><h2>Recent activity</h2><p>${entries.length === all.length ? `${all.length} entries` : `${entries.length} of ${all.length} entries`}</p></div>
+    ${entries.length ? '' : empty('info', 'Nothing matches', 'Clear the search or choose another kind.')}
     <div class="scroll"><table class="stack"><thead><tr><th>When</th><th>User</th><th>Action</th><th>Detail</th><th>From</th></tr></thead><tbody>
-    ${entries.map((e) => `<tr><td>${esc(dayTime(e.t))}</td><td class="mono">${esc(e.user || '—')}${e.role ? ` <span class="role-tag ${esc(e.role)}">${esc(e.role)}</span>` : ''}</td><td><span class="audit-dot ${catOf(e)}"></span>${esc(e.action)}</td><td>${esc(e.detail || '')}</td><td class="mono">${esc(e.client || '—')}</td></tr>`).join('')}
+    ${entries.map((e) => `<tr class="${/failed/.test(e.action) ? 'au-fail' : ''}"><td>${esc(dayTime(e.t))}</td><td class="mono">${esc(e.user || '—')}${e.role ? ` <span class="role-tag ${esc(e.role)}">${esc(e.role)}</span>` : ''}</td><td><span class="audit-dot ${catOf(e)}"></span>${esc(e.action)}</td><td>${esc(e.detail || '')}</td><td class="mono">${esc(e.client || '—')}</td></tr>`).join('')}
     </tbody></table></div></section>`;
+  const inp = $('#au-q');
+  inp.addEventListener('input', () => { F.q = inp.value; renderAudit(); });
+  if (had) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+  $('#au-k').addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (b) { F.k = b.dataset.k; renderAudit(); } });
 }
 
 async function renderUsers() {
@@ -1306,7 +1321,7 @@ function renderFleet() {
   const shown = fleet.filter((s) => S.envFilter === 'all' || s.env === S.envFilter);
   const byEnv = {};
   for (const s of shown) (byEnv[s.env] ||= []).push(s);
-  $('#fl-groups').innerHTML = Object.entries(byEnv).map(([env, list]) => `<div class="fleet-group"><h2 class="fleet-env">${esc(env)} <span>${list.length}</span></h2><div class="fleet-cards">${list.map(systemCard).join('')}</div></div>`).join('');
+  $('#fl-groups').innerHTML = Object.entries(byEnv).map(([env, list]) => `<div class="fleet-group"><h2 class="fleet-env">${envTag(env)} <span>${list.length} ${list.length === 1 ? 'partition' : 'partitions'}</span></h2><div class="fleet-cards">${list.map(systemCard).join('')}</div></div>`).join('');
   $('#fl-compare').innerHTML = compareTable(fleet);
 }
 
@@ -1399,7 +1414,7 @@ async function loadSummary() {
 // standalone summaryHtml instead).
 function renderSummary(d) {
   const tiles = d.systems.map((r) => `<div class="rep-tile ${r.status}">
-    <div class="rep-tile-top"><span class="dot ${r.status}"></span><strong>${esc(r.id)}</strong><span class="rep-env">${esc(r.env)}</span></div>
+    <div class="rep-tile-top"><span class="dot ${r.status}"></span><strong>${esc(r.id)}</strong>${envTag(r.env)}</div>
     <div class="rep-kv"><span>CPU</span><b>${sumPct(r.cpu.avg)}</b></div><div class="rep-kv"><span>ASP</span><b>${sumPct(r.asp.now)}</b></div></div>`).join('');
   const att = d.attention.length
     ? `<ul class="rep-att">${d.attention.map((a) => `<li><span class="badge ${a.sev}">${glyph(a.sev, 14)}<span>${a.sev === 'critical' ? 'Critical' : 'Warning'}</span></span><div><b>${esc(a.system)}</b> — ${esc(a.what)} <span class="muted">${esc(a.detail)}</span></div></li>`).join('')}</ul>`
@@ -1503,7 +1518,7 @@ function renderSchedules() {
       <div class="sch-main"><b>${esc(s.name)}</b><span class="sch-tags"><span class="tag">${esc(s.type)}</span><span class="tag">${esc(s.env === 'all' ? 'all systems' : s.env)}</span><span class="tag">${esc(s.format.toUpperCase())}</span>${s.enabled ? '' : '<span class="tag off">paused</span>'}</span>
         <span class="sch-last muted">${s.lastRunAt ? `last run ${ago(s.lastRunAt)} · ${esc(s.lastRunStatus || '')}` : 'not run yet'}${s.recipients?.length ? ` · to ${esc(s.recipients.join(', '))}` : ''}</span></div>
       <div class="sch-actions">${canSchedule() ? `<button class="btn sm" data-run="${esc(s.id)}">${icon('play', 14)}Run now</button><button class="btn sm" data-toggle="${esc(s.id)}">${s.enabled ? 'Pause' : 'Resume'}</button><button class="btn sm danger" data-del="${esc(s.id)}">${icon('critical', 14)}Delete</button>` : ''}</div>
-    </li>`).join('')}</ul>` : '<div class="empty"><p>No scheduled reports yet.</p></div>';
+    </li>`).join('')}</ul>` : empty('info', 'No scheduled reports yet', 'Fill in New schedule to send a report daily, weekly or monthly.');
 
   const form = $('#sch-new');
   if (form) {
