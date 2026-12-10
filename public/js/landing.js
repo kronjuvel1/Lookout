@@ -32,8 +32,8 @@ function countUp(el, delay = 0) {
 // ---------- hero background ----------
 // Thin horizontal lines across the hero, like the bars cut through the eye. A slow wave runs along them,
 // a band of brand blue sweeps down through them every few seconds, and they brighten a little near the
-// pointer. The canvas only draws while the hero is on screen and the tab is visible; with reduced motion
-// it draws one still frame.
+// pointer. The canvas only draws while the hero is on screen and the tab is visible. With reduced motion
+// it keeps moving, at about a third of the speed: it is ambient light, with nothing that slides or flashes.
 function heroBackground(canvas) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
@@ -46,30 +46,30 @@ function heroBackground(canvas) {
     W = canvas.clientWidth; H = canvas.clientHeight;
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (reduce) draw(4000);
   };
   // Brightness along a line, 0..1: two slow waves crossing, so the pattern never quite repeats.
-  const wave = (x, y, t) => 0.5 + 0.25 * Math.sin(x * 0.0042 + t * 0.00035 + y * 0.011) + 0.25 * Math.sin(x * 0.0017 - t * 0.00022 + y * 0.004);
+  // Two waves travel across the lines in opposite directions, so the light visibly flows.
+  const wave = (x, y, t) => 0.5 + 0.28 * Math.sin(x * 0.006 - t * 0.0011 + y * 0.012) + 0.22 * Math.sin(x * 0.0021 + t * 0.0006 + y * 0.005);
   const STEP = 28; // px per segment along a line
   // Segments are grouped by colour (8 shades from white to brand blue × 32 levels of opacity), so each
   // frame strokes a few hundred paths instead of thousands of segments.
-  const SHADES = 8, LEVELS = 32, MAXA = 0.5;
+  const SHADES = 8, LEVELS = 32, MAXA = 0.6;
   const style = Array.from({ length: SHADES }, (_, b) => Array.from({ length: LEVELS }, (_, k) => {
     const m = b / (SHADES - 1);
     return `rgba(${Math.round(255 - 117 * m)}, ${Math.round(255 - 91 * m)}, 255, ${((k / (LEVELS - 1)) * MAXA).toFixed(3)})`;
   }));
   function draw(t) {
     ctx.clearRect(0, 0, W, H);
-    const band = ((t / 13000) % 1.3 - 0.15) * H; // the blue band sweeps down every 13 s
+    const band = ((t / 8000) % 1.3 - 0.15) * H; // the blue band sweeps down every 8 s
     const buckets = new Map();
     for (let y = GAP / 2; y < H; y += GAP) {
-      const near = Math.exp(-(((y - band) / 110) ** 2));
+      const near = Math.exp(-(((y - band) / 130) ** 2));
       for (let x = 0; x < W; x += STEP) {
         const cx = x + STEP / 2, w = wave(cx, y, t);
         const dx = cx - pointer.x, dy = y - pointer.y;
         const glow = pointer.k * Math.exp(-(dx * dx + dy * dy) / 32000);
         const blue = Math.min(1, near * (0.4 + 0.6 * w) + glow * 0.6);
-        const a = 0.03 + 0.17 * w * w + 0.4 * blue + 0.12 * glow;
+        const a = 0.02 + 0.38 * w * w * w + 0.5 * blue + 0.16 * glow;
         const key = Math.round(blue * (SHADES - 1)) * LEVELS + Math.min(LEVELS - 1, Math.round((a / MAXA) * (LEVELS - 1)));
         let path = buckets.get(key);
         if (!path) buckets.set(key, (path = new Path2D()));
@@ -81,20 +81,18 @@ function heroBackground(canvas) {
   }
   const loop = (now) => {
     pointer.k += ((pointer.x > -1e3 ? 1 : 0) - pointer.k) * 0.06;
-    draw(now - t0);
+    draw((now - t0) * (reduce ? 0.35 : 1));
     raf = visible && !document.hidden ? requestAnimationFrame(loop) : 0;
   };
-  const start = () => { if (!reduce && !raf && visible && !document.hidden) raf = requestAnimationFrame(loop); };
+  const start = () => { if (!raf && visible && !document.hidden) raf = requestAnimationFrame(loop); };
   new ResizeObserver(resize).observe(canvas);
   new IntersectionObserver(([e]) => { visible = e.isIntersecting; start(); }).observe(hero);
   document.addEventListener('visibilitychange', start);
   hero.addEventListener('pointermove', (e) => { const r = canvas.getBoundingClientRect(); pointer.x = e.clientX - r.left; pointer.y = e.clientY - r.top; }, { passive: true });
   hero.addEventListener('pointerleave', () => { pointer.x = pointer.y = -1e4; });
   resize();
-  if (motion || !reduce) {
-    if (motion) gsap.from(canvas, { opacity: 0, duration: 1.6, ease: 'power2.out' });
-    start();
-  }
+  if (motion) gsap.from(canvas, { opacity: 0, duration: 1.6, ease: 'power2.out' });
+  start();
 }
 heroBackground($('#hero-bg'));
 
