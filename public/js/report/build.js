@@ -68,7 +68,7 @@ const yRange = (values, pad = 0.5) => {
 /**
  * Build the workbook: a Summary sheet, then one sheet per day. Kept deliberately small, in the shape of a
  * classic IBM i performance report: a few measures, a table per measure with each day's average and peak,
- * and one chart per table. Every number on the Summary is a formula over the day sheets. The CSV export
+ * and one chart per table (CPU, memory and disk). Every number on the Summary is a formula over the day sheets. The CSV export
  * still carries every measure and every interval.
  * opts: { rows (from series.intervals), stepMs, tz, from, to, system: { name, model, release, cpus },
  *         source: 'demo' | 'prometheus' | 'memory', version, generatedAt }
@@ -88,23 +88,28 @@ export function buildWorkbook(opts) {
   return wb;
 }
 
-// The measures in the workbook, in column order on every day sheet.
+// The measures in the workbook, in column order on every day sheet: CPU, memory and disk,
+// as in the classic IBM i performance report. Thresholds: CPU as Eye for i's alert; the machine pool
+// is the usual "under 10 faults a second" guideline; a disk unit busier than 60% as Eye for i's alert.
 const SIMPLE = [
-  { key: 'cpu', label: 'CPU', unit: '%', digits: 1, warn: 85 },
-  { key: 'diskBusy', label: 'Disk busy', unit: '%', digits: 1, warn: 60 },
-  { key: 'asp', label: 'System ASP', unit: '%', digits: 2, warn: 80, crit: 90 },
-  { key: 'active', label: 'Active jobs', unit: '', digits: 0 },
+  { key: 'cpu', label: 'CPU', unit: '%', head: 'CPU %', digits: 1, warn: 85 },
+  { key: 'mchFaults', label: 'Machine pool', unit: 'faults/sec', head: 'Machine pool faults/sec', digits: 1, warn: 10 },
+  { key: 'userFaults', label: 'User pools', unit: 'faults/sec', head: 'User pool faults/sec', digits: 1 },
+  { key: 'diskHigh', label: 'Busiest disk', unit: '%', head: 'Busiest disk %', digits: 1, warn: 60 },
 ];
 const HEAD_ROW = 4, FIRST = 5;
 const colOfKey = (key) => SIMPLE.findIndex((m) => m.key === key) + 2;
-const colorOf = (key) => METRICS.find((m) => m.key === key)?.color || '3F5EF5';
+const byKey = (key) => SIMPLE.find((m) => m.key === key);
 // Highlights use the same thresholds as Eye for i's alerts.
 function markColumn(ws, r1, r2, c, m) {
-  if (m.crit) {
-    ws.highlight(r1, c, r2, c, { op: 'greaterThanOrEqual', values: [String(m.crit)], style: CRIT });
-    ws.highlight(r1, c, r2, c, { op: 'between', values: [String(m.warn), String(m.crit - 0.0001)], style: WARN });
-  } else if (m.warn) ws.highlight(r1, c, r2, c, { op: 'greaterThanOrEqual', values: [String(m.warn)], style: WARN });
+  if (m.warn) ws.highlight(r1, c, r2, c, { op: 'greaterThanOrEqual', values: [String(m.warn)], style: WARN });
 }
+const PCT_AXIS = { min: 0, max: 100, majorUnit: 25, numFmt: '0"%"' };
+const faultAxis = (values) => {
+  const top = Math.max(1, ...values.filter((v) => v != null));
+  const unit = top <= 20 ? 5 : top <= 100 ? 25 : top <= 500 ? 100 : 250;
+  return { min: 0, max: Math.ceil(top / unit) * unit, majorUnit: unit, numFmt: '0' };
+};
 
 // ---------- one day ----------
 function daySheet(wb, day, name, { stepMs, tz, system }) {
@@ -112,9 +117,9 @@ function daySheet(wb, day, name, { stepMs, tz, system }) {
   const n = day.rows.length, lastRow = FIRST + n - 1;
   ws.set(1, 1, dayLong(day.w), 'title').height(1, 28);
   ws.set(2, 1, `${system.name || 'IBM i'}  ·  ${intervalLabel(stepMs)} intervals  ·  ${tz}`, 'subtitle');
-  ws.height(HEAD_ROW, 22);
+  ws.height(HEAD_ROW, 30);
   ws.set(HEAD_ROW, 1, 'Time', 'thL');
-  SIMPLE.forEach((m, i) => ws.set(HEAD_ROW, i + 2, `${m.label}${m.unit ? ` ${m.unit}` : ''}`, 'th'));
+  SIMPLE.forEach((m, i) => ws.set(HEAD_ROW, i + 2, m.head, 'th'));
   ws.width(1, 10);
   SIMPLE.forEach((_, i) => ws.width(i + 2, 12));
   ws.width(SIMPLE.length + 2, 3);
@@ -125,60 +130,82 @@ function daySheet(wb, day, name, { stepMs, tz, system }) {
   });
   SIMPLE.forEach((m, k) => markColumn(ws, FIRST, lastRow, k + 2, m));
 
-  // One chart: CPU and disk busy across the day.
+  // Charts beside the table: CPU, the machine pool, user pools and disk.
   const cat = { ref: rangeRef(name, FIRST, 1, lastRow, 1), values: day.rows.map((r) => excelSerial(r.w)), numFmt: 'hh:mm' };
-  const ser = (key, extra = {}) => {
+  const ser = (key, color, width = 2) => {
     const c = colOfKey(key);
-    return { name: `${SIMPLE[c - 2].label} %`, nameRef: `${sheetRef(name)}!${cellRef(HEAD_ROW, c, true)}`, ref: rangeRef(name, FIRST, c, lastRow, c), values: day.rows.map((r) => r[key]), numFmt: '0.0', ...extra };
+    return { name: byKey(key).label, nameRef: `${sheetRef(name)}!${cellRef(HEAD_ROW, c, true)}`, ref: rangeRef(name, FIRST, c, lastRow, c), values: day.rows.map((r) => r[key]), color, width, numFmt: '0.0' };
   };
-  ws.chart({ type: 'line', title: 'CPU and disk busy', at: [SIMPLE.length + 3, HEAD_ROW], size: [9, 16], categories: cat, x: { skip: tickSkip(n, 6) },
-    series: [ser('cpu', { color: '3F5EF5', width: 2 }), ser('diskBusy', { color: '8A8F9A', width: 1.5 })], y: { min: 0, max: 100, majorUnit: 25, numFmt: '0"%"' } });
+  const x = { skip: tickSkip(n, 6) }, at = SIMPLE.length + 3, h = 15;
+  ws.chart({ type: 'line', title: 'CPU utilization', at: [at, HEAD_ROW], size: [9, h], categories: cat, x, legend: null,
+    series: [ser('cpu', '3F5EF5')], y: PCT_AXIS });
+  ws.chart({ type: 'line', title: 'Machine pool faults per second', at: [at, HEAD_ROW + h + 1], size: [9, h], categories: cat, x, legend: null,
+    series: [ser('mchFaults', '3F5EF5')], y: faultAxis(day.rows.map((r) => r.mchFaults)) });
+  ws.chart({ type: 'line', title: 'User pool faults per second', at: [at, HEAD_ROW + 2 * (h + 1)], size: [9, h], categories: cat, x, legend: null,
+    series: [ser('userFaults', '3F5EF5')], y: faultAxis(day.rows.map((r) => r.userFaults)) });
+  ws.chart({ type: 'line', title: 'Disk: busiest unit', at: [at, HEAD_ROW + 3 * (h + 1)], size: [9, h], categories: cat, x, legend: null,
+    series: [ser('diskHigh', '3F5EF5')], y: PCT_AXIS });
   return { ws, name, day, first: FIRST, last: lastRow };
 }
 
 // ---------- summary ----------
+// One table per resource, each column a daily average or peak of one day-sheet column.
 const TABLES = [
-  { key: 'cpu', title: 'CPU utilization (%)', peak: 'Peak' },
-  { key: 'diskBusy', title: 'Disk busy (%)', peak: 'Peak' },
-  { key: 'asp', title: 'System ASP used (%)', peak: 'Highest' },
+  { title: 'CPU utilization (%)', chart: 'CPU utilization', pct: true,
+    cols: [{ key: 'cpu', agg: 'avg', head: 'Average' }, { key: 'cpu', agg: 'max', head: 'Peak' }] },
+  { title: 'Memory: machine pool (faults per second)', chart: 'Machine pool faults per second',
+    cols: [{ key: 'mchFaults', agg: 'avg', head: 'Average' }, { key: 'mchFaults', agg: 'max', head: 'Peak' }] },
+  { title: 'Memory: user pools (faults per second)', chart: 'User pool faults per second',
+    cols: [{ key: 'userFaults', agg: 'avg', head: 'Average' }, { key: 'userFaults', agg: 'max', head: 'Peak' }] },
+  { title: 'Disk: busiest unit (%)', chart: 'Disk: busiest unit', pct: true,
+    cols: [{ key: 'diskHigh', agg: 'avg', head: 'Average' }, { key: 'diskHigh', agg: 'max', head: 'Peak' }] },
 ];
+const CHART_COL = 5;
 
 function fillSummary(ws, daySheets, o) {
   const { system = {}, stepMs, tz, source } = o;
   ws.set(1, 1, 'Performance report', 'title').height(1, 28);
   ws.set(2, 1, `${system.name || 'IBM i'}  ·  ${dayShort(o.first)} to ${dayShort(o.last)}  ·  ${intervalLabel(stepMs)} intervals  ·  ${tz}${source === 'demo' ? '  ·  demo data' : ''}`, 'subtitle');
-  ws.width(1, 16).width(2, 11).width(3, 11).width(4, 3);
+  ws.width(1, 16);
+  ws.width(2, 11).width(3, 11).width(4, 3);
   const nd = daySheets.length;
   let top = 4;
   for (const t of TABLES) {
-    const m = SIMPLE.find((x) => x.key === t.key), c = colOfKey(t.key), col = colName(c);
     const head = top + 1, r1 = top + 2, r2 = r1 + nd - 1, tot = r2 + 1;
     ws.set(top, 1, t.title, 'section').height(top, 22);
-    ws.set(head, 1, 'Date', 'thL').set(head, 2, 'Average', 'th').set(head, 3, t.peak, 'th');
-    daySheets.forEach((d, i) => {
-      const row = r1 + i, ref = `${sheetRef(d.name)}!$${col}$${d.first}:$${col}$${d.last}`;
-      const vals = d.day.rows.map((r) => r[t.key]);
-      ws.set(row, 1, dayShort(d.day.w), 'link').link(row, 1, d.name);
-      ws.set(row, 2, { f: `IFERROR(AVERAGE(${ref}),"")`, v: round(avg(vals), m.digits) ?? '' }, `n${m.digits}`);
-      ws.set(row, 3, { f: `IF(COUNT(${ref}),MAX(${ref}),"")`, v: max(vals) ?? '' }, `n${m.digits}`);
+    ws.set(head, 1, 'Date', 'thL');
+    const series = [];
+    t.cols.forEach((cc, j) => {
+      const c = j + 2, col = colName(colOfKey(cc.key)), m = byKey(cc.key);
+      const fn = cc.agg === 'avg' ? avg : max;
+      ws.set(head, c, cc.head, 'th');
+      const vals = daySheets.map((d) => { const v = fn(d.day.rows.map((r) => r[cc.key])); return v == null ? null : round(v, m.digits); });
+      daySheets.forEach((d, i) => {
+        const ref = `${sheetRef(d.name)}!$${col}$${d.first}:$${col}$${d.last}`;
+        const f = cc.agg === 'avg' ? `IFERROR(AVERAGE(${ref}),"")` : `IF(COUNT(${ref}),MAX(${ref}),"")`;
+        ws.set(r1 + i, c, { f, v: vals[i] ?? '' }, `n${m.digits}`);
+      });
+      // As in the classic report: the average of the daily figures.
+      const L = colName(c);
+      ws.set(tot, c, { f: `IFERROR(AVERAGE(${L}${r1}:${L}${r2}),"")`, v: round(avg(vals), m.digits) ?? '' }, `foot${m.digits}`);
+      markColumn(ws, r1, r2, c, m);
+      series.push({ name: cc.head, nameRef: `${sheetRef('Summary')}!${cellRef(head, c, true)}`, ref: rangeRef('Summary', r1, c, r2, c), values: vals, numFmt: numFmt(m.digits) });
     });
-    // As in the classic report: the average of the daily averages, and of the daily peaks.
-    const avgs = daySheets.map((d) => avg(d.day.rows.map((r) => r[t.key]))), peaks = daySheets.map((d) => max(d.day.rows.map((r) => r[t.key])));
+    daySheets.forEach((d, i) => ws.set(r1 + i, 1, dayShort(d.day.w), 'link').link(r1 + i, 1, d.name));
     ws.set(tot, 1, 'Daily average', 'footL');
-    ws.set(tot, 2, { f: `IFERROR(AVERAGE(B${r1}:B${r2}),"")`, v: round(avg(avgs), m.digits) ?? '' }, `foot${m.digits}`);
-    ws.set(tot, 3, { f: `IFERROR(AVERAGE(C${r1}:C${r2}),"")`, v: round(avg(peaks), m.digits) ?? '' }, `foot${m.digits}`);
-    markColumn(ws, r1, r2, 2, m); markColumn(ws, r1, r2, 3, m);
 
-    // One chart beside each table: average and peak by day.
+    // One chart beside each table: by day, the average and the peak.
     const h = Math.max(14, nd + 3);
+    const plot = series;
+    plot[0].color = '3F5EF5'; plot[1].color = '9AA9F7';
     const cat = { ref: rangeRef('Summary', r1, 1, r2, 1), values: daySheets.map((d) => dayName(d.day.w)) };
-    const ser = (cc, name, color, values) => ({ name, nameRef: `${sheetRef('Summary')}!${cellRef(head, cc, true)}`, ref: rangeRef('Summary', r1, cc, r2, cc), values, color, numFmt: numFmt(m.digits) });
-    ws.chart({ type: 'column', title: t.title.replace(' (%)', ''), at: [5, top], size: [8, h], categories: cat, gap: 60,
-      series: [ser(2, 'Average', '3F5EF5', avgs.map((v) => round(v, m.digits))), ser(3, t.peak, '9AA9F7', peaks)],
-      y: { min: 0, max: 100, majorUnit: 25, numFmt: '0"%"' } });
+    ws.chart({ type: 'column', title: t.chart, at: [CHART_COL, top], size: [8, h], categories: cat, gap: 60, series: plot,
+      y: t.pct ? PCT_AXIS : faultAxis(plot.flatMap((p) => p.values)) });
     top += Math.max(nd + 4, h) + 2;
   }
-  ws.set(top, 1, `One sheet per day follows, from ${daySheets[0].name} to ${daySheets.at(-1).name}. Select a date to open it. Amber and red cells crossed Eye for i’s alert thresholds. For every measure and interval, export CSV.`, 'note');
+  ws.set(top, 1, `One sheet per day follows (${daySheets[0].name} to ${daySheets.at(-1).name}). Select a date to open it.`, 'note');
+  ws.set(top + 1, 1, 'Amber: CPU 85% or more, machine pool 10 faults a second or more, a disk unit 60% busy or more.', 'note');
+  ws.set(top + 2, 1, 'The CSV export has every measure for every interval.', 'note');
 }
 
 // ---------- CSV ----------

@@ -53,6 +53,10 @@ export function renderMetrics(engine, { system = 'ibmi' } = {}) {
     family('ibmi_disk_busy_percent', 'gauge', 'Disk unit busy, percent, since the previous collection.', s.disks.map((d) => [unit(d), d.busyPct]));
     family('ibmi_disk_capacity_bytes', 'gauge', 'Disk unit capacity in bytes.', s.disks.map((d) => [unit(d), d.capacityGB * 1e9]));
 
+    const pool = (p) => ({ ...sys, pool: p.name, pool_id: String(p.id) });
+    family('ibmi_memory_pool_faults_per_second', 'gauge', 'Page faults per second in the memory pool, database and non-database, since the previous collection.', (s.pools || []).map((p) => [pool(p), p.faults]));
+    family('ibmi_memory_pool_size_bytes', 'gauge', 'Current size of the memory pool in bytes.', (s.pools || []).map((p) => [pool(p), p.sizeMB * 1048576]));
+
     const sbs = (x) => ({ ...sys, subsystem: x.name, library: x.library });
     family('ibmi_subsystem_active', 'gauge', 'Whether the subsystem is active (1) or not (0).', s.subsystems.map((x) => [sbs(x), x.status === 'ACTIVE' ? 1 : 0]));
     family('ibmi_subsystem_jobs', 'gauge', 'Active jobs in the subsystem.', s.subsystems.map((x) => [sbs(x), x.active]));

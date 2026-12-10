@@ -87,7 +87,7 @@ export const DEMO_ENVIRONMENTS = ['PROD', 'UAT', 'DEV', 'TEST', 'DR'];
 
 const MIN = 60e3, HOUR = 60 * MIN;
 const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
-const QUERY_SHARE = { system: 0.12, release: 0.03, jobs: 0.42, messages: 0.16, disks: 0.08, subsystems: 0.1, jobQueues: 0.09 };
+const QUERY_SHARE = { system: 0.12, release: 0.03, jobs: 0.42, messages: 0.16, disks: 0.06, pools: 0.02, subsystems: 0.1, jobQueues: 0.09 };
 
 export function createDemo(scenarioKey = 'incident', system = null) {
   const sc = SCENARIOS[scenarioKey] || SCENARIOS.incident;
@@ -201,6 +201,12 @@ export function createDemo(scenarioKey = 'incident', system = null) {
       jobs: jobs.map(({ _t, _w, activeSince, ...j }) => ({ ...j, elapsedMs: Math.max(0, t - activeSince) })),
       messages: messages.filter((m) => sc.inquiries || (m.id !== 'CPA5305' && m.id !== 'CPA3394')).map((m) => ({ ...m })),
       disks: disks.map((d) => ({ ...d, pctUsed: +d.pctUsed.toFixed(2), busyPct: +d.busyPct.toFixed(1) })),
+      pools: [
+        { id: 1, name: '*MACHINE', sizeMB: 4096, faults: +clamp(1 + v * 0.03 + rand(-0.5, 0.8), 0.1, 30).toFixed(1) },
+        { id: 2, name: '*BASE', sizeMB: 40960, faults: +clamp(10 + v * 0.9 + rand(-4, 6), 1, 600).toFixed(1) },
+        { id: 3, name: '*INTERACT', sizeMB: 12288, faults: +clamp(4 + v * 0.3 + rand(-2, 3), 0.5, 300).toFixed(1) },
+        { id: 4, name: '*SPOOL', sizeMB: 1024, faults: +rand(0, 1.5).toFixed(1) },
+      ],
       subsystems: SUBSYSTEMS.map((s) => ({ ...s, active: s.status === 'ACTIVE' ? (activeBySbs[s.name] || 0) : 0 })),
       jobQueues: JOB_QUEUES.map((q) => ({ ...q, status: q.name === 'ORDERSJQ' ? (sc.queueHeld ? 'HELD' : 'RELEASED') : q.status, waiting: waitingJobs[q.name] || 0 })),
     };

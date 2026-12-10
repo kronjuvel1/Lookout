@@ -787,7 +787,7 @@ const VIEWS = {
               <select id="sm-env" class="popup">${envs.map((e) => `<option value="${e}" ${e === S.summary.env ? 'selected' : ''}>${e === 'all' ? 'All environments' : e}</option>`).join('')}</select></div>
           </div>
           <div class="rep-actions">
-            <button class="btn" id="sm-print" type="button">${icon('report', 16)}Open / print (PDF)</button>
+            <button class="btn" id="sm-print" type="button" aria-label="Open / print (PDF), opens in a new window" title="Opens in a new window">${icon('report', 16)}Open / print (PDF)${icon('external', 14)}</button>
             <button class="btn" id="sm-csv" type="button">${icon('download', 16)}CSV</button>
           </div>
         </section>
@@ -1321,11 +1321,15 @@ function renderSummary(d) {
 
 // Download or open the current report. PDF is a print-ready HTML document (Print → Save as PDF).
 async function downloadSummary(format) {
+  // Open the window first, while the click still counts as the user's, so pop-up blockers allow it.
+  // Width and height make browsers open a separate window rather than a tab.
+  const w = format === 'pdf' ? window.open('', 'eye-for-i-report', `popup,width=${Math.min(980, screen.availWidth)},height=${Math.round(screen.availHeight * 0.9)}`) : null;
+  if (w) { w.document.title = 'Eye for i report'; w.document.body.textContent = 'Preparing the report…'; }
   const d = S.summary.data || (await fetchDigest());
   const { summaryHtml, summaryCsv } = await summaryModules();
   if (format === 'pdf') {
-    const w = window.open('', '_blank');
-    if (w) { w.document.write(summaryHtml(d)); w.document.close(); }
+    if (!w) { alert('Allow pop-ups for this site to open the report in a new window.'); return; }
+    w.document.open(); w.document.write(summaryHtml(d)); w.document.close(); w.focus();
     return;
   }
   const blob = new Blob([summaryCsv(d)], { type: 'text/csv' });
@@ -1482,8 +1486,8 @@ function reportSummary() {
   const first = c.days[0], last = c.days.at(-1);
   const dname = (d) => fmtIn(d.rows[0].t, R.tz, { weekday: 'short', day: 'numeric', month: 'short' });
   const items = R.format === 'xlsx' ? [
-    ['overview', 'var(--blue)', 'Summary', 'CPU, disk busy and System ASP: each day’s average and peak, with a chart'],
-    ['calendar', 'var(--gray)', n === 1 ? dname(first) : `${dname(first)} to ${dname(last)}`, `One sheet per day: CPU, disk busy, System ASP and active jobs for each ${REPORT.INTERVALS.find((i) => i.ms === R.interval * 60e3)?.label || ''} interval, with one chart`],
+    ['overview', 'var(--blue)', 'Summary', 'CPU, memory pool faults and the busiest disk: each day’s average and peak, with charts'],
+    ['calendar', 'var(--gray)', n === 1 ? dname(first) : `${dname(first)} to ${dname(last)}`, `One sheet per day: CPU, machine and user pool faults and the busiest disk for each ${REPORT.INTERVALS.find((i) => i.ms === R.interval * 60e3)?.label || ''} interval, with one chart`],
   ] : [['table', 'var(--green)', 'One CSV table', 'Every interval, with local and UTC times, ready for any tool']];
   $('#rp-sheets').innerHTML = items.map(([ic, c2, t, sub]) => `<li><span class="sheet-ic" style="background:${c2}">${icon(ic, 18)}</span><p>${esc(t)}<small>${esc(sub)}</small></p></li>`).join('');
   const src = c.data.source;

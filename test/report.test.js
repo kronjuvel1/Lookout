@@ -83,7 +83,7 @@ test('a week report has a summary, a sheet per day and charts', async () => {
   const wbXml = parts['xl/workbook.xml'];
   const names = [...wbXml.matchAll(/<sheet name="([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(names, ['Summary', 'Tue 24 Nov', 'Wed 25 Nov', 'Thu 26 Nov', 'Fri 27 Nov', 'Sat 28 Nov', 'Sun 29 Nov', 'Mon 30 Nov']);
-  assert.equal(Object.keys(parts).filter((n) => n.startsWith('xl/charts/')).length, 3 + 7);
+  assert.equal(Object.keys(parts).filter((n) => n.startsWith('xl/charts/')).length, 4 + 7 * 4);
   assert.match(parts['xl/worksheets/sheet1.xml'], /AVERAGE\('Tue 24 Nov'!\$B\$5:\$B\$28\)/);
   assert.match(parts['xl/worksheets/sheet2.xml'], /<pane xSplit="1" ySplit="4" topLeftCell="B5"/);
   for (const [name, text] of Object.entries(parts)) assert.ok(!/[\u0000-\u0008]/.test(text), `control characters in ${name}`);

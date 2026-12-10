@@ -599,3 +599,6 @@ tr.active td { background: var(--fill-2); }
 .list .sub, .alert-sum, .inc-sum, .msg .meta, .card-head p, .note, .kpi-cap, .tile .cap, .insight-sub, .fl-sub,
 .next, .card-head a, .sub-head a, .consumers .who span, .attention .dur, .wm-kind, .wm-detail, .work-mini .wm-st,
 .bc-label, .blocker-c { font-size: 13px; }
+
+/* A trailing arrow on a button that opens a new window. */
+.btn > .ic:last-child:not(:first-child) { width: 14px; height: 14px; margin-left: -2px; opacity: .7; }

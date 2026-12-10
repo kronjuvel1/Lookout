@@ -252,7 +252,7 @@ The **Export data** tab of the Reports page builds a performance report for any 
 |---|---|
 | Period | Today, yesterday, the last 7 or 30 days, this or last month, or any dates (whole days in your time zone, up to 92) |
 | Interval | 5, 15 or 30 minutes, 1, 3 or 6 hours. Each row holds the average of every collection in the interval and the highest CPU |
-| Excel workbook | Kept short, in the shape of a classic IBM i performance report. **Summary**: one table each for CPU, disk busy and System ASP, with each day's average and peak written as formulas over the day sheets, a daily-average row, and one chart per table. Click a date to open its sheet. **One sheet per day**: time, CPU, disk busy, System ASP and active jobs for each interval, with one chart. Cells over Eye for i's alert thresholds are highlighted. For every measure, use the CSV |
+| Excel workbook | Kept short, in the shape of a classic IBM i performance report: CPU, memory and disk. **Summary**: one table each for CPU utilization, machine pool faults, user pool faults and the busiest disk unit, with each day's average and peak written as formulas over the day sheets, a daily-average row, and one chart per table. Click a date to open its sheet. **One sheet per day**: those four measures for each interval, with a chart for each. Amber cells are over a threshold (CPU 85%, machine pool 10 faults a second, a disk unit 60% busy). For every measure, use the CSV |
 | CSV | One table, with local and UTC times, starting with a byte order mark so Excel reads it as UTF-8 |
 
 <picture>
@@ -340,6 +340,7 @@ All IBM i series carry a `system` label.
 | `ibmi_message_waiting_reply{msgid,job}`, `ibmi_messages_waiting_reply` | gauge | QSYSOPR inquiry messages with no reply |
 | `ibmi_system_asp_used_percent`, `ibmi_system_asp_capacity_bytes`, `ibmi_temporary_storage_bytes` | gauge | Storage |
 | `ibmi_disk_used_percent`, `ibmi_disk_busy_percent`, `ibmi_disk_capacity_bytes` `{asp,unit,resource}` | gauge | Disk units |
+| `ibmi_memory_pool_faults_per_second`, `ibmi_memory_pool_size_bytes` `{pool,pool_id}` | gauge | Memory pools, from `QSYS2.MEMORY_POOL`. Pool 1 is the machine pool |
 | `ibmi_subsystem_active`, `ibmi_subsystem_jobs` `{subsystem,library}` | gauge | Subsystems |
 | `ibmi_job_queue_waiting`, `ibmi_job_queue_held` `{queue,library}` | gauge | Job queues |
 | `lookout_collections_total{result}` | counter | Collections by result |

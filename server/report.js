@@ -26,6 +26,9 @@ const PROM = {
   replies: (s) => `max(max_over_time(ibmi_messages_waiting_reply[${s}]))`,
   tempGB: (s) => `max(avg_over_time(ibmi_temporary_storage_bytes[${s}])) / 1073741824`,
   diskBusy: (s) => `avg(avg_over_time(ibmi_disk_busy_percent[${s}]))`,
+  diskHigh: (s) => `max(avg_over_time(ibmi_disk_busy_percent[${s}]))`,
+  mchFaults: (s) => `max(avg_over_time(ibmi_memory_pool_faults_per_second{pool_id="1"}[${s}]))`,
+  userFaults: (s) => `sum(avg_over_time(ibmi_memory_pool_faults_per_second{pool_id!="1"}[${s}]))`,
   n: (s) => `max(count_over_time(ibmi_cpu_utilization_percent[${s}]))`,
 };
 const MAX_POINTS = 10000; // Prometheus refuses more than 11,000 points per series
