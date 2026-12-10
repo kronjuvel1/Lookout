@@ -23,4 +23,4 @@ This maps what the repository actually does to the SOC 2 Trust Services Criteria
 - No centralised log retention beyond 30 days, and no CloudTrail configuration in this repository (assumed at the account or organisation level).
 - Secret rotation is manual (ADR 0005).
 - Branch protection and required reviews are GitHub settings, not code; turn them on for `main`.
-- The CSP pins each inline bootstrap script in `app.html`, `login.html` and `index.html` by SHA-256 hash. If you edit one of those inline scripts, regenerate its hash (`openssl dgst -sha256 -binary | openssl base64`, over the script's exact contents) and update `CSP` in `server/server.js`; CI's metrics-format step loads the app and would surface a broken policy.
+- The CSP pins each inline bootstrap script in `app.html`, `login.html` and `index.html` by SHA-256 hash. The server works the hashes out at start-up from the pages themselves, so editing one of those scripts keeps working; no other inline script can run.

@@ -1,7 +1,9 @@
 import { $, $$, esc, n0, n1, pct, pct2, mb, gb, ms, clock, hm, dayTime, span, ago, cpuTime, THRESHOLDS, level, icon, glyph, badge, aspForecast } from './util.js';
 import { lineChart, sparkline, clearCharts, setHoverSync } from './charts.js';
 import { RUNBOOKS } from './rules.js';
-import { themeMenu } from './theme.js';
+import { themeMenu, applyTheme } from './theme.js';
+import { createInspector } from './inspector.js';
+import { createPalette } from './palette.js';
 import { dateRangePicker } from './daterange.js';
 import { createIncidentStore } from './incidents.js';
 import { systemHistory, haStatus, backupStatus, demoUsers, demoAudit } from './demo-ops.js';
@@ -11,6 +13,7 @@ const store = (() => { try { return window.localStorage; } catch { return null; 
 const remember = (k, v) => { try { store?.setItem(`lookout:${k}`, JSON.stringify(v)); } catch {} };
 const recall = (k, d) => { try { const v = store?.getItem(`lookout:${k}`); return v == null ? d : JSON.parse(v); } catch { return d; } };
 
+let INSPECTOR = null;
 const S = {
   view: 'overview', mounted: null, data: null, provider: null, error: null,
   paused: false, interval: recall('interval', 5000), timer: null,
@@ -270,12 +273,12 @@ function jobTable(jobs, compact = false) {
       subsystem: esc(j.subsystem || '—'),
       type: esc(JOB_TYPES[j.type] || j.type),
       function: `<span class="mono">${esc(j.function || '—')}</span>`,
-      status: j.status === 'MSGW' ? badge('warning', 'MSGW') : `<span class="mono">${esc(j.status)}</span>`,
+      status: j.status === 'MSGW' ? badge('critical', 'MSGW') : `<span class="mono">${esc(j.status)}</span>`,
       cpuPct: `<div class="bar-cell">${meter((j.cpuPct / max) * 100)}<span class="num">${esc(n1(j.cpuPct))}%</span></div>`,
       elapsedMs: j.elapsedMs == null ? '<span class="dim">\u2014</span>' : (j.type === 'BCH' && j.elapsedMs > LONG_RUNNING_MS ? `<span class="long" title="Long-running batch job">${esc(span(j.elapsedMs))}</span>` : esc(span(j.elapsedMs))),
       cpuTimeMs: esc(cpuTime(j.cpuTimeMs)), diskIO: esc(n0(j.diskIO)), threads: esc(n0(j.threads)), tempMB: esc(mb(j.tempMB)),
     };
-    return `<tr class="${j.status === 'MSGW' ? 'msgw' : ''}">${cols.map(([k, , num, extra = '']) => `<td class="${num ? 'num' : ''} ${extra}">${cell[k]}</td>`).join('')}</tr>`;
+    return `<tr class="${j.status === 'MSGW' ? 'msgw' : ''}" data-insp="job:${esc(`${j.number}/${j.user}/${j.name}`)}">${cols.map(([k, , num, extra = '']) => `<td class="${num ? 'num' : ''} ${extra}">${cell[k]}</td>`).join('')}</tr>`;
   }).join('');
   return `<div class="scroll"><table class="${compact ? '' : 'stack'}"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
@@ -735,7 +738,7 @@ const VIEWS = {
     update(d) {
       const row = (m) => {
         const st = m.needsReply ? 'critical' : m.severity >= 40 ? 'warning' : 'info';
-        return `<div class="msg">${glyph(st)}<span class="id">${esc(m.id)}</span><p>${esc(m.text)}</p><time datetime="${esc(new Date(m.time).toISOString())}" title="${esc(new Date(m.time).toLocaleString())}">${esc(ago(m.time))}</time>
+        return `<div class="msg" data-insp="msg:${esc(m.key)}">${glyph(st)}<span class="id">${esc(m.id)}</span><p>${esc(m.text)}</p><time datetime="${esc(new Date(m.time).toISOString())}" title="${esc(new Date(m.time).toLocaleString())}">${esc(ago(m.time))}</time>
           <p class="meta">${m.needsReply ? 'Reply needed' : `Severity ${esc(m.severity)}`}, ${esc(m.type.toLowerCase())} from <span class="mono">${esc(m.fromJob)}</span></p></div>`;
       };
       const w = d.messages.filter((m) => m.needsReply).sort((a, b) => b.time - a.time);
@@ -762,7 +765,7 @@ const VIEWS = {
       const units = [...d.disks].sort((a, b) => a.asp - b.asp || a.unit - b.unit);
       $('#st-n').textContent = `${units.length} units`;
       $('#st-units').innerHTML = `<div class="scroll"><table class="stack"><thead><tr><th>Unit</th><th>ASP</th><th>Resource</th><th>Type</th><th class="num">Capacity</th><th>Used</th><th class="num">Busy</th></tr></thead><tbody>
-        ${units.map((u) => { const ul = level(u.pctUsed, THRESHOLDS.disk); return `<tr><td>${esc(u.unit)}</td><td>${esc(u.asp)}</td><td class="mono">${esc(u.resource)}</td><td class="mono">${esc(u.type)}</td><td class="num">${esc(gb(u.capacityGB))}</td>
+        ${units.map((u) => { const ul = level(u.pctUsed, THRESHOLDS.disk); return `<tr data-insp="disk:${esc(u.unit)}"><td>${esc(u.unit)}</td><td>${esc(u.asp)}</td><td class="mono">${esc(u.resource)}</td><td class="mono">${esc(u.type)}</td><td class="num">${esc(gb(u.capacityGB))}</td>
         <td><div class="bar-cell">${meter(u.pctUsed, ul === 'ok' ? '' : ul)}<span class="num">${esc(pct(u.pctUsed))}</span></div></td><td class="num">${esc(pct(u.busyPct))}</td></tr>`; }).join('')}</tbody></table></div>`;
     },
   },
@@ -776,8 +779,8 @@ const VIEWS = {
     },
     update(d) {
       $('#wk-s-n').textContent = `${d.subsystems.filter((s) => s.status === 'ACTIVE').length} of ${d.subsystems.length} active`;
-      $('#wk-s').innerHTML = `<ul class="list">${d.subsystems.map((s) => `<li><div class="grow"><p class="title mono">${esc(s.library)}/${esc(s.name)}</p><p class="sub">${s.status === 'ACTIVE' ? `${s.active} ${s.active === 1 ? 'job' : 'jobs'}${s.max ? `, maximum ${s.max}` : ''}` : 'Not started'}</p></div>${s.status === 'ACTIVE' ? badge('ok', 'Active') : badge('pending', 'Inactive')}</li>`).join('')}</ul>`;
-      $('#wk-q').innerHTML = `<ul class="list">${d.jobQueues.map((q) => `<li><div class="grow"><p class="title mono">${esc(q.library)}/${esc(q.name)}</p><p class="sub">${esc(q.waiting)} waiting${q.subsystem ? `, served by ${esc(q.subsystem)}` : ''}</p></div>${q.status === 'HELD' ? badge(q.waiting ? 'warning' : 'pending', 'Held') : badge('ok', 'Released')}</li>`).join('')}</ul>`;
+      $('#wk-s').innerHTML = `<ul class="list">${d.subsystems.map((s) => `<li data-insp="sbs:${esc(s.library)}/${esc(s.name)}"><div class="grow"><p class="title mono">${esc(s.library)}/${esc(s.name)}</p><p class="sub">${s.status === 'ACTIVE' ? `${s.active} ${s.active === 1 ? 'job' : 'jobs'}${s.max ? `, maximum ${s.max}` : ''}` : 'Not started'}</p></div>${s.status === 'ACTIVE' ? badge('ok', 'Active') : badge('pending', 'Inactive')}</li>`).join('')}</ul>`;
+      $('#wk-q').innerHTML = `<ul class="list">${d.jobQueues.map((q) => `<li data-insp="jobq:${esc(q.library)}/${esc(q.name)}"><div class="grow"><p class="title mono">${esc(q.library)}/${esc(q.name)}</p><p class="sub">${esc(q.waiting)} waiting${q.subsystem ? `, served by ${esc(q.subsystem)}` : ''}</p></div>${q.status === 'HELD' ? badge(q.waiting ? 'warning' : 'pending', 'Held') : badge('ok', 'Released')}</li>`).join('')}</ul>`;
     },
   },
 
@@ -1641,20 +1644,13 @@ function renderChrome(d) {
   pill.title = text;
   $('#source-pop').innerHTML = `<p class="pop-title"><span class="dot ${dot}"></span>${esc(label === 'Demo' ? 'Demo data' : label)}</p><p>${esc(text)}</p>`;
   $('#updated').textContent = S.paused ? `Paused at ${clock(d.timestamp)}` : `Updated ${clock(d.timestamp)}`;
-  refreshBar();
+  $('#crumb-sys').textContent = d.system.name;
+  const live = $('#live');
+  live.classList.toggle('paused', S.paused);
+  live.classList.toggle('down', !!(S.error || d.stale));
+  live.title = $('#updated').textContent;
   const firing = d.alerts.firing.length;
   document.title = firing ? `(${firing}) ${d.system.name} – Lookout for i` : `${d.system.name} – Lookout for i`;
-}
-
-// A thin bar under the header fills over the refresh interval and restarts on every update, so live or
-// paused is visible without reading the timestamp.
-function refreshBar() {
-  const bar = $('#refresh-bar');
-  if (!bar) return;
-  bar.hidden = S.paused || !!S.error;
-  bar.style.animation = 'none';
-  void bar.offsetWidth;
-  bar.style.animation = `refresh-fill ${S.interval}ms linear forwards`;
 }
 
 function labelStacks() {
@@ -1703,6 +1699,7 @@ function render() {
   }
   v.update(d);
   labelStacks();
+  INSPECTOR?.refresh(d);
 }
 
 function route() {
@@ -1718,6 +1715,7 @@ function route() {
   }
   if (S.view === 'alerts' && p.has('open')) { S.alertTab = 'firing'; S.openAlerts.add(p.get('open')); S.mounted = null; }
   setDrawer(false);
+  INSPECTOR?.close();
   renderNav(S.data);
   if (S.data) { loadHistory().then(render); render(); }
 }
@@ -1782,6 +1780,16 @@ function toggleSidebar() {
   const setPause = () => { pause.innerHTML = icon(S.paused ? 'play' : 'pause', 16); pause.setAttribute('aria-pressed', String(S.paused)); pause.setAttribute('aria-label', S.paused ? 'Resume updates' : 'Pause updates'); pause.title = pause.getAttribute('aria-label'); };
   setPause();
   pause.addEventListener('click', () => { S.paused = !S.paused; setPause(); if (S.paused) { clearTimeout(S.timer); render(); } else tick(); });
+  INSPECTOR = createInspector(() => S.data);
+  createPalette(() => [
+    ...NAV.flatMap(([group, items]) => items.flatMap(([k, label]) => {
+      const tg = TAB_GROUPS.find((g) => g.nav === k);
+      return tg ? tg.tabs.map(([t, l]) => ({ label: `${tg.title}: ${l}`, hint: group, run: () => { location.hash = t; } })) : [{ label, hint: group, run: () => { location.hash = k; } }];
+    })),
+    { label: S.paused ? 'Resume updates' : 'Pause updates', hint: 'Action', run: () => pause.click() },
+    ...['dark', 'light', 'auto'].map((t) => ({ label: `Appearance: ${{ dark: 'Dark', light: 'Light', auto: 'Automatic' }[t]}`, hint: 'Action', run: () => { try { localStorage.setItem('lookout:theme', t); } catch {} applyTheme(t); window.dispatchEvent(new Event('resize')); } })),
+    { label: 'Hide or show the sidebar', hint: 'Ctrl+\\', run: () => toggleSidebar() },
+  ]);
   route();
   tick();
 }
