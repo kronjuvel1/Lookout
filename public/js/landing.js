@@ -219,7 +219,7 @@ sonar();
 if (!motion) $('#hero').classList.add('live');
 if (motion) {
   gsap.timeline({ defaults: { ease: 'power3.out' } })
-    .from(['.hero .kicker', '#hero-title', '.hero .rotator', '.hero .ctas'], { y: 14, opacity: 0, stagger: 0.07, duration: 0.6 })
+    .from(['#hero-title', '.hero .rotator', '.hero .ctas'], { y: 14, opacity: 0, stagger: 0.07, duration: 0.6 })
     .add(() => $('#hero').classList.add('live'));
   const bar = document.createElement('div');
   bar.className = 'progress';
