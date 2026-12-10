@@ -237,17 +237,20 @@ if (motion) {
 // On wide screens with motion, the section is tall and its content held in place; the step follows the
 // scroll. A click on a step pins it ("manual selection") until Follow scroll is pressed or the section is
 // scrolled right past. Without scrubbing, steps change only when clicked.
-function stepper(section, count, show) {
-  const follow = $('.follow', section);
+// `pin: false` keeps a section in normal flow: its steps change only on click or arrow keys.
+function stepper(section, count, show, { pin = true, per = '25vh' } = {}) {
+  const follow = $('.follow', section) || { hidden: true, addEventListener() {} };
   let manual = false, scrollStep = 0, cur = -1, trigger = null;
   const set = (i, how) => { if (i === cur) return; cur = i; show(i, how); };
   const release = () => { manual = false; follow.hidden = true; if (trigger) set(scrollStep, 'scroll'); };
   follow.addEventListener('click', release);
   const scrub = () => {
     trigger?.kill(); trigger = null;
-    section.classList.toggle('pinned', motion && wide());
+    const on = pin && motion && wide();
+    section.classList.toggle('pinned', on);
     section.style.setProperty('--steps', count);
-    if (!(motion && wide())) return;
+    section.style.setProperty('--per', per);
+    if (!on) return;
     trigger = ST.create({
       trigger: section, start: 'top top', end: 'bottom bottom',
       onUpdate(s) { scrollStep = Math.min(count - 1, Math.floor(s.progress * count)); if (!manual) set(scrollStep, 'scroll'); },
@@ -293,7 +296,14 @@ function turn(el, deg, how) {
       gsap.fromTo('.ping', { attr: { r: 36 }, opacity: 0.8 }, { attr: { r: 180 }, opacity: 0, duration: 1.2, stagger: 0.25, ease: 'power2.out', overwrite: true });
     }
   };
-  const step = stepper(section, tabs.length, show);
+  // The ring reads like tabs: the page scrolls on past it, and a click or the arrow keys change the card.
+  // On the way in, the beam sweeps once round to System health so it is clear the ring does something.
+  const step = stepper(section, tabs.length, show, { pin: false });
+  if (motion) ST.create({ trigger: ring, start: 'top 75%', once: true, onEnter: () => {
+    if (step.cur !== 0) return;
+    gsap.fromTo(arc, { rotation: -360 }, { rotation: 0, svgOrigin: '0 0', duration: 1.4, ease: 'power3.inOut' });
+    gsap.fromTo('.ping', { attr: { r: 36 }, opacity: 0.8 }, { attr: { r: 180 }, opacity: 0, duration: 1.2, delay: 1.2, stagger: 0.25, ease: 'power2.out' });
+  } });
   tabs.forEach((t, k) => {
     t.addEventListener('click', () => step.pick(k));
     t.addEventListener('keydown', (e) => {
@@ -395,7 +405,8 @@ function dayData() {
       gsap.fromTo(steps[i], { opacity: 0, y: 10, filter: 'blur(8px)' }, { opacity: 1, y: 0, filter: 'blur(0px)', duration: 0.5, delay: 0.06, ease: 'power3.out', clearProps: 'filter' });
     }
   };
-  const step = stepper(section, moments.length, show);
+  // A short hold: a quarter screen of scroll per moment, with a counter so it is clear how far there is to go.
+  const step = stepper(section, moments.length, (i, how) => { show(i, how); const c = $('#day-count'); if (c) { c.textContent = `${i + 1} of ${moments.length}`; c.parentElement.style.setProperty('--p', (i + 1) / moments.length); } }, { per: '25vh' });
   evs.forEach((b, k) => {
     b.addEventListener('click', () => step.pick(k));
     b.addEventListener('keydown', (e) => {
