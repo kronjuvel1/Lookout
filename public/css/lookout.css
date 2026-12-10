@@ -908,3 +908,44 @@ html:not(.sb-collapsed) .nav-group + .nav-group { margin-top: 10px; }
 .consumers a[data-insp].on { background: var(--fill); }
 @media (max-width: 760px) { .consumers a { grid-template-columns: 16px minmax(0, 1fr) 110px; gap: 8px; } }
 @media (max-width: 1180px) { .attention .end .since { margin-right: auto; margin-left: 10px; } }
+
+/* ---- Phase 3: IBM i pages ------------------------------------------------------------------ */
+/* Job status: plain IBM i codes, colour only where a person is needed. */
+.jst { font: 500 12px var(--mono); color: var(--label-2); white-space: nowrap; }
+.jst.run { color: var(--label); }
+.jst.run::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: var(--green); vertical-align: 1px; }
+tr.lckw td { background: color-mix(in srgb, var(--orange) 6%, transparent); }
+.results { margin: 0 0 10px; font-size: 13px; color: var(--label-2); }
+.results:empty { display: none; }
+.search { position: relative; }
+.search .key-hint { position: absolute; right: 8px; top: 50%; translate: 0 -50%; min-width: 18px; height: 18px; display: grid; place-items: center; border-radius: 3px; font: 500 11px var(--mono); color: var(--label-3); box-shadow: inset 0 0 0 1px var(--sep-strong); pointer-events: none; }
+.search:focus-within .key-hint { display: none; }
+/* Operator messages: inquiries carry their replies; the queue is named in the header. */
+.card-head p .mono { font-size: 12px; color: var(--label-2); }
+.msg.inq { background: color-mix(in srgb, var(--red) 5%, transparent); }
+.msg.inq:hover { background: color-mix(in srgb, var(--red) 8%, transparent); }
+.msg .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.msg .meta .sev { font: 500 11.5px var(--mono); color: var(--label-3); }
+.tag.need { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 3px; font: 600 11px/1 var(--text); color: var(--red-text); background: color-mix(in srgb, var(--red) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--red) 32%, transparent); }
+.replies { display: inline-flex; gap: 3px; }
+.replies kbd { min-width: 18px; height: 18px; padding: 0 4px; display: inline-grid; place-items: center; border-radius: 3px; font: 600 11px var(--mono); color: var(--label); box-shadow: inset 0 0 0 1px var(--sep-strong); background: var(--fill-2); }
+/* Subsystems and queues: filters in the card head, the queues each subsystem serves under it. */
+.card-note { margin: -4px 0 8px; font-size: 12.5px; color: var(--label-3); }
+.sub.rel { margin-top: 2px; font-size: 12px; color: var(--label-3); }
+.sub.rel .mono { font-size: 11.5px; color: var(--label-2); }
+.sub.rel .held, .warn-text { color: var(--orange-text); }
+.card-head .segmented { flex: none; }
+/* Storage: used, free and total, and both thresholds marked on the bar. */
+.asp-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+.asp-facts { display: flex; gap: 28px; margin: 0; }
+.asp-facts div { display: grid; gap: 2px; }
+.asp-facts dt { font-size: 12px; color: var(--label-3); }
+.asp-facts dd { margin: 0; font: 500 15px var(--text); font-variant-numeric: tabular-nums; }
+.th-meter { position: relative; margin: 16px 0 26px; }
+.th-meter .th { position: absolute; top: -4px; bottom: -4px; width: 2px; border-radius: 1px; translate: -1px 0; }
+.th-meter .th.warn { background: var(--orange); }
+.th-meter .th.crit { background: var(--red); }
+.th-meter .th span { position: absolute; top: calc(100% + 4px); left: 50%; translate: -50% 0; font: 500 11px var(--mono); color: var(--label-3); white-space: nowrap; }
+.asp-verdict { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0; font-size: 13px; color: var(--label-2); }
+@media (max-width: 760px) { .card-head .segmented { width: 100%; } .asp-facts { gap: 18px; } }
+.search input[type=search] { padding-right: 34px; }
