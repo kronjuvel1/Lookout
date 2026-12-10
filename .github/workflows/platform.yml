@@ -279,7 +279,8 @@ jobs:
           docker save lookout:ci | sudo tee /var/lib/rancher/k3s/agent/images/lookout.tar >/dev/null
       - name: bootstrap.sh
         run: |
-          sudo DOMAIN="$DOMAIN" TLS=none GIT_REVISION="$GITHUB_SHA" \
+          # Argo CD reads this repository under whatever name it has now, so a rename never strands it.
+          sudo DOMAIN="$DOMAIN" TLS=none GIT_REVISION="$GITHUB_SHA" REPO_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" \
             LOOKOUT_IMAGE_REPOSITORY=lookout LOOKOUT_IMAGE_TAG=ci LOOKOUT_IMAGE_PULL_POLICY=Never \
             deploy/lite/bootstrap.sh
       - name: Wait for Argo CD to sync everything
