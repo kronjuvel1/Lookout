@@ -1,9 +1,10 @@
-// Appearance: Automatic (follow the system), Light or Dark. The choice is kept per browser.
+// Appearance: Dark (the default), Light, or Automatic (follow the system). The choice is kept per browser.
 // A tiny inline script in each page's <head> applies it before the first paint, so there
 // is no flash of the wrong theme; this module wires up the menu.
 
 const KEY = 'lookout:theme';
-const read = () => { try { return localStorage.getItem(KEY) || 'auto'; } catch { return 'auto'; } };
+// Dark is the default; Automatic still follows the system when chosen.
+const read = () => { try { return localStorage.getItem(KEY) || 'dark'; } catch { return 'dark'; } };
 const write = (v) => { try { localStorage.setItem(KEY, v); } catch { /* private mode */ } };
 
 export function applyTheme(v = read()) {
@@ -72,4 +73,4 @@ export function themeMenu(button, { onChange } = {}) {
 }
 
 /** The inline snippet each page puts in <head>, before any stylesheet paints. */
-export const HEAD_SNIPPET = "try{var t=localStorage.getItem('lookout:theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}";
+export const HEAD_SNIPPET = "try{var t=localStorage.getItem('lookout:theme')||'dark';if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}";

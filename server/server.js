@@ -4,6 +4,8 @@
 // No framework. The only optional dependency is the `odbc` package (live mode).
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { extname, join, normalize, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createEngine, RANGES } from '../public/js/engine.js';
@@ -221,8 +223,13 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 // everything is 'self'. script-src is hash-locked — the only inline scripts are the tiny theme/
 // sidebar bootstraps in the HTML pages, pinned by sha256 so nothing else inline can run (no
 // 'unsafe-inline', no 'unsafe-eval'). Inline style attributes are used throughout the rendered
-// views, so style-src allows them; they can't execute script. If you edit an inline <script> in
-// app.html, login.html or index.html, regenerate its hash (see docs/security-controls.md).
+// views, so style-src allows them; they can't execute script. The hashes are worked out at start-up
+// from the inline <script> blocks in the pages themselves, so editing one never breaks the page.
+const INLINE_HASHES = ['app.html', 'login.html', 'index.html'].flatMap((f) => {
+  let html = '';
+  try { html = readFileSync(fileURLToPath(new URL(`../public/${f}`, import.meta.url)), 'utf8'); } catch { return []; }
+  return [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`);
+});
 const CSP = [
   "default-src 'self'",
   "base-uri 'self'",
@@ -234,7 +241,7 @@ const CSP = [
   "style-src 'self' 'unsafe-inline'",
   "connect-src 'self'",
   "manifest-src 'self'",
-  "script-src 'self' 'sha256-7wDW2AjIUWPetzPJC/6urHbkpppdBfqyNetYC8d6C6E=' 'sha256-at2iW3xDupPp///+3htkZdeeXOsPz4OfKMMIyNiB7Ss=' 'sha256-wkvoCQA+qdgtMK0RbmsY3YzAzn6fgMPJB+83aKvqims='",
+  `script-src 'self' ${[...new Set(INLINE_HASHES)].join(' ')}`,
 ].join('; ');
 // Deny powerful browser features the dashboard never uses.
 const PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), accelerometer=(), gyroscope=(), magnetometer=(), browsing-topics=()';

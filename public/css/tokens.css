@@ -4,8 +4,8 @@
                (both self-hosted, SIL OFL), on every page.
     Corners    one scale: 2px bars, 4px controls, 8px cards and menus, 12px large previews.
     Surfaces   flat: no gradients; hairlines first, shadow only for things that float.
-    Colour     cool neutral grays; the brand blue marks links, the current selection and the one
-               primary action; red, amber and green are reserved for state.
+    Colour     slate neutrals (abyssal in dark mode); sonar cyan marks active states, live indicators
+               and the one primary action; amber marks thresholds, red marks a job waiting on a person.
     Readable   every text colour passes WCAG AA (4.5:1) on the surfaces it sits on, in light and dark.
 */
 @font-face { font-family: 'Inter'; src: url('/fonts/Inter-Variable-Latin.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
@@ -15,35 +15,35 @@
 
 :root {
   /* Surfaces */
-  --bg: light-dark(#fbfbfc, #111216);              /* slightly off-white page */
+  --bg: light-dark(#fbfbfc, #080e15);              /* main canvas: off-white / abyssal slate */
   --bg-2: var(--bg);
-  --card: light-dark(#ffffff, #17181d);
-  --card-2: light-dark(#f0f1f4, #1d1f25);          /* muted fill: code, notes, tab lists */
-  --elevated: light-dark(#ffffff, #1d1f25);        /* menus, popovers, tooltips */
+  --card: light-dark(#ffffff, #0b121a);
+  --card-2: light-dark(#f0f1f4, #0e1621);          /* muted fill: code, notes, tab lists */
+  --elevated: light-dark(#ffffff, #0e1621);        /* menus, popovers, the inspector, the palette */
   --bar: var(--bg);
-  --side: light-dark(#f4f5f7, #15161a);            /* sidebar */
-  --hover: light-dark(#f0f1f4, #1d1f25);
+  --side: light-dark(#f4f5f7, #05090e);            /* sidebar */
+  --hover: light-dark(#f0f1f4, rgb(255 255 255 / .03));
   --thumb: var(--card);
 
   /* Text */
-  --label: light-dark(#16171a, #f2f3f5);
-  --label-2: light-dark(#5c5f66, #a8abb2);         /* secondary text: >= 5.5:1 on every surface and tint */
-  --label-3: light-dark(#9ea1a8, #5f636b);         /* icons and rules only, never text */
+  --label: light-dark(#16171a, #f1f5f9);
+  --label-2: light-dark(#5c5f66, #94a3b8);         /* secondary text: >= 5.5:1 on every surface and tint */
+  --label-3: light-dark(#9ea1a8, #64748b);         /* icons, rules and quiet labels; 4.1:1 on the dark canvas */
   --tab-text: var(--label-2);
 
   /* Lines and fills */
-  --sep: light-dark(#e3e4e8, #2a2c33);
-  --sep-strong: light-dark(#cfd1d7, #3b3e46);
-  --fill: light-dark(#eceef2, #24262d);
-  --fill-2: light-dark(rgb(236 238 242 / .55), rgb(36 38 45 / .55));
+  --sep: light-dark(#e3e4e8, rgb(255 255 255 / .08));
+  --sep-strong: light-dark(#cfd1d7, rgb(255 255 255 / .14));
+  --fill: light-dark(#eceef2, rgb(255 255 255 / .06));
+  --fill-2: light-dark(rgb(236 238 242 / .55), rgb(255 255 255 / .03));
 
-  /* Lookout for i accent: the brand blue from the landing page */
-  --accent: light-dark(#3a55e0, #8aa4ff);          /* as text: 5.6:1 / 8.3:1 */
-  --accent-fill: #3f5ef5;                          /* under white text: 5.0:1 */
+  /* Lookout for i accent: the sonar cyan of the landing page. Used for active states and live indicators. */
+  --accent: light-dark(#0e7490, #22d3ee);          /* as text: 5.4:1 / 10.6:1 */
+  --accent-fill: light-dark(#0e7490, #22d3ee);
   --primary: var(--accent-fill);
-  --primary-fg: #ffffff;
+  --primary-fg: light-dark(#ffffff, #031319);      /* text on the accent fill */
   --ring: var(--accent);
-  --chart-1: light-dark(#4b5f8a, #93a6d6);         /* muted series colour for normal data */
+  --chart-1: light-dark(#4b5f8a, #7f9cc4);         /* muted series colour for normal data */
 
   /* State colours, dark enough to read as text */
   --blue: var(--accent);
@@ -51,19 +51,19 @@
   --indigo: light-dark(#4f46e5, #a5b4fc);
   --purple: light-dark(#7e3fd0, #c4a5f8);
   --teal: light-dark(#0f766e, #2dd4bf);
-  --cyan: light-dark(#0e7490, #67e8f9);
+  --cyan: light-dark(#0e7490, #22d3ee);
   --green: light-dark(#16a34a, #4ade80);
   --green-text: light-dark(#15803d, #4ade80);
-  --orange: light-dark(#d97706, #fbbf24);
-  --orange-text: light-dark(#a8500a, #fbbf24);
-  --red: light-dark(#dc2626, #f87171);
-  --red-text: light-dark(#b91c1c, #fca5a5);
+  --orange: light-dark(#d97706, #f59e0b);
+  --orange-text: light-dark(#a8500a, #f59e0b);
+  --red: light-dark(#dc2626, #ef4444);
+  --red-text: light-dark(#b91c1c, #f87171);
   --red-fill: #c62828;
   --pink: light-dark(#be185d, #f9a8d4);
   --gray: light-dark(#9ea1a8, #6b6f78);
-  --tint-red: light-dark(#fdf0f0, rgb(248 113 113 / .12));
-  --tint-orange: light-dark(#fdf6e7, rgb(251 191 36 / .11));
-  --tint-blue: light-dark(#eef1ff, rgb(138 164 255 / .12));
+  --tint-red: light-dark(#fdf0f0, rgb(239 68 68 / .12));
+  --tint-orange: light-dark(#fdf6e7, rgb(245 158 11 / .11));
+  --tint-blue: light-dark(#ecfbfe, rgb(34 211 238 / .10));
   --tint-green: light-dark(#effaf3, rgb(74 222 128 / .11));
 
   /* Depth: hairlines first, shadow only for things that float */
@@ -91,7 +91,7 @@
 body { background: var(--bg); color: var(--label); font: 14px/1.5 var(--text); letter-spacing: 0; font-variant-numeric: tabular-nums; }
 ::selection { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 6px; }
-.skip-link { background: var(--accent-fill); color: #fff; border-radius: 6px; }
+.skip-link { background: var(--accent-fill); color: var(--primary-fg); border-radius: 6px; }
 .skip-link:focus { outline: 2px solid var(--label); }
 a { color: var(--accent); }
 
