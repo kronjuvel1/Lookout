@@ -223,11 +223,10 @@ sonar();
 if (!motion) $('#hero').classList.add('live');
 if (motion) {
   gsap.timeline({ defaults: { ease: 'power3.out' } })
-    .from('#hero .telemetry', { opacity: 0, y: 8, duration: 0.6 })
     .fromTo('#hero-title .title-ink', { '--fill': '0%', y: 18 }, { '--fill': '100%', y: 0, duration: 1.1, ease: 'expo.out' }, '-=0.3')
     .fromTo('#hero-title .tittle', { scale: 0 }, { scale: 1, duration: 0.5, ease: 'back.out(3)', clearProps: 'transform' }, '-=0.35')
     .add(() => $('#hero').classList.add('live'))
-    .from(['.hero .rotator', '.hero .ctas', '.hero .trust li'], { y: 14, opacity: 0, filter: 'blur(6px)', stagger: 0.06, duration: 0.6, clearProps: 'filter' }, '-=0.5');
+    .from(['.hero .rotator', '.hero .ctas'], { y: 14, opacity: 0, filter: 'blur(6px)', stagger: 0.06, duration: 0.6, clearProps: 'filter' }, '-=0.5');
   const bar = document.createElement('div');
   bar.className = 'progress';
   document.body.append(bar);
