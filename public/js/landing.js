@@ -1,14 +1,11 @@
 // Landing page motion: a sonar watching the IBM i.
 //   Hero      two canvases. The sea: bathymetric depth contours that ripple like water where the pointer
 //             moves, with real IBM i names (subsystems, queues, jobs, message IDs) drifting along them.
-//             The sweep: a sonar beam that turns once every few seconds, pings when it passes north, lights
-//             the contact (a job stuck on a message), and changes the "Know the moment…" line as it passes it.
-//   Ring      the capabilities as nodes on a sonar perimeter. Day: the day's CPU round a 24-hour dial.
-//             Both step with the scroll on wide screens and can be clicked; a click pins the choice until
-//             "Follow scroll" is pressed or the section is scrolled past.
-//   Features  six checks linked like contacts on a plot. How it works: a reading pinging one way.
-// Without GSAP, or with reduced motion, nothing scrubs with the scroll: every section reads in full and
-// the ring and dial change only when clicked. The sonar keeps turning, slowly, as ambient light.
+//             The sweep: a sonar beam that turns once every few seconds, lights the contact and changes the
+//             "Know the moment…" line as it passes it.
+//   Below     plain sections that read in full without JavaScript. The script fills in the history strip
+//             and the report sheet from the same demo data the dashboard uses, and lets each block rise into
+//             view once. Nothing holds or follows the scroll.
 import { pct, n0 } from './util.js';
 import { demoSamples, intervals, periodRange, MIN, HOUR, DAY } from './report/series.js';
 
@@ -17,10 +14,9 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const gsap = window.gsap;
 const motion = Boolean(!reduce && gsap && window.ScrollTrigger);
-if (motion) gsap.registerPlugin(window.ScrollTrigger, window.SplitText, window.DrawSVGPlugin);
+if (motion) gsap.registerPlugin(window.ScrollTrigger);
 const ST = window.ScrollTrigger;
 const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
-const wide = () => matchMedia('(min-width: 1041px)').matches;
 const TAU = Math.PI * 2;
 
 const top = $('#top');
@@ -223,90 +219,14 @@ sonar();
 if (!motion) $('#hero').classList.add('live');
 if (motion) {
   gsap.timeline({ defaults: { ease: 'power3.out' } })
-    .fromTo('#hero-title .title-ink', { '--fill': '0%', y: 18 }, { '--fill': '100%', y: 0, duration: 1.1, ease: 'expo.out' }, '-=0.3')
-    .fromTo('#hero-title .tittle', { scale: 0 }, { scale: 1, duration: 0.5, ease: 'back.out(3)', clearProps: 'transform' }, '-=0.35')
-    .add(() => $('#hero').classList.add('live'))
-    .from(['.hero .rotator', '.hero .ctas'], { y: 14, opacity: 0, filter: 'blur(6px)', stagger: 0.06, duration: 0.6, clearProps: 'filter' }, '-=0.5');
+    .from(['#hero-title', '.hero .rotator', '.hero .ctas'], { y: 14, opacity: 0, stagger: 0.07, duration: 0.6 })
+    .add(() => $('#hero').classList.add('live'));
   const bar = document.createElement('div');
   bar.className = 'progress';
   document.body.append(bar);
   gsap.to(bar, { scaleX: 1, ease: 'none', scrollTrigger: { start: 0, end: 'max', scrub: 0.3 } });
 }
 
-// ---------- scroll + click stepping, shared by the ring and the dial ----------
-// On wide screens with motion, the section is tall and its content held in place; the step follows the
-// scroll. A click on a step pins it ("manual selection") until Follow scroll is pressed or the section is
-// scrolled right past. Without scrubbing, steps change only when clicked.
-function stepper(section, count, show) {
-  const follow = $('.follow', section);
-  let manual = false, scrollStep = 0, cur = -1, trigger = null;
-  const set = (i, how) => { if (i === cur) return; cur = i; show(i, how); };
-  const release = () => { manual = false; follow.hidden = true; if (trigger) set(scrollStep, 'scroll'); };
-  follow.addEventListener('click', release);
-  const scrub = () => {
-    trigger?.kill(); trigger = null;
-    section.classList.toggle('pinned', motion && wide());
-    section.style.setProperty('--steps', count);
-    if (!(motion && wide())) return;
-    trigger = ST.create({
-      trigger: section, start: 'top top', end: 'bottom bottom',
-      onUpdate(s) { scrollStep = Math.min(count - 1, Math.floor(s.progress * count)); if (!manual) set(scrollStep, 'scroll'); },
-      onLeave: release, onLeaveBack: release,
-    });
-  };
-  scrub();
-  if (motion) matchMedia('(min-width: 1041px)').addEventListener('change', () => { scrub(); ST.refresh(); });
-  set(0, 'init');
-  return {
-    pick(i) { if (trigger) { manual = true; follow.hidden = false; } set(i, 'click'); },
-    get cur() { return cur; },
-  };
-}
-
-// Turns an SVG group to an angle by the shortest way round.
-function turn(el, deg, how) {
-  const from = +(el.dataset.deg || 0);
-  let to = deg;
-  while (to - from > 180) to -= 360;
-  while (to - from < -180) to += 360;
-  el.dataset.deg = to;
-  if (motion && how !== 'init') gsap.to(el, { rotation: to, svgOrigin: '0 0', duration: how === 'scroll' ? 0.6 : 0.8, ease: 'power3.inOut', overwrite: true });
-  else if (gsap) gsap.set(el, { rotation: to, svgOrigin: '0 0' });
-  else el.setAttribute('transform', `rotate(${to})`);
-}
-
-// ---------- capabilities: the sonar perimeter ----------
-{
-  const section = $('#capabilities'), ring = $('#ring'), arc = $('#ring-arc');
-  const tabs = $$('.node', ring), panels = $$('.cap-panel', section);
-  $('#cap-stage').classList.add('js-caps');
-  tabs.forEach((t) => t.setAttribute('aria-selected', 'false'));
-  const show = (i, how) => {
-    tabs.forEach((t, k) => { t.setAttribute('aria-selected', k === i); t.tabIndex = k === i ? 0 : -1; });
-    const prev = panels.find((p) => p.classList.contains('on'));
-    panels.forEach((p, k) => p.classList.toggle('on', k === i));
-    turn(arc, i * 45, how);
-    if (motion && how !== 'init') {
-      if (prev && prev !== panels[i]) gsap.fromTo(prev, { opacity: 1 }, { opacity: 0, filter: 'blur(8px)', duration: 0.25, ease: 'power2.in', clearProps: 'filter,opacity' });
-      gsap.fromTo(panels[i], { opacity: 0, filter: 'blur(10px)', y: 8 }, { opacity: 1, filter: 'blur(0px)', y: 0, duration: 0.5, delay: 0.08, ease: 'power3.out', clearProps: 'filter' });
-      // Grow the radius, not a scale: a scaled SVG circle can take its origin from the wrong box and drift off-centre.
-      gsap.fromTo('.ping', { attr: { r: 36 }, opacity: 0.8 }, { attr: { r: 180 }, opacity: 0, duration: 1.2, stagger: 0.25, ease: 'power2.out', overwrite: true });
-    }
-  };
-  const step = stepper(section, tabs.length, show);
-  tabs.forEach((t, k) => {
-    t.addEventListener('click', () => step.pick(k));
-    t.addEventListener('keydown', (e) => {
-      const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
-      if (!d) return;
-      e.preventDefault();
-      const n = (step.cur + d + tabs.length) % tabs.length;
-      step.pick(n); tabs[n].focus();
-    });
-  });
-}
-
-// ---------- a day on PROD01, round the dial ----------
 const fmtTime = (t) => new Date(t).toLocaleTimeString([], { timeZone: TZ, hour: 'numeric', minute: '2-digit' });
 const hhmm = (t) => new Date(t).toLocaleTimeString('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
 function dayData() {
@@ -325,8 +245,10 @@ function dayData() {
   return pick;
 }
 
+// ---------- history: yesterday on PROD01, as a strip and a list ----------
+// Everything here is past: the markers are drawn muted and the list says how each one ended, so it never
+// reads as an alert that is firing now.
 {
-  const section = $('#day'), svg = $('#dial-svg'), evBox = $('#dial-events');
   const { from, to, rows, slope } = dayData();
   const have = rows.filter((r) => r.cpu != null);
   const peak = have.reduce((b, r) => (r.cpuPeak > b.cpuPeak ? r : b), have[0]);
@@ -335,124 +257,26 @@ function dayData() {
   while (incEnd >= 0 && incEnd < rows.length - 1 && rows[incEnd + 1].msgw > 0) incEnd++;
   const lastRow = have.at(-1), aspNow = lastRow.asp;
   const to90 = slope > 0 ? (90 - aspNow) / slope : Infinity;
-  const to90Text = !Number.isFinite(to90) ? 'is holding steady' : to90 > 60 ? `passes 90% in about ${Math.round(to90 / 30)} months` : `passes 90% in about ${Math.round(to90)} days`;
-  const dateText = new Date(from).toLocaleDateString([], { timeZone: TZ, weekday: 'long', month: 'long', day: 'numeric' });
+  const to90Text = !Number.isFinite(to90) ? 'holding steady' : to90 > 60 ? `forecast to cross 90% in about ${Math.round(to90 / 30)} months` : `forecast to cross 90% in about ${Math.round(to90)} days`;
   const readings = have.reduce((x, r) => x + r.n, 0);
-  $('#day-date').textContent = dateText;
-  $('#day-readings').textContent = n0(readings);
-  $('#day-s0').textContent = `On ${dateText}, that was ${n0(readings)} readings.`;
-  $('#day-s1').innerHTML = `CPU climbs to <b>${pct(peak.cpuPeak)}</b> at ${fmtTime(peak.t)} while the overnight jobs run`;
-  $('#day-s2').innerHTML = inc >= 0 ? `At <b>${fmtTime(rows[inc].t)}</b>, a batch job stopped on a message for about ${(incEnd - inc + 1) * 15} minutes` : 'Some days, a batch job waits on QSYSOPR';
-  $('#day-s3').innerHTML = `The system ASP ended the day at <b>${aspNow.toFixed(2)}%</b>, growing about ${Math.abs(slope).toFixed(2)} points a day; at that rate it ${to90Text}`;
+  $('#day-date').textContent = new Date(from).toLocaleDateString([], { timeZone: TZ, weekday: 'long', month: 'long', day: 'numeric' });
 
-  // The dial: 00:00 at the top, clockwise. CPU is drawn outward from the inner ring.
-  const r0 = 120, r1 = 250, ang = (tm) => ((tm - from) / (to - from)) * 360;
-  const xy = (deg, r) => [Math.sin((deg * Math.PI) / 180) * r, -Math.cos((deg * Math.PI) / 180) * r];
-  const trace = have.map((r, k) => { const [x, y] = xy(ang(r.t + 7.5 * MIN), r0 + ((r1 - r0) * r.cpu) / 100); return `${k ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`; }).join('') + 'Z';
-  const ticks = Array.from({ length: 24 }, (_, h) => { const d = h * 15, [x1, y1] = xy(d, 266), [x2, y2] = xy(d, h % 6 ? 272 : 280); return `<line class="tick${h % 6 ? '' : ' major'}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`; }).join('');
-  // 00:00 is not drawn here: the first moment's button at the top already says it.
-  const hours = [6, 12, 18].map((h) => { const [x, y] = xy(h * 15, 296); return `<text class="hour" x="${x}" y="${y + 4}" text-anchor="middle">${String(h).padStart(2, '0')}:00</text>`; }).join('');
-  const [, limY] = [0, r0 + (r1 - r0) * 0.85];
-  svg.innerHTML = `<circle class="base" r="${r0}"/><circle class="base" r="${r1}"/><circle class="base" r="266"/>
-    <circle class="limit" r="${limY}"/>${ticks}${hours}
-    <path class="trace" d="${trace}"/>
-    <g id="dial-hand"><path class="hand-arc" d="M0 0 L-38 -262 A265 265 0 0 1 38 -262 Z"/><line class="hand" y2="-266"/></g>`;
-
-  // The moments on the dial: one button each, at its time.
+  // The chart: CPU per 15 minutes, the 85% alert line, and a thin rule at each moment.
+  const X = (t) => ((t - from) / (to - from)) * 1000, Y = (v) => 190 - (v / 100) * 180;
+  const line = have.map((r, k) => `${k ? 'L' : 'M'}${X(r.t).toFixed(1)},${Y(r.cpu).toFixed(1)}`).join('');
   const moments = [
-    { t: from, label: '00:00', name: 'Every reading' },
-    { t: peak.t, label: hhmm(peak.t), name: 'Nightly batch peak' },
-    { t: inc >= 0 ? rows[inc].t : from + 14.75 * HOUR, label: inc >= 0 ? hhmm(rows[inc].t) : '14:45', name: 'Job in MSGW', crit: true },
-    { t: lastRow.t, label: hhmm(lastRow.t), name: 'Storage at end of day' },
-    { t: to - 1, label: '24:00', name: 'The whole day in Excel', full: true },
-  ];
-  evBox.innerHTML = moments.map((m, k) => {
-    // The whole day has no single time on the dial: its button sits in the middle, under the readout.
-    if (k === 4) return `<button class="ev whole" type="button" role="tab" aria-selected="false" aria-label="The whole day, in Excel" style="left:50%;top:66%"><i></i><em>Whole day</em></button>`;
-    // On a phone the buttons ride just inside the tick ring, so they and their times stay clear of it.
-    const d = k === 0 ? 6 : k === 3 ? Math.min(ang(m.t), 352) : ang(m.t), [x, y] = xy(d, matchMedia('(max-width: 760px)').matches ? r1 - 4 : r1 + 16);
-    const left = 50 + (x / 600) * 100, topP = 50 + (y / 600) * 100;
-    const side = Math.sin((d * Math.PI) / 180) >= 0 ? 'left: calc(100% + 2px)' : 'right: calc(100% + 2px)';
-    return `<button class="ev${m.crit ? ' crit' : ''}" type="button" role="tab" aria-selected="false" aria-label="${m.label}, ${m.name}" style="left:${left}%;top:${topP}%"><i></i><em style="${side}">${m.label}</em></button>`;
-  }).join('');
-  const evs = $$('.ev', evBox), steps = $$('.day-step', section), hand = $('#dial-hand'), clock = $('#dial-time');
-  $('#day-stage').classList.add('js-day');
-
-  let shown = 0;
-  const show = (i, how) => {
-    evs.forEach((b, k) => { b.setAttribute('aria-selected', k === i); b.tabIndex = k === i ? 0 : -1; });
-    const prev = steps.find((s) => s.classList.contains('on'));
-    steps.forEach((s, k) => s.classList.toggle('on', k === i));
-    const deg = i === 4 ? 360 : ang(moments[i].t);
-    turn(hand, deg, how);
-    // The readout counts to the moment's time.
-    const target = i === 4 ? 24 * 60 : Math.round(((moments[i].t - from) / MIN));
-    const set = (v) => { clock.textContent = `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(Math.round(v % 60)).padStart(2, '0')}`; };
-    if (motion && how !== 'init') { const o = { v: shown }; gsap.to(o, { v: target, duration: 0.8, ease: 'power3.inOut', onUpdate: () => set(o.v) }); } else set(target);
-    shown = target;
-    if (motion && how !== 'init') {
-      if (prev && prev !== steps[i]) gsap.fromTo(prev, { opacity: 1 }, { opacity: 0, duration: 0.2, clearProps: 'opacity' });
-      gsap.fromTo(steps[i], { opacity: 0, y: 10, filter: 'blur(8px)' }, { opacity: 1, y: 0, filter: 'blur(0px)', duration: 0.5, delay: 0.06, ease: 'power3.out', clearProps: 'filter' });
-    }
-  };
-  const step = stepper(section, moments.length, show);
-  evs.forEach((b, k) => {
-    b.addEventListener('click', () => step.pick(k));
-    b.addEventListener('keydown', (e) => {
-      const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
-      if (!d) return;
-      e.preventDefault();
-      const n = (step.cur + d + evs.length) % evs.length;
-      step.pick(n); evs[n].focus();
-    });
-  });
-  if (motion) ST.create({ trigger: svg, start: 'top 80%', once: true, onEnter: () => gsap.from($('.trace', svg), { drawSVG: 0, duration: 2.2, ease: 'power2.inOut' }) });
-}
-
-// ---------- features: links between the six checks ----------
-{
-  const net = $('#net'), svg = $('#net-svg'), pts = $$('.pt', net);
-  const draw = () => {
-    if (!wide()) { svg.innerHTML = ''; return; }
-    const box = { width: net.clientWidth, height: net.clientHeight };
-    // Layout positions, not screen boxes: the cards may still be mid-animation when this runs.
-    const at = (el) => { let x = 0, y = 0; for (let e = el; e && e !== net; e = e.offsetParent) { x += e.offsetLeft; y += e.offsetTop; } return { x, y, w: el.offsetWidth, h: el.offsetHeight }; };
-    const c = pts.map((p) => { const i = at($('i', p)); return [i.x + i.w / 2, i.y + i.h / 2]; });
-    svg.setAttribute('viewBox', `0 0 ${box.width} ${box.height}`);
-    const links = [];
-    pts.forEach((p, a) => (p.dataset.links || '').split(' ').filter(Boolean).forEach((l) => { const [b, how] = l.split(':'); links.push([a, +b, how || 'v']); }));
-    // Links run as right angles from dot to dot, down the clear side of each dot and along the open row to the
-    // next one, so a line never crosses a heading or ends in the middle of nowhere. 'u' goes over the top.
-    const route = ([ax, ay], [bx, by], how) => {
-      const r = 12, f = (n) => n.toFixed(1);
-      if (how === 'u') {
-        const top = Math.max(6, Math.min(ay, by) - 30), dx = Math.sign(bx - ax) * r;
-        return `M${f(ax)},${f(ay)} L${f(ax)},${f(top + r)} Q${f(ax)},${f(top)} ${f(ax + dx)},${f(top)} L${f(bx - dx)},${f(top)} Q${f(bx)},${f(top)} ${f(bx)},${f(top + r)} L${f(bx)},${f(by)}`;
-      }
-      const dy = Math.sign(by - ay) * r, dx = Math.sign(bx - ax) * r;
-      return `M${f(ax)},${f(ay)} L${f(ax)},${f(by - dy)} Q${f(ax)},${f(by)} ${f(ax + dx)},${f(by)} L${f(bx)},${f(by)}`;
-    };
-    // Links run behind the words: a mask cuts them out wherever a heading, text or snippet sits.
-    const holes = pts.flatMap((p) => $$('h3, p, pre', p)).map((el) => { const r = at(el); return `<rect x="${r.x - 8}" y="${r.y - 6}" width="${r.w + 16}" height="${r.h + 12}" rx="4" fill="#000"/>`; }).join('');
-    svg.innerHTML = `<defs><mask id="net-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="${box.width}" height="${box.height}"><rect width="${box.width}" height="${box.height}" fill="#fff"/>${holes}</mask></defs>
-      <g mask="url(#net-mask)">${links.map(([a, b, how]) => `<path class="link" data-a="${a}" data-b="${b}" d="${route(c[a], c[b], how)}"/>`).join('')}${motion ? '<circle class="blip" r="3"/>' : ''}</g>`;
-    if (motion) {
-      gsap.from($$('.link', svg), { drawSVG: 0, duration: 1.2, stagger: 0.15, ease: 'power2.inOut', scrollTrigger: { trigger: net, start: 'top 75%' } });
-      // A blip travels the links in turn.
-      const blip = $('.blip', svg), order = $$('.link', svg);
-      const tl = gsap.timeline({ repeat: -1, delay: 1 });
-      order.forEach((l) => {
-        const len = l.getTotalLength(), o = { d: 0 };
-        tl.to(o, { d: len, duration: Math.max(0.6, len / 260), ease: 'none', onUpdate: () => { const p = l.getPointAtLength(o.d); blip.setAttribute('cx', p.x); blip.setAttribute('cy', p.y); } });
-      });
-    }
-  };
-  pts.forEach((p, k) => {
-    p.addEventListener('pointerenter', () => $$('.link', svg).forEach((l) => l.classList.toggle('hot', +l.dataset.a === k || +l.dataset.b === k)));
-    p.addEventListener('pointerleave', () => $$('.link', svg).forEach((l) => l.classList.remove('hot')));
-  });
-  let tid = 0;
-  new ResizeObserver(() => { clearTimeout(tid); tid = setTimeout(draw, 120); }).observe(net);
+    { t: peak.t, time: hhmm(peak.t), kind: 'info', tag: `${pct(peak.cpuPeak)} peak`, title: 'Nightly batch peak', text: 'CPU climbs while the overnight jobs run, then settles before the office opens.' },
+    inc >= 0 && { t: rows[inc].t, time: hhmm(rows[inc].t), kind: 'crit', tag: 'Resolved', title: 'A job stopped on a message', text: `A batch job waited on QSYSOPR for about ${(incEnd - inc + 1) * 15} minutes. The alert named the job and linked to it until someone replied.` },
+    { t: lastRow.t, time: hhmm(lastRow.t), kind: 'warn', tag: `ASP ${pct(aspNow)}`, title: 'Storage at the end of the day', text: `The system ASP, ${to90Text}.` },
+    { t: to, time: '24:00', kind: 'info', tag: 'Excel', title: 'The day, in a report', text: `${n0(readings)} readings: a summary, then CPU, memory and disk sheets with their charts.` },
+  ].filter(Boolean);
+  const grid = [25, 50, 75].map((v) => `<line class="grid" x1="0" x2="1000" y1="${Y(v)}" y2="${Y(v)}"/>`).join('');
+  $('#tl-chart').insertAdjacentHTML('beforeend', `${grid}<line class="limit" x1="0" x2="1000" y1="${Y(85)}" y2="${Y(85)}"/>
+    <path class="area" d="${line}L${X(have.at(-1).t)},190L${X(have[0].t)},190Z"/><path class="trace" d="${line}"/>
+    ${moments.filter((m) => m.t < to).map((m) => `<line class="mark ${m.kind}" x1="${X(m.t)}" x2="${X(m.t)}" y1="0" y2="190"/>`).join('')}`);
+  $('#tl-marks').innerHTML = `<span class="limit-label" style="top:${(Y(85) / 200) * 100}%">alert at 85%</span>`
+    + moments.filter((m) => m.t < to).map((m) => `<span class="pin ${m.kind}" style="left:${X(m.t) / 10}%">${m.time}</span>`).join('');
+  $('#events').innerHTML = moments.map((m) => `<li class="${m.kind}"><time>${m.time}</time><div><h3>${m.title}</h3><p>${m.text}</p></div><span class="tag ${m.kind}">${m.tag}</span></li>`).join('');
 }
 
 // ---------- reports: the summary sheet ----------
@@ -464,51 +288,18 @@ function dayData() {
   for (let k = 0; k < rows.length; k += 96) days.push(rows.slice(k, k + 96).filter((r) => r.cpu != null));
   const ymd = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: TZ });
   $('#sheet-name').textContent = `lookout-for-i-PROD01-${ymd(range.from)}-to-${ymd(range.to - 1)}-15min.xlsx`;
-  const stat = days.map((d) => {
+  const stat = days.filter((d) => d.length).map((d) => {
     const xs = d.map((r) => r.cpu), sum = xs.reduce((a, b) => a + b, 0);
     return { t: d[0].t, avg: sum / xs.length, wavg: xs.reduce((a, b) => a + b * b, 0) / sum, peak: Math.max(...d.map((r) => r.cpuPeak)) };
   });
   const mean = (k) => stat.reduce((a, s) => a + s[k], 0) / stat.length;
   const label = (t) => new Date(t).toLocaleDateString('en-GB', { timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short' });
-  $('#sheet-table').innerHTML = `<thead><tr><th>Date</th><th>Average</th><th>Wavg</th><th>Peak</th></tr></thead><tbody>
-    ${stat.map((s) => `<tr><td>${label(s.t)}</td><td>${s.avg.toFixed(1)}</td><td>${s.wavg.toFixed(1)}</td><td class="${s.peak >= 85 ? 'warn' : ''}">${s.peak.toFixed(1)}</td></tr>`).join('')}
-    <tr class="foot"><td>Daily average</td><td>${mean('avg').toFixed(1)}</td><td>${(stat.reduce((a, s) => a + s.wavg * s.wavg, 0) / stat.reduce((a, s) => a + s.wavg, 0)).toFixed(1)}</td><td>${mean('peak').toFixed(1)}</td></tr></tbody>`;
+  $('#sheet-table').insertAdjacentHTML('beforeend', `<thead><tr><th scope="col">Date</th><th scope="col">CPU average</th><th scope="col">Wavg</th><th scope="col">Peak</th></tr></thead><tbody>
+    ${stat.map((s) => `<tr><th scope="row">${label(s.t)}</th><td>${s.avg.toFixed(1)}%</td><td>${s.wavg.toFixed(1)}%</td><td class="${s.peak >= 85 ? 'warn' : ''}">${s.peak.toFixed(1)}%</td></tr>`).join('')}
+    <tr class="foot"><th scope="row">Daily average</th><td>${mean('avg').toFixed(1)}%</td><td>${(stat.reduce((a, s) => a + s.wavg * s.wavg, 0) / stat.reduce((a, s) => a + s.wavg, 0)).toFixed(1)}%</td><td>${mean('peak').toFixed(1)}%</td></tr></tbody>`);
   const svg = $('#sheet-svg'), bw = 560 / stat.length;
-  svg.innerHTML = [0, 50, 100].map((v) => `<line x1="0" x2="560" y1="${140 - v * 1.3}" y2="${140 - v * 1.3}" stroke="rgb(150 200 220 / .08)"/>`).join('')
-    + stat.map((s, k) => `<rect class="bar" x="${k * bw + bw * 0.18}" y="${140 - s.avg * 1.3}" width="${bw * 0.28}" height="${s.avg * 1.3}" fill="#2f7bff"/><rect class="bar" x="${k * bw + bw * 0.5}" y="${140 - s.peak * 1.3}" width="${bw * 0.28}" height="${s.peak * 1.3}" fill="${s.peak >= 85 ? '#f5a524' : '#22d3ee'}" fill-opacity=".75"/>`).join('');
-  if (motion) {
-    const tl = gsap.timeline({ scrollTrigger: { trigger: '#sheet', start: 'top 80%' } });
-    tl.from('#sheet', { opacity: 0, y: 30, filter: 'blur(10px)', duration: 0.9, ease: 'power3.out', clearProps: 'filter' })
-      .from('#sheet-table tbody tr', { opacity: 0, x: -10, stagger: 0.05, duration: 0.35, ease: 'power2.out' }, '-=0.4')
-      .from('#sheet-svg .bar', { scaleY: 0, transformOrigin: '50% 100%', stagger: 0.04, duration: 0.5, ease: 'power3.out' }, '-=0.2')
-      .from('#sheet-table td.warn', { backgroundColor: 'rgba(245,165,36,.6)', duration: 1.2, ease: 'power2.out' }, '-=0.3');
-    // The sheet drifts a little with the scroll, like something adrift.
-    gsap.to('#sheet', { y: -30, rotationY: -6, ease: 'none', scrollTrigger: { trigger: '#reports', start: 'top bottom', end: 'bottom top', scrub: 0.6 } });
-  }
-}
-
-// ---------- how it works: a reading pings one way ----------
-{
-  const path = $('#flow-path'), ping = $('.flow-ping'), lit = $('.flow-lit');
-  const len = path.getTotalLength();
-  const put = (d) => { const p = path.getPointAtLength(d); ping.setAttribute('cx', p.x); ping.setAttribute('cy', p.y); };
-  put(len);
-  if (motion) {
-    lit.style.strokeDasharray = `${len * 0.22} ${len}`;
-    const o = { d: 0 };
-    const tl = gsap.timeline({ repeat: -1, repeatDelay: 0.6, paused: true });
-    tl.fromTo(o, { d: 0 }, { d: len, duration: 3.2, ease: 'power1.inOut', onUpdate: () => { put(o.d); lit.style.strokeDashoffset = `${-(o.d - len * 0.22)}`; } })
-      .to(ping, { opacity: 0, duration: 0.3 }).set(ping, { opacity: 1 });
-    ST.create({ trigger: '#flow', start: 'top 85%', end: 'bottom 10%', onToggle: (s) => (s.isActive ? tl.play() : tl.pause()) });
-  } else {
-    lit.style.strokeDasharray = 'none';
-  }
-}
-
-// ---------- closing ----------
-{
-  const closing = $('#closing');
-  new IntersectionObserver(([e]) => closing.classList.toggle('live', e.isIntersecting)).observe(closing);
+  svg.innerHTML = [0, 50, 100].map((v) => `<line x1="0" x2="560" y1="${136 - v * 1.25}" y2="${136 - v * 1.25}" class="grid"/>`).join('')
+    + stat.map((s, k) => `<rect x="${k * bw + bw * 0.2}" y="${136 - s.avg * 1.25}" width="${bw * 0.26}" height="${s.avg * 1.25}" class="avg"/><rect x="${k * bw + bw * 0.5}" y="${136 - s.peak * 1.25}" width="${bw * 0.26}" height="${s.peak * 1.25}" class="${s.peak >= 85 ? 'hot' : 'pk'}"/>`).join('');
 }
 
 // ---------- the current section, marked in the nav ----------
@@ -520,17 +311,12 @@ function dayData() {
   links.forEach((a) => { const t = $(a.getAttribute('href')); if (t) io.observe(t); });
 }
 
-// ---------- headings and copy rising into view ----------
+// ---------- sections settle into view, once ----------
+// One short rise per block, then everything holds still. Nothing is tied to the scroll position.
 if (motion) {
-  for (const head of $$('.head, .reports-copy')) {
-    const h2 = $('h2', head);
-    const words = window.SplitText.create(h2, { type: 'words', wordsClass: 'w' });
-    gsap.from(words.words, { y: 18, opacity: 0, filter: 'blur(10px)', stagger: 0.04, duration: 0.8, ease: 'power3.out', clearProps: 'filter', scrollTrigger: { trigger: head, start: 'top 85%' } });
-    gsap.from($$(':scope > p, :scope > .ticks, :scope > .btn', head), { y: 16, opacity: 0, duration: 0.7, delay: 0.2, stagger: 0.06, ease: 'power3.out', scrollTrigger: { trigger: head, start: 'top 85%' } });
+  for (const el of $$('.head, .caps, .shot, .tl, .events, .reports-copy, .sheet, .pipe, .trust, .closing-box')) {
+    gsap.from(el, { y: 18, opacity: 0, duration: 0.7, ease: 'power3.out', scrollTrigger: { trigger: el, start: 'top 88%', once: true } });
   }
-  gsap.from('.pt', { y: 20, opacity: 0, stagger: 0.08, duration: 0.7, ease: 'power3.out', scrollTrigger: { trigger: '#net', start: 'top 80%' } });
-  gsap.from('.flow-nodes li', { y: 20, opacity: 0, stagger: 0.1, duration: 0.7, ease: 'power3.out', scrollTrigger: { trigger: '#flow', start: 'top 85%' } });
-  gsap.from(['.closing .eye', '.closing h2', '.closing p', '.closing .ctas'], { y: 20, opacity: 0, stagger: 0.08, duration: 0.8, ease: 'power3.out', scrollTrigger: { trigger: '.closing', start: 'top 75%' } });
 }
 
 // ---------- into the dashboard ----------

@@ -26,7 +26,7 @@
   <header class="top" id="top">
     <div class="wrap top-row">
       <a class="wordmark" href="./"><img class="mark" src="img/logo.svg" alt="" width="30" height="30"><span>Lookout for i</span></a>
-      <nav aria-label="Sections"><a href="#capabilities">Capabilities</a><a href="#day">A day</a><a href="#features">Features</a><a href="#reports">Reports</a><a href="#architecture">How it works</a></nav>
+      <nav aria-label="Sections"><a href="#capabilities">Capabilities</a><a href="#product">Dashboard</a><a href="#day">History</a><a href="#reports">Reports</a><a href="#architecture">How it works</a></nav>
       <div class="top-actions">
         <a class="link-quiet gh" href="https://github.com/kronjuvel1/lookout" aria-label="Source on GitHub"><svg class="ic" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 6 3 10l4 4M13 6l4 4-4 4"/></svg><span>GitHub</span></a>
         <a class="btn pill light" href="app" data-enter>Open dashboard</a>
@@ -42,202 +42,139 @@
       <div class="contact" id="contact" aria-hidden="true"><b>CONTACT · CPA5305</b><span>INVSYNC · MSGW 23 MIN</span></div>
       <p class="telemetry corner" aria-hidden="true">DEPTH QSYSWRK · 251 JOBS ACTIVE<br>SYSTEM ASP 80.6% · 2 JOBS IN MSGW</p>
       <div class="wrap hero-copy">
-        <h1 id="hero-title" aria-label="Lookout for i"><span class="title-ink" aria-hidden="true">Lookout<br>for <span class="i">&#x131;<span class="tittle"></span></span></span></h1>
+        <h1 id="hero-title">Lookout<br>for <span class="i">i</span></h1>
         <p class="rotator">
           <span class="sr">Know the moment a job stops on a message, the system ASP starts to fill, an operator needs to reply, the nightly batch runs long, or a subsystem goes down.</span>
           <span aria-hidden="true">Know the moment <span class="rot-box" id="rot-box"><span class="rot-word" id="rot-word">a job stops on a message.</span></span></span>
         </p>
         <div class="ctas">
-          <a class="btn pill primary large" href="app" data-enter>Open the live demo <svg class="ic" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h11M11 5.5 15.5 10 11 14.5"/></svg></a>
+          <a class="btn pill primary large" href="app" data-enter>Explore the live demo <svg class="ic" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h11M11 5.5 15.5 10 11 14.5"/></svg></a>
           <a class="btn pill ghost large" href="https://github.com/kronjuvel1/lookout">View on GitHub</a>
         </div>
       </div>
     </section>
 
-    <!-- Capabilities: a sonar perimeter. Each node is a tab; the panel beside it changes with it. -->
-    <section class="block scrub" id="capabilities" aria-labelledby="caps-title" data-steps="8">
-      <div class="stick">
-        <div class="wrap">
-          <div class="head">
-            <h2 id="caps-title">Answers before anyone has to&nbsp;ask.</h2>
-            <p>Each area turns a reading from the system’s own SQL services into the next step: who to call, what to answer, when to order disk.</p>
-          </div>
-          <div class="ring-grid">
-            <div class="ring" id="ring" role="tablist" aria-label="Capabilities">
-              <svg class="ring-art" viewBox="-300 -300 600 600" aria-hidden="true">
-                <circle r="230" class="r-out"/><circle r="180" class="r-main"/><circle r="128" class="r-in"/><circle r="76" class="r-in"/>
-                <line x1="-230" x2="230" class="r-cross"/><line y1="-230" y2="230" class="r-cross"/>
-                <g class="arc" id="ring-arc"><path d="M0 0 L-62 -222 A230 230 0 0 1 62 -222 Z" class="arc-fill"/><line y2="-230" class="arc-edge"/></g>
-                <circle r="180" class="ping p1"/><circle r="180" class="ping p2"/>
-              </svg>
-              <svg class="eye" viewBox="0 0 512 512" aria-hidden="true"><defs><mask id="ring-bars" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><g fill="#fff"><rect y="117" width="512" height="22"/><rect y="149" width="512" height="22"/><rect y="181" width="512" height="22"/><rect y="213" width="512" height="22"/><rect y="245" width="512" height="22"/><rect y="277" width="512" height="22"/><rect y="309" width="512" height="22"/><rect y="341" width="512" height="22"/><rect y="373" width="512" height="22"/></g><circle cx="294" cy="218" r="26" fill="#000"/></mask></defs><g class="blink"><g mask="url(#ring-bars)" fill="currentColor"><path d="M32 256 Q256 8 480 256 Q256 504 32 256 Z" fill="none" stroke="currentColor" stroke-width="34" stroke-linejoin="round"/><circle cx="256" cy="256" r="94"/></g></g></svg>
-              <button class="node" type="button" role="tab" id="tab-0" aria-controls="cap-0" style="--a:0deg"><i aria-hidden="true"></i><b>System health</b><span>Is it the system or the app?</span></button><button class="node" type="button" role="tab" id="tab-1" aria-controls="cap-1" style="--a:45deg"><i aria-hidden="true"></i><b>Jobs</b><span>Who is holding everyone up?</span></button><button class="node" type="button" role="tab" id="tab-2" aria-controls="cap-2" style="--a:90deg"><i aria-hidden="true"></i><b>Operator messages</b><span>Does anything need an answer?</span></button><button class="node" type="button" role="tab" id="tab-3" aria-controls="cap-3" style="--a:135deg"><i aria-hidden="true"></i><b>Storage &amp; capacity</b><span>When does it cross 90%?</span></button><button class="node" type="button" role="tab" id="tab-4" aria-controls="cap-4" style="--a:180deg"><i aria-hidden="true"></i><b>Alerts &amp; incidents</b><span>What do I do about it?</span></button><button class="node" type="button" role="tab" id="tab-5" aria-controls="cap-5" style="--a:225deg"><i aria-hidden="true"></i><b>Fleet</b><span>Which partition needs me first?</span></button><button class="node" type="button" role="tab" id="tab-6" aria-controls="cap-6" style="--a:270deg"><i aria-hidden="true"></i><b>Prometheus &amp; Grafana</b><span>Does it fit what we run?</span></button><button class="node" type="button" role="tab" id="tab-7" aria-controls="cap-7" style="--a:315deg"><i aria-hidden="true"></i><b>Reports</b><span>How did last week go?</span></button>
-            </div>
-            <div class="ring-side">
-              <div class="multi-stage" id="cap-stage">
-            <article class="cap-panel" role="tabpanel" id="cap-0" aria-labelledby="tab-0">
-              <h3>Tell a busy system from a broken one.</h3>
-              <p>CPU, main storage, the system ASP and active threads, read every few seconds, so a slowdown has a cause before the help desk calls.</p>
-              <div class="cv cv-kpis"><div><span>CPU</span><b>42.1%</b><i style="--w:42%"></i></div><div><span>System ASP</span><b class="warn">80.6%</b><i class="warn" style="--w:80.6%"></i></div><div><span>Active threads</span><b>1,904</b><i style="--w:38%"></i></div></div>
-              <a class="reveal-cta" href="app#overview" data-enter>See the Overview →</a>
-            </article>
-            <article class="cap-panel" role="tabpanel" id="cap-1" aria-labelledby="tab-1">
-              <h3>Find the job that is holding everyone up.</h3>
-              <p>Active jobs ranked by CPU, with the ones stuck in MSGW or LCKW flagged next to their subsystem and user.</p>
-              <table class="cv cv-table"><thead><tr><th>Job</th><th>User</th><th>Status</th><th>CPU</th></tr></thead><tbody><tr><td>ORDIMPORT</td><td>BATCHUSR</td><td>RUN</td><td>23.4%</td></tr><tr class="hl"><td>INVSYNC</td><td>BATCHUSR</td><td><span class="tag warn">MSGW</span></td><td>0.0%</td></tr><tr><td>NIGHTLYGL</td><td>FINOPS</td><td>RUN</td><td>12.6%</td></tr><tr><td>QZDASOINIT</td><td>QUSER</td><td>TIMW</td><td>3.1%</td></tr></tbody></table>
-              <a class="reveal-cta" href="app#jobs" data-enter>Open Active jobs →</a>
-            </article>
-            <article class="cap-panel" role="tabpanel" id="cap-2" aria-labelledby="tab-2">
-              <h3>Answer QSYSOPR before the batch stalls.</h3>
-              <p>Inquiry messages waiting for a reply rise to the top, with the job that sent them and how long it has waited.</p>
-              <div class="cv cv-msgs"><div class="crit"><b>CPA5305</b><span>Record not added. Member INVTRN is full.</span><em>23 min</em></div><div class="crit"><b>CPA3394</b><span>Load form type *STD device PRT01 writer PRT01.</span><em>7 min</em></div><div><b>CPF1124</b><span>Job ORDIMPORT started in subsystem ORDERS.</span><em>info</em></div></div>
-              <a class="reveal-cta" href="app#messages" data-enter>Open Operator messages →</a>
-            </article>
-            <article class="cap-panel" role="tabpanel" id="cap-3" aria-labelledby="tab-3">
-              <h3>Order disk months ahead, not the night it fills.</h3>
-              <p>The system ASP, disk units and temporary storage, with the growth drawn out and a forecast of when it crosses your threshold.</p>
-              <div class="cv cv-forecast"><div class="fc-bar" style="--w:80.6%"><span class="fc-mark" style="--at:90%">90%</span></div><div class="fc-row"><span>Today <b>80.6%</b></span><span>Growing <b>0.10 points a day</b></span><span>Crosses 90% <b>in about 3 months</b></span></div></div>
-              <a class="reveal-cta" href="app#capacity" data-enter>Open Capacity →</a>
-            </article>
-            <article class="cap-panel" role="tabpanel" id="cap-4" aria-labelledby="tab-4">
-              <h3>Every alert comes with what to do next.</h3>
-              <p>Ten IBM i rules, each with a runbook written for the operator on shift. Acknowledge, assign, resolve or silence, with a searchable history.</p>
-              <div class="cv cv-alert"><div class="al-head"><span class="sev crit">!</span><b>Inquiry message waiting</b><em>Firing for 23 min</em></div><ol><li>Open the message with WRKMSG QSYSOPR.</li><li>Read the second-level help (F1) before you answer.</li><li>If the reply is routine, add a reply list entry.</li></ol><div class="al-actions"><span>Acknowledge</span><span>Assign</span><span>Resolve</span></div></div>
-              <a class="reveal-cta" href="app#alerts" data-enter>Open Alerts →</a>
-            </article>
-            <article class="cap-panel" role="tabpanel" id="cap-5" aria-labelledby="tab-5">
-              <h3>Know which partition needs you first.</h3>
-              <p>Every PROD, UAT and DR partition on one page, grouped by environment, with a side-by-side compare.</p>
-              <div class="cv cv-fleet"><div><span class="dot crit"></span><b>PROD01</b><em>2 critical</em></div><div><span class="dot warn"></span><b>UAT02</b><em>1 warning</em></div><div><span class="dot ok"></span><b>DR01</b><em>Healthy</em></div><div><span class="dot ok"></span><b>DEV03</b><em>Healthy</em></div></div>
-              <a class="reveal-cta" href="app#systems" data-enter>Open Systems →</a>
-            </article>
-            <article class="cap-panel" role="tabpanel" id="cap-6" aria-labelledby="tab-6">
-              <h3>Plug into the monitoring you already run.</h3>
-              <p>Thirty metric families on <code>/metrics</code>, ready-made alert rules, Alertmanager routing and a Grafana dashboard.</p>
-              <pre class="cv cv-code"><b># HELP</b> ibmi_cpu_utilization_percent CPU in use.
-ibmi_cpu_utilization_percent 42.1
-ibmi_system_asp_used_percent 80.6
-ibmi_jobs_by_status{status="MSGW"} 2
-ibmi_active_jobs 249</pre>
-              <a class="reveal-cta" href="app#health" data-enter>See the integrations →</a>
-            </article>
-            <article class="cap-panel" role="tabpanel" id="cap-7" aria-labelledby="tab-7">
-              <h3>Answer “how did last week go?” in one click.</h3>
-              <p>Any range of days as an Excel workbook or CSV: a summary per day, then CPU, memory and disk sheets with response time.</p>
-              <div class="cv cv-file"><span class="xl">X</span><div><b>lookout-for-i-PROD01-…-1h.xlsx</b><em>Summary · CPU · Memory · Disk</em></div></div>
-              <a class="reveal-cta" href="app#reports" data-enter>Export a report →</a>
-            </article>
-              </div>
-              <button class="follow" type="button" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M5 11l5 5 5-5"/></svg>Follow scroll</button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- A day on the demo partition, round a 24-hour sonar dial -->
-    <section class="block scrub day" id="day" aria-labelledby="day-title" data-steps="5">
-      <div class="stick">
-        <div class="wrap">
-          <div class="head">
-            <h2 id="day-title">Twenty-four hours, as Lookout for i saw&nbsp;them.</h2>
-            <p>Scroll through yesterday on the demo partition, or pick a moment on the dial. Every number here is the same data the dashboard and the Excel report use.</p>
-          </div>
-          <div class="day-grid">
-            <div class="dial" id="dial">
-              <svg class="dial-art" id="dial-svg" viewBox="-300 -300 600 600" role="img" aria-label="CPU over one day, drawn round a 24-hour dial"></svg>
-              <div class="dial-read" aria-live="polite"><b id="dial-time">00:00</b><span id="day-date"></span></div>
-              <div class="dial-events" id="dial-events" role="tablist" aria-label="Moments in the day"></div>
-            </div>
-            <div class="day-side">
-              <div class="day-stage" id="day-stage">
-                <article class="day-step" data-step="0" role="tabpanel"><h3>Every reading, all day long.</h3><p>Lookout for i reads CPU, jobs, messages and disks from QSYS2 services all day, whether or not anyone is watching. <span id="day-s0"></span></p></article>
-                <article class="day-step" data-step="1" role="tabpanel"><h3>The nightly batch window.</h3><p><span id="day-s1">CPU climbs while the overnight jobs run</span>, then settles before the office opens.</p></article>
-                <article class="day-step" data-step="2" role="tabpanel"><h3>A job stops on a message.</h3><p><span id="day-s2">A batch job waits on QSYSOPR</span>. Lookout for i holds the alert for five minutes, then names the job, links straight to it, and lists the steps to clear it.</p></article>
-                <article class="day-step" data-step="3" role="tabpanel"><h3>Storage, trending.</h3><p><span id="day-s3">The system ASP</span>. Lookout for i forecasts when it will cross 90%, long before it gets there.</p></article>
-                <article class="day-step" data-step="4" role="tabpanel"><h3>And the whole day, in Excel.</h3><p>Pick any range, and Lookout for i writes it out: a summary per day, then CPU, memory and disk sheets with their charts. <a href="app#reports" data-enter>Export a report</a></p></article>
-              </div>
-              <div class="facts"><p><b id="day-readings">288</b>readings that day</p><p><b>92 days</b>in one Excel report</p></div>
-              <button class="follow" type="button" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M5 11l5 5 5-5"/></svg>Follow scroll</button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Features: six operator checks, linked like contacts on a sonar plot -->
-    <section class="block" id="features" aria-labelledby="features-title">
+    <!-- Detection: what it watches. Eight cards, each with a small reading in the dashboard's own words. -->
+    <section class="block" id="capabilities" aria-labelledby="caps-title">
       <div class="wrap">
         <div class="head">
-          <h2 id="features-title">Everything an operator checks, without a 5250&nbsp;session.</h2>
-          <p>The same information you would look up by hand, read every few seconds. You only hear about what needs you.</p>
+          <p class="kicker">What it watches</p>
+          <h2 id="caps-title">Eight things an operator checks, on one&nbsp;page.</h2>
+          <p>Each is read from the IBM&nbsp;i's own SQL services every few seconds and turned into the next step: who to call, what to answer, when to order disk.</p>
         </div>
-        <div class="net" id="net">
-          <svg class="net-art" id="net-svg" aria-hidden="true"></svg>
-          <article class="pt" style="--x:4%;--y:14%" data-links="1:v 5:v"><i></i><h3>Triage first, on one screen</h3><p>Resource health beside what is blocked on a person, each with a link to where you fix it.</p></article>
-          <article class="pt" style="--x:36%;--y:2%" data-links="2:v 3:u"><i></i><h3>Quiet until it matters</h3><p>Every rule waits out its duration before it fires; when the IBM i is unreachable, the rest are held back.</p></article>
-          <article class="pt key" style="--x:56%;--y:38%" data-links="4:v"><i></i><h3>Read-only by design</h3><p>Only SELECT against QSYS2 services. The monitor profile needs *JOBCTL, never *ALLOBJ.</p></article>
-          <article class="pt" style="--x:74%;--y:6%" data-links=""><i></i><h3>Runs where you do</h3><p>A laptop, one office server with Docker Compose, or Kubernetes with Helm and Argo CD.</p><pre><b>npm start</b>
-<b>docker compose -f compose.office.yml up -d</b></pre></article>
-          <article class="pt" style="--x:72%;--y:72%" data-links=""><i></i><h3>Light, dark, and on your phone</h3><p>The dashboard follows your system appearance; the sidebar folds into an icon rail.</p></article>
-          <article class="pt" style="--x:22%;--y:70%" data-links=""><i></i><h3>Every alert has a runbook</h3><p>Ten IBM i rules, each with the steps to clear it, written for the operator on shift.</p></article>
+        <div class="caps">
+          <article class="cap"><p class="k">System health</p><h3>Tell a busy system from a broken one.</h3><p>CPU, main storage, the system ASP and active jobs, side by side.</p>
+            <div class="snip"><div class="kv"><span>CPU</span><b>42.1%</b></div><div class="kv"><span>System ASP</span><b class="warn">80.6%</b></div><div class="kv"><span>Active jobs</span><b>251</b></div></div>
+            <a class="more" href="app#overview" data-enter>Overview</a></article>
+          <article class="cap"><p class="k">Jobs</p><h3>Find the job holding everyone up.</h3><p>Active jobs ranked by CPU, with MSGW and LCKW flagged.</p>
+            <div class="snip"><div class="kv"><b>ORDIMPORT</b><span>RUN · 23.4%</span></div><div class="kv"><b>INVSYNC</b><span class="tag crit">MSGW</span></div><div class="kv"><b>NIGHTLYGL</b><span>RUN · 12.6%</span></div></div>
+            <a class="more" href="app#jobs" data-enter>Active jobs</a></article>
+          <article class="cap"><p class="k">Operator messages</p><h3>Answer QSYSOPR before the batch stalls.</h3><p>Inquiries waiting on a reply, with the job that sent them.</p>
+            <div class="snip"><div class="kv"><b>CPA5305</b><span>23 min</span></div><div class="line">Member INVTRN is full. (C I)</div><div class="kv"><b>CPA3394</b><span>7 min</span></div></div>
+            <a class="more" href="app#messages" data-enter>Operator messages</a></article>
+          <article class="cap"><p class="k">Storage</p><h3>Order disk months ahead.</h3><p>The system ASP's growth, with a forecast of when it crosses 90%.</p>
+            <div class="snip"><div class="kv"><span>System ASP</span><b>80.6%</b></div><div class="gauge" role="img" aria-label="80.6% used, threshold at 90%"><i style="--w:80.6%"></i><s style="--at:90%"></s></div><div class="kv"><span>Crosses 90%</span><b>≈ 3 months</b></div></div>
+            <a class="more" href="app#capacity" data-enter>Storage and capacity</a></article>
+          <article class="cap"><p class="k">Alerts</p><h3>Every alert says what to do next.</h3><p>Ten IBM&nbsp;i rules, each with a runbook for the operator on shift.</p>
+            <div class="snip"><div class="kv"><b>Inquiry waiting</b><span class="tag crit">Critical</span></div><div class="line">1. WRKMSG QSYSOPR</div><div class="line">2. Read the F1 help, then reply</div></div>
+            <a class="more" href="app#alerts" data-enter>Alerts</a></article>
+          <article class="cap"><p class="k">Fleet</p><h3>Know which partition needs you first.</h3><p>PROD, UAT and DR partitions on one page, worst first.</p>
+            <div class="snip"><div class="kv"><b>PROD01</b><span class="tag crit">2 critical</span></div><div class="kv"><b>UAT02</b><span class="tag warn">1 warning</span></div><div class="kv"><b>DR01</b><span class="tag ok">Healthy</span></div></div>
+            <a class="more" href="app#systems" data-enter>Systems</a></article>
+          <article class="cap"><p class="k">Prometheus &amp; Grafana</p><h3>Plugs into the monitoring you run.</h3><p>30+ metric families on <code>/metrics</code>, alert rules and a Grafana dashboard.</p>
+            <div class="snip metrics"><div class="line"><b>ibmi_system_asp_used_percent</b> 80.6</div><div class="line"><b>ibmi_active_jobs</b> 251</div><div class="line"><b>ibmi_jobs_by_status</b>{status="MSGW"} 2</div></div>
+            <a class="more" href="app#health" data-enter>Collector health</a></article>
+          <article class="cap"><p class="k">Reports</p><h3>“How did last week go?” in one click.</h3><p>Any range of days as Excel or CSV, with a chart on every sheet.</p>
+            <div class="snip"><div class="line"><b>lookout-for-i-PROD01-….xlsx</b></div><div class="line">Summary · CPU · Memory · Disk</div></div>
+            <a class="more" href="app#reports" data-enter>Reports</a></article>
         </div>
       </div>
     </section>
 
-    <!-- Reports: the workbook, already written -->
+    <!-- Investigation: the real dashboard, on demo data -->
+    <section class="block preview" id="product" aria-labelledby="product-title">
+      <div class="wrap">
+        <div class="head">
+          <p class="kicker">The dashboard</p>
+          <h2 id="product-title">Everything above, on one screen.</h2>
+          <p>The Overview: CPU, the system ASP and active jobs on top, then what needs a person, the busiest jobs, and subsystems and job queues.</p>
+        </div>
+        <figure class="shot">
+          <div class="shot-bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="mono">lookout-one-pi.vercel.app/app</span><span class="demo-tag"><i></i>Demo data · simulated partition</span></div>
+          <a href="app#overview" data-enter class="shot-link"><picture><source media="(max-width: 760px)" srcset="img/dashboard-overview-phone.webp 640w, img/dashboard-overview-phone@2x.webp 1280w" sizes="calc(100vw - 48px)" width="1280" height="1000"><img src="img/dashboard-overview.webp" srcset="img/dashboard-overview-720.webp 720w, img/dashboard-overview.webp 1440w, img/dashboard-overview@2x.webp 2880w" sizes="(min-width: 1248px) 1200px, calc(100vw - 48px)" width="1440" height="900" loading="lazy" decoding="async" alt="The Lookout for i Overview on demo data: CPU 39.8%, system ASP 80.6%, 251 active jobs, two inquiry messages waiting, a held job queue, the busiest jobs, and subsystems and job queues."></picture></a>
+          <figcaption>A screenshot of the live demo. Nothing here is mocked up; open it and click around.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- Reporting, part one: what happened yesterday -->
+    <section class="block" id="day" aria-labelledby="day-title">
+      <div class="wrap">
+        <div class="head">
+          <p class="kicker">History</p>
+          <h2 id="day-title">Yesterday on PROD01.</h2>
+          <p>Not just what is happening now. Lookout for i keeps the last 24 hours itself, and weeks of them when Prometheus is connected, so you can see what happened and when. Below: the demo partition's yesterday, the same data the dashboard and the Excel report use.</p>
+        </div>
+        <div class="tl">
+          <div class="tl-head"><span><b id="day-date">Yesterday</b> · CPU, every 15 minutes</span><span class="past-tag">Past · resolved</span></div>
+          <div class="tl-plot"><svg class="tl-chart" id="tl-chart" viewBox="0 0 1000 200" preserveAspectRatio="none" role="img" aria-labelledby="tl-desc"><desc id="tl-desc">CPU over yesterday, with the moments listed below marked on it.</desc></svg>
+          <div class="tl-marks" id="tl-marks" aria-hidden="true"></div></div>
+          <div class="tl-axis" aria-hidden="true"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>
+        </div>
+        <ol class="events" id="events"></ol>
+      </div>
+    </section>
+
+    <!-- Reporting, part two: the workbook -->
     <section class="block reports" id="reports" aria-labelledby="reports-title">
       <div class="wrap reports-grid">
         <div class="reports-copy">
+          <p class="kicker">Reports</p>
           <h2 id="reports-title">The weekly review, already&nbsp;written.</h2>
-          <p>Choose a range and export. You get a summary per day, then CPU, memory and disk sheets with response time, each with its own chart. Or a CSV, if that is what your tools want.</p>
-          <ul class="ticks"><li>Average, Wavg and Peak per day, as Excel formulas</li><li>Machine pool under 10 faults a second, user pool maximum</li><li>Whole days in your time zone, daylight saving included</li></ul>
+          <p>Choose a range of days and export. You get a summary per day, then CPU, memory and disk sheets with response time, each with its own chart. Or a CSV, if that is what your tools want.</p>
+          <ul class="ticks"><li>Average, Wavg and Peak per day, as Excel formulas</li><li>Machine pool under 10 faults a second, user pool maximum</li><li>Whole days in your time zone, daylight saving included</li><li>Excel workbook or CSV</li></ul>
           <a class="btn pill primary" href="app#reports" data-enter>Try the export <svg class="ic" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h11M11 5.5 15.5 10 11 14.5"/></svg></a>
         </div>
-        <div class="sheet" id="sheet" aria-hidden="true">
-          <div class="sheet-bar"><span id="sheet-name">lookout-for-i-PROD01.xlsx</span></div>
-          <table class="sheet-table" id="sheet-table"></table>
-          <svg class="sheet-chart" id="sheet-svg" viewBox="0 0 560 150" preserveAspectRatio="none"></svg>
-          <div class="sheet-tabs"><span class="on">Summary</span><span>CPU</span><span>Memory</span><span>Disk</span></div>
-        </div>
+        <figure class="sheet" id="sheet">
+          <div class="sheet-bar"><span class="xl" aria-hidden="true">X</span><span id="sheet-name">lookout-for-i-PROD01.xlsx</span></div>
+          <table class="sheet-table" id="sheet-table"><caption class="sr">CPU utilization summary per day, from the demo partition</caption></table>
+          <svg class="sheet-chart" id="sheet-svg" viewBox="0 0 560 140" preserveAspectRatio="none" aria-hidden="true"></svg>
+          <div class="sheet-legend" aria-hidden="true"><span><i class="avg"></i>Average</span><span><i class="pk"></i>Peak</span><span><i class="hot"></i>Peak over 85%</span></div>
+          <div class="sheet-tabs" aria-hidden="true"><span class="on">Summary</span><span>CPU</span><span>Memory</span><span>Disk</span></div>
+          <figcaption class="sr">The summary sheet of an exported report, built from the demo partition's last week.</figcaption>
+        </figure>
       </div>
     </section>
 
-    <!-- How it works: a reading travels one way -->
+    <!-- How it works, and what it may touch -->
     <section class="block arch" id="architecture" aria-labelledby="arch-title">
       <div class="wrap">
         <div class="head">
-          <h2 id="arch-title">One direction, read‑only the whole&nbsp;way.</h2>
-          <p>How a reading gets from the IBM i to your screen, and why it can never change anything on the way.</p>
+          <p class="kicker">How it works</p>
+          <h2 id="arch-title">One direction, read&#8209;only the whole&nbsp;way.</h2>
+          <p>A reading travels from the IBM&nbsp;i to your screen. Lookout for i never writes to the IBM&nbsp;i.</p>
         </div>
-        <div class="flow" id="flow">
-          <svg class="flow-art" viewBox="0 0 1200 160" preserveAspectRatio="none" aria-hidden="true">
-            <path id="flow-path" class="flow-line" d="M150 80 C 270 0, 330 160, 450 80 S 630 0, 750 80 S 930 160, 1050 80"/>
-            <path class="flow-lit" d="M150 80 C 270 0, 330 160, 450 80 S 630 0, 750 80 S 930 160, 1050 80"/>
-            <circle class="flow-ping" r="5"/>
-          </svg>
-          <ol class="flow-nodes">
-            <li><i></i><h3>IBM i</h3><p>Its own QSYS2 SQL services expose jobs, messages, storage and subsystems.</p><div class="tags"><span>QSYS2</span><span>V7R4+</span></div></li>
-            <li><i></i><h3>ODBC</h3><p>IBM i Access ODBC runs only SELECT. A monitor profile with *JOBCTL is enough.</p><div class="tags"><span>SELECT only</span><span>*JOBCTL</span></div></li>
-            <li class="key"><i></i><h3>Lookout for i</h3><p>A small Node.js service collects on an interval, checks every rule, keeps a day of history and builds reports.</p><div class="tags"><span>Collector</span><span>Rules</span><span>History</span></div></li>
-            <li><i></i><h3>You</h3><p>The live dashboard with sign-in and HTTPS, <code>/metrics</code> for Prometheus and Grafana, Alertmanager, Excel and CSV.</p></li>
-          </ol>
-        </div>
-        <ol class="steps">
-          <li><b>Connect</b>Create a monitor profile with *JOBCTL and give Lookout for i the host name.</li>
-          <li><b>Watch</b>It reads jobs, messages, storage and subsystems every few seconds and checks every rule.</li>
-          <li><b>Share</b>Point Prometheus and Grafana at it, and send an Excel report to whoever asks.</li>
+        <ol class="pipe">
+          <li><span class="n">01</span><h3>IBM&nbsp;i</h3><p>Its own SQL services in QSYS2 expose jobs, messages, storage, subsystems and job queues.</p><p class="chip-row"><span class="chip">QSYS2</span><span class="chip">SYSIBMADM</span></p></li>
+          <li><span class="n">02</span><h3>ODBC</h3><p>IBM&nbsp;i Access ODBC. Every query Lookout for i sends is a <code>SELECT</code>.</p><p class="chip-row"><span class="chip">SELECT only</span></p></li>
+          <li class="key"><span class="n">03</span><h3>Lookout for i</h3><p>A small Node.js service: collects on an interval, checks every rule, keeps the last 24 hours and builds reports.</p><p class="chip-row"><span class="chip">Collector</span><span class="chip">Rules</span><span class="chip">History</span></p></li>
+          <li><span class="n">04</span><h3>You</h3><p>The dashboard with sign-in and roles, <code>/metrics</code> for Prometheus and Grafana, Alertmanager routing, Excel and CSV.</p><p class="chip-row"><span class="chip">Dashboard</span><span class="chip">Prometheus</span><span class="chip">Grafana</span></p></li>
         </ol>
+        <div class="trust">
+          <div><h3>A small IBM&nbsp;i profile</h3><p><code>*JOBCTL</code> special authority to see every active job, and <code>*USE</code> on the QSYSOPR message queue. It does not need <code>*ALLOBJ</code> and should not have it.</p></div>
+          <div><h3>Quiet until it matters</h3><p>Every rule waits out its duration before it fires. With Alertmanager, the other alerts are held back while the IBM&nbsp;i is unreachable.</p></div>
+          <div><h3>Runs where you do</h3><p>A laptop with <code>npm start</code>, one office server with Docker Compose, or Kubernetes with the Helm chart.</p></div>
+        </div>
       </div>
     </section>
 
-    <section class="closing" id="closing">
-      <div class="pings" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <section class="closing" id="closing" aria-labelledby="closing-title">
       <div class="wrap">
-        <svg class="eye" viewBox="0 0 512 512" aria-hidden="true"><defs><mask id="close-bars" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><g fill="#fff"><rect y="117" width="512" height="22"/><rect y="149" width="512" height="22"/><rect y="181" width="512" height="22"/><rect y="213" width="512" height="22"/><rect y="245" width="512" height="22"/><rect y="277" width="512" height="22"/><rect y="309" width="512" height="22"/><rect y="341" width="512" height="22"/><rect y="373" width="512" height="22"/></g><circle cx="294" cy="218" r="26" fill="#000"/></mask></defs><g class="blink"><g mask="url(#close-bars)" fill="currentColor"><path d="M32 256 Q256 8 480 256 Q256 504 32 256 Z" fill="none" stroke="currentColor" stroke-width="34" stroke-linejoin="round"/><circle cx="256" cy="256" r="94"/></g></g></svg>
-        <h2>Keep an eye on your IBM&nbsp;i.</h2>
-        <p>The demo shows a simulated partition. Point Lookout for i at your own IBM i to see it live.</p>
-        <div class="ctas"><a class="btn pill primary large" href="app" data-enter>Open the live demo <svg class="ic" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h11M11 5.5 15.5 10 11 14.5"/></svg></a></div>
+        <div class="closing-box">
+          <h2 id="closing-title">Keep an eye on your IBM&nbsp;i.</h2>
+          <p>The demo runs on a simulated partition. Point Lookout for i at your own IBM&nbsp;i to see it live.</p>
+          <div class="ctas"><a class="btn pill primary large" href="app" data-enter>Explore the live demo <svg class="ic" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h11M11 5.5 15.5 10 11 14.5"/></svg></a><a class="btn pill ghost large" href="https://github.com/kronjuvel1/lookout">View on GitHub</a></div>
+        </div>
       </div>
     </section>
   </main>
@@ -251,8 +188,6 @@ ibmi_active_jobs 249</pre>
   </footer>
   <script src="vendor/gsap/gsap.min.js" defer></script>
   <script src="vendor/gsap/ScrollTrigger.min.js" defer></script>
-  <script src="vendor/gsap/SplitText.min.js" defer></script>
-  <script src="vendor/gsap/DrawSVGPlugin.min.js" defer></script>
-  <script type="module" src="js/landing.js"></script>
+    <script type="module" src="js/landing.js"></script>
 </body>
 </html>
