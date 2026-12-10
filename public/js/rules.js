@@ -1,5 +1,5 @@
 // Alert rules. The same rules exist as Prometheus rules in ops/prometheus/rules/lookout.rules.yml,
-// so Eye for i can alert on its own (standalone or demo) and Prometheus can alert in the full stack.
+// so Lookout for i can alert on its own (standalone or demo) and Prometheus can alert in the full stack.
 // Each rule returns zero or more matches; a match that holds for `forMs` starts firing.
 
 const MIN = 60e3;
@@ -12,7 +12,7 @@ export const RULES = [
   {
     name: 'IBMiDown', severity: 'critical', forMs: 30e3, when: 'down',
     expr: 'ibmi_up == 0',
-    match: ({ up }) => one(!up, { summary: 'Eye for i cannot read from the IBM i. Everything on screen is the last good data.' }),
+    match: ({ up }) => one(!up, { summary: 'Lookout for i cannot read from the IBM i. Everything on screen is the last good data.' }),
   },
   {
     name: 'IBMiInquiryWaiting', severity: 'critical', forMs: 2 * MIN,
@@ -84,7 +84,7 @@ export const RULES = [
 
 // Short runbooks shown when an alert is opened. The README has the long versions.
 export const RUNBOOKS = {
-  IBMiDown: ['Check that the IBM i is up and reachable from the Eye for i host (ping, port 8471).', 'Check the monitor user profile is enabled and its password has not expired.', 'Read the Eye for i log for the ODBC error text.'],
+  IBMiDown: ['Check that the IBM i is up and reachable from the Lookout for i host (ping, port 8471).', 'Check the monitor user profile is enabled and its password has not expired.', 'Read the Lookout for i log for the ODBC error text.'],
   IBMiInquiryWaiting: ['Open the message with WRKMSG QSYSOPR, or in Navigator for i.', 'Read the second-level help (F1) before you answer.', 'If the reply is routine, consider a reply list entry (WRKRPYLE).'],
   IBMiJobInMSGW: ['Find the job with WRKACTJOB and press 7 to see the message.', 'Answer the message, or end the job if it cannot recover.', 'Fix the cause in the program so the next run does not stop.'],
   IBMiHighCPU: ['Sort Active jobs by CPU and find the jobs at the top.', 'Check whether a batch window or a runaway query explains it.', 'Lower the job priority (CHGJOB RUNPTY) or hold the job if it is hurting users.'],

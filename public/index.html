@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#08090d">
-  <title>Eye for i · Observability for IBM i</title>
-  <meta name="description" content="Eye for i turns IBM i readings into decisions: which job is stuck, who needs to answer QSYSOPR, and when storage runs out. Read-only, open source, with Prometheus, Grafana and Excel reports.">
+  <title>Lookout for i · Observability for IBM i</title>
+  <meta name="description" content="Lookout for i turns IBM i readings into decisions: which job is stuck, who needs to answer QSYSOPR, and when storage runs out. Read-only, open source, with Prometheus, Grafana and Excel reports.">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Eye for i · Observability for IBM i">
+  <meta property="og:title" content="Lookout for i · Observability for IBM i">
   <meta property="og:description" content="Observability for IBM i. Live jobs, messages, storage and alerts, with Prometheus, Grafana and Excel reports.">
   <meta property="og:image" content="https://lookout-one-pi.vercel.app/img/og.png">
   <meta property="og:url" content="https://lookout-one-pi.vercel.app/">
@@ -25,7 +25,7 @@
   <a class="skip-link" href="#main">Skip to content</a>
   <header class="top" id="top">
     <div class="wrap top-row">
-      <a class="wordmark" href="./"><img class="mark" src="img/logo.svg" alt="" width="30" height="30"><span>Eye for i</span></a>
+      <a class="wordmark" href="./"><img class="mark" src="img/logo.svg" alt="" width="30" height="30"><span>Lookout for i</span></a>
       <nav aria-label="Sections"><a href="#capabilities">Capabilities</a><a href="#day">A day</a><a href="#features">Features</a><a href="#reports">Reports</a><a href="#architecture">How it works</a></nav>
       <div class="top-actions">
         <a class="link-quiet" href="https://github.com/kronjuvel1/lookout">GitHub</a>
@@ -49,7 +49,7 @@
           </defs>
           <g class="blink"><g mask="url(#hero-bars)" fill="currentColor"><path d="M32 256 Q256 8 480 256 Q256 504 32 256 Z" fill="none" stroke="currentColor" stroke-width="34" stroke-linejoin="round"/><circle cx="256" cy="256" r="94"/></g></g>
         </svg>
-        <h1 id="hero-title" aria-label="Eye for i"><span class="title-ink" aria-hidden="true">Eye for <span class="i">&#x131;<span class="tittle"></span></span></span></h1>
+        <h1 id="hero-title" aria-label="Lookout for i"><span class="title-ink" aria-hidden="true">Lookout for <span class="i">&#x131;<span class="tittle"></span></span></span></h1>
         <p class="rotator">
           <span class="sr">Know the moment a job stops on a message, the system ASP starts to fill, an operator needs to reply, the nightly batch runs long, or a subsystem goes down.</span>
           <span aria-hidden="true">Know the moment <span class="rot-box" id="rot-box"><span class="rot-word" id="rot-word">a job stops on a message.</span></span></span>
@@ -136,7 +136,7 @@ ibmi_active_jobs 249</pre>
             <article class="cap-panel" role="tabpanel" id="cap-7" aria-labelledby="tab-7">
               <h3>Answer “how did last week go?” in one click.</h3>
               <p>Any range of days as an Excel workbook or CSV: an overview, a sheet per day with its own charts, and every interval.</p>
-              <div class="cv cv-file"><span class="xl">X</span><div><b>eye-for-i-PROD01-…-1h.xlsx</b><em>Overview · 7 day sheets · All data</em></div></div>
+              <div class="cv cv-file"><span class="xl">X</span><div><b>lookout-for-i-PROD01-…-1h.xlsx</b><em>Overview · 7 day sheets · All data</em></div></div>
               <a class="reveal-cta" href="app#reports" data-enter>Export a report →</a>
             </article>
           </div>
@@ -148,7 +148,7 @@ ibmi_active_jobs 249</pre>
     <section class="block day" id="day" aria-labelledby="day-title">
       <div class="wrap">
         <div class="head">
-          <h2 id="day-title">Twenty-four hours, as Eye for i saw&nbsp;them.</h2>
+          <h2 id="day-title">Twenty-four hours, as Lookout for i saw&nbsp;them.</h2>
           <p>Scroll through yesterday on the demo partition. Every number here is the same data the dashboard and the Excel report use.</p>
         </div>
         <div class="day-grid">
@@ -161,22 +161,22 @@ ibmi_active_jobs 249</pre>
             <ol class="day-dots" aria-hidden="true"><li></li><li></li><li></li><li></li><li></li></ol>
           </div>
           <div class="day-steps">
-            <article class="day-step" data-step="0"><p class="n">01</p><h3>Every reading, all day long.</h3><p>Eye for i reads CPU, jobs, messages and disks from QSYS2 services all day, whether or not anyone is watching. <span id="day-s0"></span></p></article>
+            <article class="day-step" data-step="0"><p class="n">01</p><h3>Every reading, all day long.</h3><p>Lookout for i reads CPU, jobs, messages and disks from QSYS2 services all day, whether or not anyone is watching. <span id="day-s0"></span></p></article>
             <article class="day-step" data-step="1"><p class="n">02</p><h3>The nightly batch window.</h3><p><span id="day-s1">CPU climbs while the overnight jobs run</span>, then settles before the office opens.</p></article>
-            <article class="day-step" data-step="2"><p class="n">03</p><h3>A job stops on a message.</h3><p><span id="day-s2">A batch job waits on QSYSOPR</span>. Eye for i holds the alert for five minutes, then names the job, links straight to it, and lists the steps to clear it.</p></article>
-            <article class="day-step" data-step="3"><p class="n">04</p><h3>Storage, trending.</h3><p><span id="day-s3">The system ASP</span>. Eye for i forecasts when it will cross 90%, long before it gets there.</p></article>
-            <article class="day-step" data-step="4"><p class="n">05</p><h3>And the whole day, in Excel.</h3><p>Pick any range, and Eye for i writes it out: an overview, a sheet per day with its charts, and every interval. <a href="app#reports" data-enter>Export a report</a></p></article>
+            <article class="day-step" data-step="2"><p class="n">03</p><h3>A job stops on a message.</h3><p><span id="day-s2">A batch job waits on QSYSOPR</span>. Lookout for i holds the alert for five minutes, then names the job, links straight to it, and lists the steps to clear it.</p></article>
+            <article class="day-step" data-step="3"><p class="n">04</p><h3>Storage, trending.</h3><p><span id="day-s3">The system ASP</span>. Lookout for i forecasts when it will cross 90%, long before it gets there.</p></article>
+            <article class="day-step" data-step="4"><p class="n">05</p><h3>And the whole day, in Excel.</h3><p>Pick any range, and Lookout for i writes it out: an overview, a sheet per day with its charts, and every interval. <a href="app#reports" data-enter>Export a report</a></p></article>
           </div>
         </div>
       </div>
     </section>
 
     <!-- Big numbers -->
-    <section class="numbers" aria-label="What Eye for i keeps track of">
+    <section class="numbers" aria-label="What Lookout for i keeps track of">
       <div class="wrap">
         <div class="big"><b data-count="24" data-suffix=" h">24 h</b><p>of history kept in memory, weeks more in Prometheus</p></div>
         <div class="big"><b data-count="92">92</b><p>days in a single Excel report</p></div>
-        <div class="big"><b data-count="99" data-suffix="%">99%</b><p>of readings must succeed: Eye for i holds itself to an SLO</p></div>
+        <div class="big"><b data-count="99" data-suffix="%">99%</b><p>of readings must succeed: Lookout for i holds itself to an SLO</p></div>
       </div>
     </section>
 
@@ -230,7 +230,7 @@ ibmi_active_jobs 249</pre>
           <a class="btn pill primary" href="app#reports" data-enter>Try the export</a>
         </div>
         <div class="sheet" id="sheet" aria-hidden="true">
-          <div class="sheet-bar"><i></i><i></i><i></i><span id="sheet-name">eye-for-i-PROD01-2026-11-24-to-2026-11-30-1h.xlsx</span></div>
+          <div class="sheet-bar"><i></i><i></i><i></i><span id="sheet-name">lookout-for-i-PROD01-2026-11-24-to-2026-11-30-1h.xlsx</span></div>
           <div class="sheet-body">
             <table class="sheet-table" id="sheet-table"></table>
             <div class="sheet-chart"><p>CPU utilization</p><svg id="sheet-svg" viewBox="0 0 220 120" preserveAspectRatio="none"></svg></div>
@@ -257,7 +257,7 @@ ibmi_active_jobs 249</pre>
           </div>
           <div class="arch-col">
             <p class="arch-stage">Engine</p>
-            <div class="arch-node"><h3>Eye for i engine</h3><p>A small Node.js service collects on an interval, checks every rule, keeps a day of history and builds reports.</p><div class="an-tags"><span>Collector</span><span>Rules</span><span>History</span></div></div>
+            <div class="arch-node"><h3>Lookout for i engine</h3><p>A small Node.js service collects on an interval, checks every rule, keeps a day of history and builds reports.</p><div class="an-tags"><span>Collector</span><span>Rules</span><span>History</span></div></div>
           </div>
           <div class="arch-col">
             <p class="arch-stage">Where it goes</p>
@@ -267,7 +267,7 @@ ibmi_active_jobs 249</pre>
           </div>
         </div>
         <div class="steps" id="steps">
-          <article class="step"><p class="n">1</p><h3>Connect</h3><p>Create a monitor profile with *JOBCTL and give Eye for i the host name.</p></article>
+          <article class="step"><p class="n">1</p><h3>Connect</h3><p>Create a monitor profile with *JOBCTL and give Lookout for i the host name.</p></article>
           <article class="step"><p class="n">2</p><h3>Watch</h3><p>It reads jobs, messages, storage and subsystems every few seconds and checks every rule.</p></article>
           <article class="step"><p class="n">3</p><h3>Share</h3><p>Point Prometheus and Grafana at it, and send an Excel report to whoever asks.</p></article>
         </div>
@@ -279,7 +279,7 @@ ibmi_active_jobs 249</pre>
       <div class="wrap">
         <div class="closing-icon"><img src="img/logo.svg" alt="" width="96" height="96"></div>
         <h2>Keep an eye on your IBM&nbsp;i.</h2>
-        <p>The demo shows a simulated partition. Point Eye for i at your own IBM i to see it live.</p>
+        <p>The demo shows a simulated partition. Point Lookout for i at your own IBM i to see it live.</p>
         <div class="ctas"><a class="btn pill primary large" href="app" data-enter>Open the live demo <svg class="ic" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h11M11 5.5 15.5 10 11 14.5"/></svg></a></div>
       </div>
     </section>
@@ -287,8 +287,8 @@ ibmi_active_jobs 249</pre>
 
   <footer>
     <div class="wrap">
-      <a class="wordmark" href="./"><img src="img/logo.svg" alt="" width="24" height="24"><span>Eye for i</span></a>
-      <p class="grow">Open source under the MIT license. Made by Roberto Santos. IBM i is a trademark of International Business Machines Corporation; Eye for i is not affiliated with or endorsed by IBM. Animation by GSAP. Inter typeface under the SIL Open Font License.</p>
+      <a class="wordmark" href="./"><img src="img/logo.svg" alt="" width="24" height="24"><span>Lookout for i</span></a>
+      <p class="grow">Open source under the MIT license. Made by Roberto Santos. IBM i is a trademark of International Business Machines Corporation; Lookout for i is not affiliated with or endorsed by IBM. Animation by GSAP. Inter typeface under the SIL Open Font License.</p>
       <p><a href="https://github.com/kronjuvel1/lookout">Source on GitHub</a></p>
     </div>
   </footer>

@@ -1,4 +1,4 @@
-// Eye for i server.
+// Lookout for i server.
 // - Collects from IBM i on a fixed interval, whether or not anyone is watching.
 // - Serves the dashboard, a JSON API, Prometheus metrics and Kubernetes-style health probes.
 // No framework. The only optional dependency is the `odbc` package (live mode).
@@ -47,7 +47,7 @@ try {
     let secret = env.SESSION_SECRET;
     if (!secret || secret.length < 32) {
       secret = randomBytes(32).toString('hex');
-      log.warn('SESSION_SECRET is not set (or shorter than 32 characters); everyone is signed out when Eye for i restarts');
+      log.warn('SESSION_SECRET is not set (or shorter than 32 characters); everyone is signed out when Lookout for i restarts');
     }
     auth = createAuth({ users, secret, ttlMs: Number(env.SESSION_HOURS || 12) * 3600e3 });
   }
@@ -143,7 +143,7 @@ const admins = new Set((env.LOOKOUT_ADMINS || '').split(',').map((x) => x.trim()
 // once LOOKOUT_ADMINS is set, everyone else is a read-only viewer.
 const roleOf = (u) => (!u ? null : (!admins.size || admins.has(u)) ? 'admin' : 'viewer');
 const audit = createAuditLog({ file: env.LOOKOUT_AUDIT_FILE || null, log });
-audit.record({ action: 'server.start', detail: `Eye for i ${version} started` });
+audit.record({ action: 'server.start', detail: `Lookout for i ${version} started` });
 const schedules = createScheduleStore({ file: env.LOOKOUT_SCHEDULES_FILE || null, log });
 const REPORT_DIR = env.LOOKOUT_REPORT_DIR || null;
 // Generate any due scheduled reports. Cheap to scan each cycle; isDue gates by cadence so a
@@ -381,7 +381,7 @@ const server = createServer(async (req, res) => {
       return json(res, 200, engine.series(RANGES[range]));
     }
     case '/api/incidents': {
-      // Eye for i's own incident workflow state. This never touches the IBM i.
+      // Lookout for i's own incident workflow state. This never touches the IBM i.
       if (isPost) {
         if (auth && roleOf(user) !== 'admin') return json(res, 403, { error: 'Read-only access: incident changes need an administrator.' });
         let body;

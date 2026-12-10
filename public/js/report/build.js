@@ -1,4 +1,4 @@
-// Eye for i performance reports: an Excel workbook (Summary, CPU, Memory, Disk)
+// Lookout for i performance reports: an Excel workbook (Summary, CPU, Memory, Disk)
 // or a CSV file, from interval rows made by series.js.
 import { Workbook, rangeRef, sheetRef, cellRef, colName } from './xlsx.js';
 import { METRICS, INTERVALS, byDay, wall, excelSerial, intervals } from './series.js';
@@ -17,9 +17,9 @@ export const intervalLabel = (ms) => INTERVALS.find((i) => i.ms === ms)?.label |
 // The dashboard's palette: near-black ink, cool grays, hairlines, and the brand blue for links and the main measure.
 const COLORS = { ink: '16181D', ink2: '5B6170', ink3: '8A8F9A', line: 'E6E8EC', line2: 'CFD3DA', zebra: 'F7F8FA', blue: '3A55E0' };
 const SOURCE_TEXT = {
-  demo: 'Demo data, simulated by Eye for i',
-  prometheus: 'Prometheus (the history Eye for i exports on /metrics)',
-  memory: 'Eye for i’s own in-memory history (last 24 hours)',
+  demo: 'Demo data, simulated by Lookout for i',
+  prometheus: 'Prometheus (the history Lookout for i exports on /metrics)',
+  memory: 'Lookout for i’s own in-memory history (last 24 hours)',
 };
 
 const avg = (xs) => { const v = xs.filter((x) => x != null && Number.isFinite(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
@@ -89,7 +89,7 @@ export function buildWorkbook(opts) {
   const first = days[0].w, last = days.at(-1).w;
   const wb = new Workbook({
     title: `${system.name || 'IBM i'} performance report, ${dayShort(first)} to ${dayShort(last)}`,
-    subject: 'IBM i performance', creator: `Eye for i${version ? ` ${version}` : ''}`, created: new Date(generatedAt),
+    subject: 'IBM i performance', creator: `Lookout for i${version ? ` ${version}` : ''}`, created: new Date(generatedAt),
   });
   defineStyles(wb);
   const summary = wb.addSheet('Summary', { tab: '3F5EF5', gridLines: false });
@@ -261,13 +261,13 @@ export function buildCsv({ rows, tz }) {
   return `﻿${lines.join('\r\n')}\r\n`;
 }
 
-/** A file name like eye-for-i-PROD01-2026-11-24-to-2026-11-30-1h.xlsx */
+/** A file name like lookout-for-i-PROD01-2026-11-24-to-2026-11-30-1h.xlsx */
 export function fileName({ system, rows, tz, stepMs, ext }) {
   const a = wall(rows[0].t, tz), b = wall(rows.at(-1).t, tz);
   const d = (w) => `${w.y}-${pad(w.mo)}-${pad(w.d)}`;
   const step = stepMs % 3600e3 === 0 ? `${stepMs / 3600e3}h` : `${stepMs / 60e3}min`;
   const sys = String(system?.name || 'ibmi').replace(/[^A-Za-z0-9_-]+/g, '');
-  return `eye-for-i-${sys}-${d(a)}${d(a) === d(b) ? '' : `-to-${d(b)}`}-${step}.${ext}`;
+  return `lookout-for-i-${sys}-${d(a)}${d(a) === d(b) ? '' : `-to-${d(b)}`}-${step}.${ext}`;
 }
 
 /** Everything in one call: samples in, { bytes, name, type } out. */

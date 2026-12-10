@@ -1,14 +1,14 @@
 // Incident management, kept entirely separate from the IBM i connection.
 //
-// Eye for i's rule engine decides when a condition is *firing*; this layer tracks what a
+// Lookout for i's rule engine decides when a condition is *firing*; this layer tracks what a
 // person does about it — acknowledge, assign, add notes, resolve, or silence for a
 // maintenance window. None of it ever runs a command against the IBM i: acknowledging an
-// alert only writes to Eye for i's own store.
+// alert only writes to Lookout for i's own store.
 //
 // The firing/resolved facts come from each snapshot. The human state (the "overlay") and a
 // capped archive of past incidents are what we persist, so history survives a reload even
 // though the engine only keeps a rolling day. Two backends persist that state: the browser's
-// localStorage on the static demo, and the Eye for i server's API in a real deployment.
+// localStorage on the static demo, and the Lookout for i server's API in a real deployment.
 
 const ARCHIVE_CAP = 300;
 const now = () => Date.now();
@@ -40,7 +40,7 @@ function localBackend(storageKey = 'lookout:incidents') {
   };
 }
 
-/** Server persistence: the overlay and archive live in a file behind the Eye for i API. */
+/** Server persistence: the overlay and archive live in a file behind the Lookout for i API. */
 function apiBackend(get, post) {
   return {
     async load() { const r = await get('api/incidents').catch(() => null); return { overlay: r?.overlay || {}, archive: r?.archive || [] }; },

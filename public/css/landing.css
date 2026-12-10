@@ -1,4 +1,4 @@
-/* Eye for i landing page. A dark, crafted page: the product itself is the picture, copy says how it helps,
+/* Lookout for i landing page. A dark, crafted page: the product itself is the picture, copy says how it helps,
    colour is flat and used sparingly, and motion is short and soft. The only gradient is the light that follows the cursor across feature cards. Tokens and base
    buttons are in base.css and tokens.css; motion is in landing.js (GSAP). Everything here is the final, still
    state: without JavaScript, or with reduced motion, the page reads completely. */
@@ -87,7 +87,7 @@ code { font: .9em var(--mono); color: var(--label); }
 .hero.live .blink, .hero.live h1 .tittle { animation: blink 4.8s ease-in-out infinite; }
 @keyframes blink { 0%, 90%, 100% { transform: scaleY(1); } 93.5% { transform: scaleY(.06); } 97% { transform: scaleY(1); } }
 @media (prefers-reduced-motion: reduce) { .hero.live .blink, .hero.live h1 .tittle { animation: none; } }
-.hero h1 { margin: 0; font: 650 clamp(56px, 9vw, 104px)/1 var(--text); letter-spacing: -.05em; color: var(--label); }
+.hero h1 { margin: 0; font: 650 clamp(44px, 9vw, 104px)/1 var(--text); letter-spacing: -.05em; color: var(--label); }
 .hero h1 .w, .head h2 .w { display: inline-block; }
 .rotator { margin: 26px 0 0; font: 500 clamp(18px, 2vw, 22px)/1.4 var(--text); letter-spacing: -.02em; color: var(--label); }
 .rot-box { display: inline-block; position: relative; vertical-align: bottom; text-align: left; white-space: nowrap; }

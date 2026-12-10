@@ -78,7 +78,7 @@ test('a week report has a summary and CPU, Memory and Disk sheets with one chart
   const { from, to } = periodRange('7d', { tz, now });
   const samples = demoSamples(from, to, { stepMs: rawStep(HOUR), tz });
   const r = await makeReport({ samples, from, to, stepMs: HOUR, tz, system: { name: 'PROD01' }, source: 'demo', zipOptions: { deflate } });
-  assert.match(r.name, /^eye-for-i-PROD01-2026-11-24-to-2026-11-30-1h\.xlsx$/);
+  assert.match(r.name, /^lookout-for-i-PROD01-2026-11-24-to-2026-11-30-1h\.xlsx$/);
   const parts = unzip(r.bytes);
   const wbXml = parts['xl/workbook.xml'];
   const names = [...wbXml.matchAll(/<sheet name="([^"]+)"/g)].map((m) => m[1]);

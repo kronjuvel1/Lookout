@@ -69,7 +69,7 @@ export function renderMetrics(engine, { system = 'ibmi' } = {}) {
     family('ibmi_job_queue_held', 'gauge', 'Whether the job queue is held (1) or released (0).', s.jobQueues.map((q) => [jq(q), q.status === 'HELD' ? 1 : 0]));
   }
 
-  // Eye for i's own health.
+  // Lookout for i's own health.
   const c = st.counters;
   family('lookout_collections_total', 'counter', 'Collections from IBM i, by result.', [[{ result: 'success' }, c.ok], [{ result: 'error' }, c.error]]);
   out.push('# HELP lookout_collection_duration_seconds Time taken by one collection from IBM i.', '# TYPE lookout_collection_duration_seconds histogram');
@@ -84,8 +84,8 @@ export function renderMetrics(engine, { system = 'ibmi' } = {}) {
     const k = `${a.name}|${a.severity}|${a.state}`;
     counts[k] = (counts[k] || 0) + 1;
   }
-  family('lookout_alerts', 'gauge', 'Alerts from Eye for i\'s built-in rules, by name, severity and state.', Object.entries(counts).map(([k, n]) => { const [alertname, severity, state] = k.split('|'); return [{ alertname, severity, state }, n]; }));
-  family('lookout_build_info', 'gauge', 'Eye for i version and runtime.', [[{ version: st.version, node: process.version }, 1]]);
+  family('lookout_alerts', 'gauge', 'Alerts from Lookout for i\'s built-in rules, by name, severity and state.', Object.entries(counts).map(([k, n]) => { const [alertname, severity, state] = k.split('|'); return [{ alertname, severity, state }, n]; }));
+  family('lookout_build_info', 'gauge', 'Lookout for i version and runtime.', [[{ version: st.version, node: process.version }, 1]]);
   family('process_start_time_seconds', 'gauge', 'Start time of the process, Unix seconds.', [[{}, Math.floor(st.startedAt / 1000)]]);
   family('process_resident_memory_bytes', 'gauge', 'Resident memory size in bytes.', [[{}, process.memoryUsage().rss]]);
   return `${out.join('\n')}\n`;

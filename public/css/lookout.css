@@ -1,9 +1,9 @@
 /*
-  Eye for i dashboard and sign-in components. Tokens, fonts and base elements are in tokens.css.
+  Lookout for i dashboard and sign-in components. Tokens, fonts and base elements are in tokens.css.
     Layout     Stephen Few's rules: status and key measures upper left, exceptions highlighted only when a line is
                crossed, normal data in gray, white space and hairlines instead of boxes, one type scale (12/13/14/15/20/24).
     Workflow   every number and alert links to the view where it is investigated, already filtered.
-    Controls   6px corners, outline buttons, muted tab lists; the Eye for i accent marks the one primary action,
+    Controls   6px corners, outline buttons, muted tab lists; the Lookout for i accent marks the one primary action,
                links and the current selection.
 */
 .mono, code, .chip { font-family: var(--mono); }

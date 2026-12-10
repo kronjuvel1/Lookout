@@ -1,5 +1,5 @@
 /*
-  Eye for i design tokens, shared by the landing page, the dashboard and sign-in. Loaded right after base.css.
+  Lookout for i design tokens, shared by the landing page, the dashboard and sign-in. Loaded right after base.css.
     Type       Inter for text and IBM Plex Mono for job names, message IDs, libraries and commands
                (both self-hosted, SIL OFL), on every page.
     Corners    one scale: 2px bars, 4px controls, 8px cards and menus, 12px large previews.
@@ -37,7 +37,7 @@
   --fill: light-dark(#eceef2, #24262d);
   --fill-2: light-dark(rgb(236 238 242 / .55), rgb(36 38 45 / .55));
 
-  /* Eye for i accent: the brand blue from the landing page */
+  /* Lookout for i accent: the brand blue from the landing page */
   --accent: light-dark(#3a55e0, #8aa4ff);          /* as text: 5.6:1 / 8.3:1 */
   --accent-fill: #3f5ef5;                          /* under white text: 5.0:1 */
   --primary: var(--accent-fill);
