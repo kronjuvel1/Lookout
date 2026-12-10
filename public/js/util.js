@@ -69,28 +69,27 @@ const P = {
   ha: '<path d="M4 7h9l-2.2-2.2M16 13H7l2.2 2.2"/>',
   backup: '<path d="M3.5 5.5 10 3l6.5 2.5v4C16.5 13.6 13.7 16.2 10 17.3 6.3 16.2 3.5 13.6 3.5 9.5Z"/><path d="M10 8v5M7.6 10.6 10 13l2.4-2.4"/>',
   audit: '<path d="M5 3.5h7l3 3V16a.5.5 0 0 1-.5.5h-9A.5.5 0 0 1 5 16Z"/><path d="M11.5 3.5V7h3.5M7.5 10.5h5M7.5 13h3"/>',
+  info: '<circle cx="10" cy="10" r="7"/><path d="M10 9v4.5"/><circle cx="10" cy="6.4" r=".4"/>',
   users: '<circle cx="7.5" cy="7.5" r="2.5"/><path d="M3.5 15.5a4 4 0 0 1 8 0"/><path d="M13 6.2a2.3 2.3 0 0 1 0 4.1M14 15.5a4 4 0 0 0-2.3-3.6"/>',
 };
 export const icon = (name, size = 20) => `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name]}</svg>`;
 
-// Filled status glyphs. Shape differs by state so colour is never the only cue.
+// Status glyphs, drawn as line icons. Shape differs by state so colour is never the only cue:
+// critical is the one solid tile, warning a triangle, OK a ticked ring, pending a dashed ring.
 export const glyph = (state, size = 18) => {
   // Colour is for what needs attention. Informational and resolved items are gray, so red and amber stand out.
-  const c = { ok: 'var(--green)', warning: 'var(--orange)', critical: 'var(--red)', pending: 'var(--gray)', resolved: 'var(--gray)', info: 'var(--gray)' }[state] || 'var(--gray)';
-  const inner = {
-    ok: '<path d="m6 10.2 2.6 2.6L14 7.4" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
-    resolved: '<path d="m6 10.2 2.6 2.6L14 7.4" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
-    warning: '<path d="M10 5.6v5" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="10" cy="14" r="1.2" fill="#fff"/>',
-    critical: '<path d="M10 5.6v5" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="10" cy="14" r="1.2" fill="#fff"/>',
-    pending: '<path d="M10 6v4.2l2.6 1.6" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round"/>',
-    info: '<circle cx="10" cy="6.3" r="1.2" fill="#fff"/><path d="M10 9v5" stroke="#fff" stroke-width="2" stroke-linecap="round"/>',
-  }[state] || '';
-  const shape = state === 'critical'
-    ? `<path d="M7 1.8h6l5.2 5.2v6L13 18.2H7L1.8 13V7Z" fill="${c}"/>`
-    : state === 'warning'
-      ? `<path d="M10 1.8 18.6 17H1.4Z" fill="${c}"/>`
-      : `<circle cx="10" cy="10" r="8.4" fill="${c}"/>`;
-  return `<svg class="glyph" width="${size}" height="${size}" viewBox="0 0 20 20" aria-hidden="true">${shape}${inner}</svg>`;
+  const c = { ok: 'var(--green)', warning: 'var(--orange)', critical: 'var(--red)', pending: 'var(--label-3)', resolved: 'var(--label-3)', info: 'var(--label-3)' }[state] || 'var(--label-3)';
+  const line = `fill="none" stroke="${c}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"`;
+  const bang = (ink) => `<path d="M10 6.4v4.4" stroke="${ink}" stroke-width="1.9" stroke-linecap="round"/><circle cx="10" cy="13.7" r="1.1" fill="${ink}"/>`;
+  const svg = {
+    critical: `<rect x="2.2" y="2.2" width="15.6" height="15.6" rx="4.2" fill="${c}"/>${bang('#fff')}`,
+    warning: `<path d="M10 2.9 17.6 16.4H2.4Z" fill="${c}" fill-opacity=".14" stroke="${c}" stroke-width="1.6" stroke-linejoin="round"/><path d="M10 7.6v3.8" stroke="${c}" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="13.9" r="1" fill="${c}"/>`,
+    ok: `<circle cx="10" cy="10" r="7.6" ${line}/><path d="m6.9 10.2 2.2 2.2 4-4.3" ${line}/>`,
+    resolved: `<circle cx="10" cy="10" r="7.6" ${line}/><path d="m6.9 10.2 2.2 2.2 4-4.3" ${line}/>`,
+    pending: `<circle cx="10" cy="10" r="7.6" ${line} stroke-dasharray="2.7 2.6"/>`,
+    info: `<circle cx="10" cy="10" r="7.6" ${line}/><path d="M10 9.2v4.4" ${line}/><circle cx="10" cy="6.5" r="1" fill="${c}"/>`,
+  }[state] || `<circle cx="10" cy="10" r="7.6" ${line}/>`;
+  return `<svg class="glyph ${state}" width="${size}" height="${size}" viewBox="0 0 20 20" aria-hidden="true">${svg}</svg>`;
 };
 export const STATE_WORD = { ok: 'Normal', warning: 'Warning', critical: 'Critical', pending: 'Pending', resolved: 'Resolved' };
 export const badge = (state, text) => `<span class="badge ${state}">${glyph(state, 14)}<span>${esc(text ?? STATE_WORD[state])}</span></span>`;

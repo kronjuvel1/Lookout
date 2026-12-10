@@ -241,7 +241,7 @@ a.kpi:hover, a.tile:hover { background: var(--fill-2); text-decoration: none; }
   background: var(--fill); color: var(--label); box-shadow: none;
 }
 .chip { font-family: var(--mono); font-weight: 400; }
-.role-tag.admin, .ops-notice .ops-tag { background: var(--primary); color: var(--primary-fg); }
+.role-tag.admin, .ops-notice .ops-tag { background: var(--fill-2); color: var(--label-2); box-shadow: inset 0 0 0 1px var(--sep); }
 .range-btn .range-tag { background: var(--bg); box-shadow: inset 0 0 0 1px var(--sep); }
 .tag.off { background: var(--tint-orange); color: var(--orange-text); }
 .badge { font-size: 13px; font-weight: 500; }
@@ -485,7 +485,6 @@ tr.active td { background: var(--fill-2); }
 }
 /* OK is the normal state: say it quietly and keep icons for what needs a look. */
 .badge.ok { color: var(--label-2); font-weight: 400; }
-.badge.ok > svg, .badge.ok .glyph { display: none; }
 /* Meters that mean "fine" stay gray, like other normal data. */
 .meter.ok-green i { background: var(--label-3); }
 /* Export: sheet icons are plain, not coloured tiles. */
@@ -677,9 +676,7 @@ tbody tr:hover td { background: var(--hover); }
 [data-insp] { cursor: pointer; transition: background-color .12s; }
 .list > li[data-insp]:hover, .msg[data-insp]:hover { background: var(--hover); }
 [data-insp]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-ctl); }
-tr[data-insp].on td, .list > li.on, .msg.on { background: color-mix(in srgb, var(--accent) 8%, transparent); }
-tr[data-insp].on td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
-.list > li.on, .msg.on { box-shadow: inset 2px 0 0 var(--accent); }
+tr[data-insp].on td, .list > li.on, .msg.on { background: var(--fill); }
 
 /* Inline monospace badges: message IDs, objects, states */
 .chip, .msg .id { display: inline-block; padding: 0 6px; border-radius: var(--r-ctl); background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--sep); font: 500 12px/20px var(--mono); color: var(--label); white-space: nowrap; }
@@ -730,7 +727,7 @@ tr[data-insp].on td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
 .pal-list { list-style: none; margin: 0; padding: 6px; overflow-y: auto; }
 .pal-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; padding: 0 10px; border-radius: var(--r-ctl); font-size: 13.5px; cursor: pointer; }
 .pal-list li small { font-size: 12px; color: var(--label-2); }
-.pal-list li[aria-selected=true] { background: var(--fill); box-shadow: inset 2px 0 0 var(--accent); }
+.pal-list li[aria-selected=true] { background: var(--fill); }
 .pal-list li.none { color: var(--label-2); cursor: default; }
 .pal-foot { display: flex; gap: 16px; margin: 0; padding: 8px 14px; border-top: 1px solid var(--sep); font-size: 12px; color: var(--label-2); }
 .pal-foot kbd { margin-right: 3px; }
@@ -743,3 +740,57 @@ tr[data-insp].on td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
 /* A job waiting on a message is the one thing that needs a person: red, like the inquiry it waits on. */
 tr.msgw td { background: var(--tint-red); }
 tr.msgw:hover td { background: color-mix(in srgb, var(--red) 16%, transparent); }
+
+/* ---- Status badges -------------------------------------------------------------------------
+   One chip for every state: a quiet bordered tag with a line glyph. Only warning and critical
+   pick up a tint, so the eye lands on what needs a person. */
+.badge { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px 0 6px; border-radius: var(--r-ctl);
+  background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--sep); color: var(--label-2); font: 500 12px/1 var(--text); letter-spacing: 0; white-space: nowrap; vertical-align: middle; }
+.badge > .glyph, .inc-status .badge .glyph { display: block; width: 12px; height: 12px; flex: none; margin: 0; }
+.badge.ok { color: var(--label-2); font-weight: 500; }
+.badge.warning { background: color-mix(in srgb, var(--orange) 10%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--orange) 30%, transparent); color: var(--orange-text); }
+.badge.critical { background: color-mix(in srgb, var(--red) 11%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--red) 34%, transparent); color: var(--red-text); }
+/* Sidebar alert count: tinted like the badges instead of a solid red blob. */
+.nav .count.critical, .nav a[aria-current=page] .count.critical { background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--red-text); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--red) 34%, transparent); font-family: var(--mono); }
+
+/* ---- Dropdowns -----------------------------------------------------------------------------
+   Browsers that support customizable selects (Chrome/Edge 135+) draw the open list in the page's
+   own style; everywhere else the native list at least follows the theme. */
+select { color-scheme: inherit; }
+option, optgroup { background-color: var(--elevated); color: var(--label); }
+@supports (appearance: base-select) {
+  select.popup, .popup select, .live select { appearance: base-select; display: inline-flex; align-items: center; gap: 8px; background-image: none; padding-right: 10px; }
+  .live select { field-sizing: content; padding: 0 6px 0 8px; }
+  select.popup::picker-icon, .popup select::picker-icon, .live select::picker-icon {
+    content: ''; width: 10px; height: 10px; flex: none; margin-left: auto; background: var(--label-3); transition: rotate .15s;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2 3.5 5 6.5l3-3' stroke='%23000' stroke-width='1.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; }
+  /* List text lines up with the trigger text: picker 4px + option 8px = the trigger's left padding. */
+  select:open::picker-icon { rotate: 180deg; background: var(--label-2); }
+  select.popup::picker(select), .popup select::picker(select), .live select::picker(select) {
+    appearance: base-select; min-width: anchor-size(width); margin: 6px 0; padding: 4px; border: 0; border-radius: var(--r-card);
+    max-height: min(320px, 50vh); overflow-y: auto; overscroll-behavior: contain; background: var(--elevated); color: var(--label); box-shadow: inset 0 0 0 1px var(--sep-strong), 0 16px 40px -8px rgb(0 0 0 / .55);
+    opacity: 0; translate: 0 -4px; transition: opacity .12s, translate .12s, overlay .12s allow-discrete, display .12s allow-discrete;
+  }
+  select.popup:open::picker(select), .popup select:open::picker(select), .live select:open::picker(select) { opacity: 1; translate: 0 0; }
+  @starting-style { select:open::picker(select) { opacity: 0; translate: 0 -4px; } }
+  .live select::picker(select) { translate: -4px -4px; }
+  .live select:open::picker(select) { translate: -4px 0; }
+  @starting-style { .live select:open::picker(select) { translate: -4px -4px; } }
+  select option { display: flex; align-items: center; gap: 10px; min-height: 30px; padding: 0 8px; border-radius: var(--r-ctl); background: none; color: var(--label); font-size: 13px; cursor: pointer; }
+  select option:hover, select option:focus-visible { background: var(--fill); outline: none; }
+  select option:checked { font-weight: 500; }
+  select option::checkmark { order: 1; margin-left: auto; content: ''; width: 12px; height: 12px; background: var(--accent);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='m2.5 6.2 2.2 2.2 4.8-5' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; }
+  select optgroup { padding: 0; }
+  select optgroup legend { padding: 8px 8px 4px; font-size: 11.5px; font-weight: 500; color: var(--label-3); }
+  select selectedcontent { display: inline; }
+  @media (prefers-reduced-motion: reduce) { select::picker(select) { transition: none; } }
+}
+.live select:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; border-radius: var(--r-ctl); }
+.live:has(select:focus-visible) { background: var(--hover); }
+
+/* Integration notice: a quiet tag with a cyan dot, not a solid block of colour. */
+.ops-notice .ops-tag { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; font: 500 12px/1 var(--text); letter-spacing: 0; text-transform: none; }
+.ops-notice .ops-tag::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+/* OK is the normal state: its tick stays gray so only warning and critical carry colour. */
+.badge.ok .glyph :is(circle, path) { stroke: var(--label-3); }
