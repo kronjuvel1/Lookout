@@ -13,7 +13,7 @@ alerting:
         - targets: ["alertmanager:9093"]
 
 scrape_configs:
-  # Eye for i exposes IBM i metrics and its own health on /metrics.
+  # Lookout for i exposes IBM i metrics and its own health on /metrics.
   - job_name: lookout
     static_configs:
       - targets: ["lookout:8080"]

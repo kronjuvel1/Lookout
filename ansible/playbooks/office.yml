@@ -1,9 +1,9 @@
 ---
-# Deploy Eye for i's office stack (compose.office.yml) to a RHEL 9 server.
+# Deploy Lookout for i's office stack (compose.office.yml) to a RHEL 9 server.
 #   ansible-galaxy collection install -r requirements.yml
 #   ansible-playbook playbooks/office.yml --ask-vault-pass --check --diff   # dry run
 #   ansible-playbook playbooks/office.yml --ask-vault-pass
-- name: Eye for i office server
+- name: Lookout for i office server
   hosts: lookout
   become: true
   roles:

@@ -43,10 +43,7 @@
       <p class="telemetry corner" aria-hidden="true">DEPTH QSYSWRK · 251 JOBS ACTIVE<br>SYSTEM ASP 80.6% · 2 JOBS IN MSGW</p>
       <div class="wrap hero-copy">
         <h1 id="hero-title">Lookout<br>for <span class="i">i</span></h1>
-        <p class="rotator">
-          <span class="sr">Know the moment a job stops on a message, the system ASP starts to fill, an operator needs to reply, the nightly batch runs long, or a subsystem goes down.</span>
-          <span aria-hidden="true">Know the moment <span class="rot-box" id="rot-box"><span class="rot-word" id="rot-word">a job stops on a message.</span></span></span>
-        </p>
+        <p class="rotator">Know the moment <span class="rot-box" id="rot-box"><span class="rot-word" id="rot-word">a job stops on a message.</span></span></p>
         <div class="ctas">
           <a class="btn pill primary large" href="app" data-enter>Explore the live demo <svg class="ic" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h11M11 5.5 15.5 10 11 14.5"/></svg></a>
           <a class="btn pill ghost large" href="https://github.com/kronjuvel1/lookout">View on GitHub</a>
@@ -60,7 +57,7 @@
         <div class="head">
           <p class="kicker">What it watches</p>
           <h2 id="caps-title">Eight things an operator checks, on one&nbsp;page.</h2>
-          <p>Each is read from the IBM&nbsp;i's own SQL services every few seconds and turned into the next step: who to call, what to answer, when to order disk.</p>
+          <p>Each is read from the IBM&nbsp;i's own SQL services every 15&nbsp;seconds by default and turned into the next step: who to call, what to answer, when to order disk.</p>
         </div>
         <div class="caps">
           <article class="cap"><p class="k">System health</p><h3>Tell a busy system from a broken one.</h3><p>CPU, main storage, the system ASP and active jobs, side by side.</p>
@@ -78,7 +75,7 @@
           <article class="cap"><p class="k">Alerts</p><h3>Every alert says what to do next.</h3><p>Ten IBM&nbsp;i rules, each with a runbook for the operator on shift.</p>
             <div class="snip"><div class="kv"><b>Inquiry waiting</b><span class="tag crit">Critical</span></div><div class="line">1. WRKMSG QSYSOPR</div><div class="line">2. Read the F1 help, then reply</div></div>
             <a class="more" href="app#alerts" data-enter>Alerts</a></article>
-          <article class="cap"><p class="k">Fleet</p><h3>Know which partition needs you first.</h3><p>PROD, UAT and DR partitions on one page, worst first.</p>
+          <article class="cap"><p class="k">Fleet</p><h3>Know which partition needs you first.</h3><p>PROD, UAT and DR on one page, worst first. The demo runs a five-partition fleet; a server watches the one IBM&nbsp;i it is configured for.</p>
             <div class="snip"><div class="kv"><b>PROD01</b><span class="tag crit">2 critical</span></div><div class="kv"><b>UAT02</b><span class="tag warn">1 warning</span></div><div class="kv"><b>DR01</b><span class="tag ok">Healthy</span></div></div>
             <a class="more" href="app#systems" data-enter>Systems</a></article>
           <article class="cap"><p class="k">Prometheus &amp; Grafana</p><h3>Plugs into the monitoring you run.</h3><p>30+ metric families on <code>/metrics</code>, alert rules and a Grafana dashboard.</p>
@@ -102,7 +99,7 @@
         <figure class="shot">
           <div class="shot-bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="mono">lookout-one-pi.vercel.app/app</span><span class="demo-tag"><i></i>Demo data · simulated partition</span></div>
           <a href="app#overview" data-enter class="shot-link"><picture><source media="(max-width: 760px)" srcset="img/dashboard-overview-phone.webp 640w, img/dashboard-overview-phone@2x.webp 1280w" sizes="calc(100vw - 48px)" width="1280" height="1000"><img src="img/dashboard-overview.webp" srcset="img/dashboard-overview-720.webp 720w, img/dashboard-overview.webp 1440w, img/dashboard-overview@2x.webp 2880w" sizes="(min-width: 1248px) 1200px, calc(100vw - 48px)" width="1440" height="900" loading="lazy" decoding="async" alt="The Lookout for i Overview on demo data: CPU 39.8%, system ASP 80.6%, 251 active jobs, two inquiry messages waiting, a held job queue, the busiest jobs, and subsystems and job queues."></picture></a>
-          <figcaption>A screenshot of the live demo. Nothing here is mocked up; open it and click around.</figcaption>
+          <figcaption><span>The real Lookout for i interface, populated with simulated IBM&nbsp;i data from the demo partition.</span><a class="more" href="app#overview" data-enter>Open the interactive demo</a></figcaption>
         </figure>
       </div>
     </section>
@@ -133,7 +130,9 @@
           <h2 id="reports-title">The weekly review, already&nbsp;written.</h2>
           <p>Choose a range of days and export. You get a summary per day, then CPU, memory and disk sheets with response time, each with its own chart. Or a CSV, if that is what your tools want.</p>
           <ul class="ticks"><li>Average, Wavg and Peak per day, as Excel formulas</li><li>Machine pool under 10 faults a second, user pool maximum</li><li>Whole days in your time zone, daylight saving included</li><li>Excel workbook or CSV</li></ul>
-          <a class="btn pill primary" href="app#reports" data-enter>Try the export <svg class="ic" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h11M11 5.5 15.5 10 11 14.5"/></svg></a>
+          <div class="ctas"><a class="btn pill primary" href="app#reports" data-enter>Try the export <svg class="ic" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h11M11 5.5 15.5 10 11 14.5"/></svg></a>
+          <a class="btn pill ghost" href="samples/lookout-for-i-sample-week.xlsx" download>Download a sample workbook <span class="dim">.xlsx · 43 KB</span></a></div>
+          <p class="fine">Built from the demo partition: one week, hourly. Also as <a href="samples/lookout-for-i-sample-week.csv" download>CSV</a>.</p>
         </div>
         <figure class="sheet" id="sheet">
           <div class="sheet-bar"><span class="xl" aria-hidden="true">X</span><span id="sheet-name">lookout-for-i-PROD01.xlsx</span></div>

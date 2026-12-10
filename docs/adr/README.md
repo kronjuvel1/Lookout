@@ -4,7 +4,7 @@ Each record explains one decision: the problem, the options weighed, what was ch
 
 | # | Decision | Status |
 |---|---|---|
-| [0001](0001-single-replica-collector.md) | Run Eye for i as a single collector, not a replicated service | Accepted |
+| [0001](0001-single-replica-collector.md) | Run Lookout for i as a single collector, not a replicated service | Accepted |
 | [0002](0002-probes.md) | Readiness means "can serve", not "the IBM i is up" | Accepted |
 | [0003](0003-eks.md) | EKS for the cloud environment | Accepted |
 | [0004](0004-gitops-argocd.md) | Deploy with GitOps (Argo CD), CI never touches the cluster | Accepted |

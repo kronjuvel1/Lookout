@@ -1,5 +1,5 @@
 ---
-# Settings for the office Eye for i server. Secrets are in vault.yml (see vault.yml.example).
+# Settings for the office Lookout for i server. Secrets are in vault.yml (see vault.yml.example).
 lookout_version: main                 # a tag or commit for production, e.g. v2.1.0
 lookout_hostname: lookout.office.local
 lookout_tls: internal                 # or "/certs/cert.pem /certs/key.pem"

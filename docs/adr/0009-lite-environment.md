@@ -24,5 +24,5 @@ Public names come from sslip.io and certificates from Let's Encrypt (cert-manage
 
 - Single node: a reboot or VM failure means minutes of downtime. Acceptable for a demo; the EKS environment is where availability is designed for.
 - The server holds no state worth backing up. Rebuilding it is `terraform apply`.
-- Grafana is public read-only. Anonymous viewers cannot use Explore or edit, and Eye for i shows simulated data only, so nothing sensitive is exposed.
-- Eye for i's image is built for arm64 as well as amd64. The IBM i ODBC driver does not exist for arm64, so on Oracle Arm it can only run on demo data.
+- Grafana is public read-only. Anonymous viewers cannot use Explore or edit, and Lookout for i shows simulated data only, so nothing sensitive is exposed.
+- Lookout for i's image is built for arm64 as well as amd64. The IBM i ODBC driver does not exist for arm64, so on Oracle Arm it can only run on demo data.

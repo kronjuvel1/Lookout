@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Eye for i container image: Node.js + unixODBC + the IBM i Access ODBC driver.
+# Lookout for i container image: Node.js + unixODBC + the IBM i Access ODBC driver.
 ARG NODE_VERSION=22
 
 FROM node:${NODE_VERSION}-bookworm-slim AS base
@@ -27,7 +27,7 @@ RUN apt-get update \
       && apt-get update && apt-get install -y --no-install-recommends ibm-iaccess; \
     else echo "Skipping the IBM i Access ODBC driver on $arch"; fi \
  && apt-get purge -y curl && apt-get autoremove -y && rm -rf /var/lib/apt/lists/* \
- # Eye for i runs with node alone; drop npm (and its bundled dependencies) from the runtime image.
+ # Lookout for i runs with node alone; drop npm (and its bundled dependencies) from the runtime image.
  && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 
 COPY --from=deps /app/node_modules ./node_modules

@@ -265,10 +265,10 @@ function dayData() {
   const X = (t) => ((t - from) / (to - from)) * 1000, Y = (v) => 190 - (v / 100) * 180;
   const line = have.map((r, k) => `${k ? 'L' : 'M'}${X(r.t).toFixed(1)},${Y(r.cpu).toFixed(1)}`).join('');
   const moments = [
-    { t: peak.t, time: hhmm(peak.t), kind: 'info', tag: `${pct(peak.cpuPeak)} peak`, title: 'Nightly batch peak', text: 'CPU climbs while the overnight jobs run, then settles before the office opens.' },
-    inc >= 0 && { t: rows[inc].t, time: hhmm(rows[inc].t), kind: 'crit', tag: 'Resolved', title: 'A job stopped on a message', text: `A batch job waited on QSYSOPR for about ${(incEnd - inc + 1) * 15} minutes. The alert named the job and linked to it until someone replied.` },
-    { t: lastRow.t, time: hhmm(lastRow.t), kind: 'warn', tag: `ASP ${pct(aspNow)}`, title: 'Storage at the end of the day', text: `The system ASP, ${to90Text}.` },
-    { t: to, time: '24:00', kind: 'info', tag: 'Excel', title: 'The day, in a report', text: `${n0(readings)} readings: a summary, then CPU, memory and disk sheets with their charts.` },
+    { t: peak.t, href: 'app#trends', go: 'See it in Trends', time: hhmm(peak.t), kind: 'info', tag: `${pct(peak.cpuPeak)} peak`, title: 'Nightly batch peak', text: 'CPU climbs while the overnight jobs run, then settles before the office opens.' },
+    inc >= 0 && { t: rows[inc].t, href: 'app#incidents', go: 'Open Incidents', time: hhmm(rows[inc].t), kind: 'crit', tag: 'Resolved', title: 'A job stopped on a message', text: `A batch job waited on QSYSOPR for about ${(incEnd - inc + 1) * 15} minutes. The alert named the job and linked to it until someone replied.` },
+    { t: lastRow.t, href: 'app#capacity', go: 'Open the forecast', time: hhmm(lastRow.t), kind: 'warn', tag: `ASP ${pct(aspNow)}`, title: 'Storage at the end of the day', text: `The system ASP, ${to90Text}.` },
+    { t: to, href: 'app#reports', go: 'Export a report', time: '24:00', kind: 'info', tag: 'Excel', title: 'The day, in a report', text: `${n0(readings)} readings: a summary, then CPU, memory and disk sheets with their charts.` },
   ].filter(Boolean);
   const grid = [25, 50, 75].map((v) => `<line class="grid" x1="0" x2="1000" y1="${Y(v)}" y2="${Y(v)}"/>`).join('');
   $('#tl-chart').insertAdjacentHTML('beforeend', `${grid}<line class="limit" x1="0" x2="1000" y1="${Y(85)}" y2="${Y(85)}"/>
@@ -276,7 +276,8 @@ function dayData() {
     ${moments.filter((m) => m.t < to).map((m) => `<line class="mark ${m.kind}" x1="${X(m.t)}" x2="${X(m.t)}" y1="0" y2="190"/>`).join('')}`);
   $('#tl-marks').innerHTML = `<span class="limit-label" style="top:${(Y(85) / 200) * 100}%">alert at 85%</span>`
     + moments.filter((m) => m.t < to).map((m) => `<span class="pin ${m.kind}" style="left:${X(m.t) / 10}%">${m.time}</span>`).join('');
-  $('#events').innerHTML = moments.map((m) => `<li class="${m.kind}"><time>${m.time}</time><div><h3>${m.title}</h3><p>${m.text}</p></div><span class="tag ${m.kind}">${m.tag}</span></li>`).join('');
+  // Each moment opens the dashboard view where it would be looked into.
+  $('#events').innerHTML = moments.map((m) => `<li class="${m.kind}"><time>${m.time}</time><div><h3>${m.title}</h3><p>${m.text}</p><a class="more" href="${m.href}" data-enter>${m.go}</a></div><span class="tag ${m.kind}">${m.tag}</span></li>`).join('');
 }
 
 // ---------- reports: the summary sheet ----------

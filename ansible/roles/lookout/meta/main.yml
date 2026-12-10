@@ -1,7 +1,7 @@
 ---
 galaxy_info:
   author: kronjuvel1
-  description: Eye for i office stack (Caddy, Eye for i, Prometheus, Alertmanager, Grafana)
+  description: Lookout for i office stack (Caddy, Lookout for i, Prometheus, Alertmanager, Grafana)
   license: MIT
   min_ansible_version: "2.15"
   platforms:
