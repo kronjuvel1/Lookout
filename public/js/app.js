@@ -27,13 +27,19 @@ const S = {
 };
 
 const NAV = [
-  ['Monitor', [['systems', 'Systems'], ['overview', 'Overview'], ['alerts', 'Alerts'], ['incidents', 'Incidents'], ['trends', 'Trends'], ['capacity', 'Capacity']]],
-  ['IBM i', [['jobs', 'Active jobs'], ['messages', 'Operator messages'], ['storage', 'Storage'], ['work', 'Subsystems and queues']]],
+  ['Monitor', [['systems', 'Systems'], ['overview', 'Overview'], ['alerts', 'Alerts'], ['incidents', 'Incidents'], ['trends', 'Trends'], ['summary', 'Reports']]],
+  ['IBM i', [['jobs', 'Active jobs'], ['messages', 'Operator messages'], ['work', 'Subsystems and queues'], ['capacity', 'Storage and capacity']]],
   ['Infrastructure', [['history', 'System history'], ['ha', 'HA / MIMIX'], ['backup', 'Backups']]],
-  ['Reports', [['summary', 'Summary'], ['scheduled', 'Scheduled'], ['reports', 'Export data']]],
-  ['Access', [['audit', 'Audit log'], ['users', 'Users']]],
-  ['Platform', [['health', 'Collector health']]],
+  ['Admin', [['users', 'Users'], ['audit', 'Audit log'], ['health', 'Collector health']]],
 ];
+// Pages that share one sidebar entry and switch with tabs. Every view keeps its own address, so old links
+// (#reports, #storage, #scheduled) still open the right tab.
+const TAB_GROUPS = [
+  { nav: 'summary', title: 'Reports', tabs: [['summary', 'Summary'], ['scheduled', 'Scheduled'], ['reports', 'Export data']] },
+  { nav: 'capacity', title: 'Storage and capacity', tabs: [['capacity', 'Capacity forecast'], ['storage', 'Disks and ASP']] },
+];
+const tabGroup = (view) => TAB_GROUPS.find((g) => g.tabs.some(([k]) => k === view));
+const navKey = (view) => tabGroup(view)?.nav ?? view;
 const NAV_ICON = { systems: 'systems', overview: 'overview', alerts: 'alerts', incidents: 'incidents', trends: 'trends', capacity: 'capacity', history: 'history', ha: 'ha', backup: 'backup', audit: 'audit', users: 'users', jobs: 'jobs', messages: 'messages', storage: 'storage', work: 'work', summary: 'report', scheduled: 'calendar', reports: 'download', health: 'health' };
 
 const ALERT_TITLES = {
@@ -1152,6 +1158,14 @@ function renderBackup() {
 function renderFleet() {
   const fleet = S.fleet || [];
   if (!fleet.length) { $('#fl-groups').innerHTML = empty('info', 'No systems', 'No partitions are configured.'); return; }
+  // With one partition, fleet totals and a one-row comparison only repeat the card, so show the card alone.
+  const one = fleet.length === 1;
+  $('#fl-summary').hidden = one; $('#fl-filter').hidden = one;
+  $('#fl-compare').closest('.card').hidden = one;
+  if (one) {
+    $('#fl-groups').innerHTML = `<div class="fleet-cards">${systemCard(fleet[0])}</div><p class="note fleet-one">This server watches one partition. The fleet summary and side-by-side comparison appear when Eye for i watches several.</p>`;
+    return;
+  }
   const h = fleet.map(systemHealth);
   const healthy = h.filter((x) => x.state === 'ok').length;
   const warn = h.filter((x) => x.state === 'warning').length;
@@ -1553,7 +1567,7 @@ function renderNav(d) {
     const closed = navClosed.has(g);
     // A folded group says how many of its folded-away pages need a look, at the worst severity among
     // them. The page you are on stays visible with its own count, so it is left out here.
-    const folded = items.filter(([k]) => k !== S.view);
+    const folded = items.filter(([k]) => k !== navKey(S.view));
     const n = folded.reduce((t, [k]) => t + ((counts[k] || [0])[0]), 0);
     const sev = folded.some(([k]) => counts[k]?.[0] && counts[k][1] === 'critical') ? 'critical' : 'warning';
     // A folded group keeps the page you are on in view; its other links fold away.
@@ -1561,8 +1575,8 @@ function renderNav(d) {
       <button class="nav-head" type="button" aria-expanded="${!closed}" aria-controls="nav-g${gi}" data-group="${esc(g)}"><span>${g}</span>${closed && n ? `<span class="count ${sev}" aria-label="${n} need a look">${n}</span>` : ''}${icon('chevron', 14)}</button>
       ${items.map(([k, l]) => {
         const [c, s2, what] = counts[k] || [0];
-        const hide = closed && S.view !== k ? ' tabindex="-1" aria-hidden="true"' : '';
-        return `<a href="#${k}" title="${esc(l)}" ${S.view === k ? 'aria-current="page"' : ''}${hide}>${icon(NAV_ICON[k], 18)}<span class="label">${l}</span>${c ? `<span class="count ${s2}" aria-label="${c} ${esc(what)}">${c}</span>` : ''}</a>`;
+        const hide = closed && navKey(S.view) !== k ? ' tabindex="-1" aria-hidden="true"' : '';
+        return `<a href="#${k}" title="${esc(l)}" ${navKey(S.view) === k ? 'aria-current="page"' : ''}${hide}>${icon(NAV_ICON[k], 18)}<span class="label">${l}</span>${c ? `<span class="count ${s2}" aria-label="${c} ${esc(what)}">${c}</span>` : ''}</a>`;
       }).join('')}</div>`;
   }).join('');
   // The nav is redrawn on every refresh; only touch the DOM when something changed, so focus and a
@@ -1647,9 +1661,14 @@ function render() {
   if (!d) return;
   renderChrome(d);
   const v = VIEWS[S.view];
-  $('#title').textContent = v.title(d);
-  $('#toolbar-title').textContent = v.title(d);
+  const tg = tabGroup(S.view);
+  $('#title').textContent = tg ? tg.title : v.title(d);
+  $('#toolbar-title').textContent = tg ? tg.title : v.title(d);
   $('#subtitle').textContent = v.subtitle(d);
+  const tabs = $('#page-tabs');
+  tabs.hidden = !tg;
+  const tabHtml = tg ? tg.tabs.map(([k, l]) => `<a href="#${k}" ${k === S.view ? 'aria-current="page"' : ''}>${esc(l)}</a>`).join('') : '';
+  if (tabs.innerHTML !== tabHtml) tabs.innerHTML = tabHtml;
   if (S.mounted !== S.view) {
     clearCharts(); S.charts = {};
     const el = $('#view');

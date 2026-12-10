@@ -577,3 +577,21 @@ tr.active td { background: var(--fill-2); }
   .attention .title a::after { content: ''; position: absolute; inset: 0; }
   .attention .next { position: relative; z-index: 1; }
 }
+
+/* Tabs for pages that share one sidebar entry (Reports; Storage and capacity). */
+.page-tabs { display: flex; gap: 4px; margin: 12px 0 0; border-bottom: 1px solid var(--sep); overflow-x: auto; scrollbar-width: none; }
+.page-tabs::-webkit-scrollbar { display: none; }
+.page-tabs a { position: relative; display: inline-flex; align-items: center; min-height: 36px; padding: 0 10px; color: var(--label-2); font-size: 14px; text-decoration: none; white-space: nowrap; border-radius: var(--r-ctl) var(--r-ctl) 0 0; }
+.page-tabs a:hover { color: var(--label); background: var(--fill); }
+.page-tabs a[aria-current=page] { color: var(--label); font-weight: 500; }
+.page-tabs a[aria-current=page]::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; background: var(--accent-fill); }
+.page-tabs[hidden] { display: none; }
+.page-tabs + .subtitle { margin-top: 12px; }
+
+/* Readable at arm's length: descriptions and metadata are 13px, row titles 14px; only compact labels
+   (KPI names, table headers, chips, badges) stay at 12px. */
+.subtitle { font-size: 14px; }
+.list > li { font-size: 14px; }
+.list .sub, .alert-sum, .inc-sum, .msg .meta, .card-head p, .note, .kpi-cap, .tile .cap, .insight-sub, .fl-sub,
+.next, .card-head a, .sub-head a, .consumers .who span, .attention .dur, .wm-kind, .wm-detail, .work-mini .wm-st,
+.bc-label, .blocker-c { font-size: 13px; }
