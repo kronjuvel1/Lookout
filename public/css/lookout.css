@@ -83,6 +83,19 @@ a:hover { text-decoration-color: currentColor; }
 .nav { gap: 6px; margin-top: 0; }
 .nav-group { gap: 1px; padding: 0; }
 .nav-group > p { display: flex; align-items: center; height: 28px; margin: 0; padding: 0 8px; font-size: 12px; font-weight: 500; color: var(--label-2); letter-spacing: 0; }
+/* Group headings fold their group. A folded group keeps the current page in view, and its heading shows how
+   many of its pages need a look. */
+.nav-head { display: flex; align-items: center; gap: 6px; width: 100%; height: 28px; margin: 0; padding: 0 8px; border: 0; border-radius: var(--r-ctl); background: none; font: 500 12px/1 var(--text); color: var(--label-2); text-align: left; cursor: pointer; transition: background-color .1s, color .1s; }
+.nav-head:hover { background: var(--fill); color: var(--label); }
+.nav-head > span:first-child { flex: 1; }
+.nav-head .ic { width: 14px; height: 14px; flex: none; color: var(--label-3); transform: rotate(90deg); transition: transform .2s ease; }
+.nav-group.closed .nav-head .ic { transform: none; }
+.nav-head .count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--r-ctl); display: inline-grid; place-items: center; font-size: 11px; font-weight: 500; color: var(--label); background: var(--fill); }
+.nav-head .count.critical { color: #fff; background: var(--red-fill); }
+.nav-head .count.warning { color: var(--orange-text); background: var(--tint-orange); }
+.nav-group > a { max-height: 48px; transition: max-height .22s ease, opacity .18s ease, background-color .1s; }
+.nav-group.closed > a:not([aria-current]) { max-height: 0; min-height: 0; opacity: 0; overflow: hidden; visibility: hidden; transition: max-height .22s ease, opacity .12s ease, visibility 0s .22s; }
+@media (prefers-reduced-motion: reduce) { .nav-group > a, .nav-head .ic { transition: none; } }
 .nav a { gap: 8px; min-height: 30px; padding: 0 8px; border-radius: var(--r-ctl); color: var(--label); font-size: 14px; font-weight: 400; box-shadow: none; transition: background-color .1s; }
 .nav a .ic { width: 16px; height: 16px; color: var(--label-2); }
 .nav a:hover { background: var(--fill); text-decoration: none; }
@@ -102,6 +115,8 @@ a:hover { text-decoration-color: currentColor; }
 .account .role { font-size: 12px; color: var(--label-2); }
 .sb-collapsed .sidebar { padding-inline: 8px; }
 .sb-collapsed .nav-group + .nav-group { border-top: 0; padding-top: 0; }
+.sb-collapsed .nav-head { display: none; }
+.sb-collapsed .nav-group.closed > a { max-height: 48px; min-height: 30px; opacity: 1; visibility: visible; }
 
 /* ---------- Header ---------- */
 .main { background: var(--bg); }
@@ -487,4 +502,78 @@ tr.active td { background: var(--fill-2); }
   .toolbar-right { gap: 2px; }
   .toolbar-right .popup select { padding: 0 22px 0 8px; background-position: right 6px center; }
   .source-pill { padding-inline: 8px; }
+}
+
+/* Folding sidebar groups: on a phone the sidebar is a full sheet even when the desktop rail is on, so the
+   headings come back; on touch screens they are taller to tap. */
+@media (max-width: 860px) {
+  .sb-collapsed .nav-head { display: flex; }
+  .sb-collapsed .nav-group.closed > a:not([aria-current]) { max-height: 0; min-height: 0; opacity: 0; visibility: hidden; }
+}
+@media (pointer: coarse) { .nav-head { height: 36px; } }
+
+/* ---------- Visual hierarchy ----------
+   One reading order on every view: the page name, then section headings that all look alike, then rows.
+   The sidebar and secondary links step back so the content leads. Space between sections is generous,
+   space inside a section is tight. */
+
+/* The page name appears once: as the heading. The top bar repeats it only after you scroll past it. */
+.toolbar-title { opacity: 0; transform: translateY(4px); transition: opacity .2s, transform .2s; }
+.toolbar.scrolled .toolbar-title { opacity: 1; transform: none; }
+#title { margin: 0; font: 600 24px/1.25 var(--text); letter-spacing: -.015em; }
+.subtitle { margin-top: 4px; }
+
+/* Every section heading looks the same: 14px, semibold, full-strength text, no rule under it. */
+.group-label, .card-head h2, .sub-head h3 { margin: 0; font: 600 14px/1.4 var(--text); letter-spacing: 0; color: var(--label); }
+.group-label { margin-bottom: 12px; }
+.card-head { min-height: 0; margin: 0 0 8px; padding-bottom: 0; border-bottom: 0; }
+.sub-head { margin: 32px 0 8px; }
+/* More room between sections vertically only: a wider column gap on a 12-column grid would push the
+   page wider than a phone. */
+.ov, .grid { row-gap: 40px; }
+
+/* Secondary links (Open job, All jobs, Capacity) are quiet until you point at them. */
+.next, .card-head a, .sub-head a { color: var(--label-2); font-weight: 400; }
+.next:hover, .card-head a:hover, .sub-head a:hover { color: var(--label); }
+.next .ic, .card-head a .ic, .sub-head a .ic { color: var(--label-3); }
+
+/* Normal states are plain text; only what is off gets a tag. */
+.work-mini .wm-st { justify-self: end; font-size: 12px; color: var(--label-2); }
+
+/* The sidebar steps back: gray text and icons, full strength only for the page you are on. */
+.nav a { color: var(--label-2); }
+.nav a .ic { color: var(--label-3); }
+.nav a:hover { color: var(--label); }
+.nav a[aria-current=page] { color: var(--label); }
+.nav-head { color: var(--label-2); font-weight: 500; font-size: 11.5px; }
+.nav-group + .nav-group { margin-top: 6px; }
+/* On a phone every section spans the full width, so the grid's column gaps only add width. */
+@media (max-width: 860px) { .ov, .grid { column-gap: 12px; } }
+
+/* Blocked on a person: counts that filter the Needs attention list, right under its heading. */
+.blocker-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 8px; }
+.bc-label { margin-right: 4px; font-size: 12px; color: var(--label-2); }
+.bchip { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 10px; border: 0; border-radius: var(--r-ctl); background: var(--fill); color: var(--label); font: 500 12px/1 var(--text); cursor: pointer; transition: background-color .1s; }
+.bchip b { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--label-2); }
+.bchip.critical b { color: var(--red-text); }
+.bchip.warning b { color: var(--orange-text); }
+.bchip:hover:not([disabled]) { background: color-mix(in srgb, var(--fill) 60%, var(--sep-strong)); }
+.bchip[aria-pressed=true] { background: var(--tint-blue); box-shadow: inset 0 0 0 1px var(--accent); }
+.bchip[disabled] { cursor: default; color: var(--label-2); background: none; box-shadow: inset 0 0 0 1px var(--sep); }
+
+/* The job mix is categories, not states: three grays instead of colours. */
+.jobs-mix .b, .sw.b { background: var(--label-2); }
+.jobs-mix .n, .sw.n { background: var(--label-3); }
+.jobs-mix .o, .sw.o { background: var(--sep); }
+
+@media (max-width: 860px) {
+  /* On a phone, what needs a person comes first; resource health and context follow. */
+  .ov > .feed { order: -1; }
+  /* Alert rows: the text gets the full width; how long and where to fix it go on one line under it, and
+     the whole row opens the alert. */
+  .attention > li { position: relative; flex-wrap: wrap; }
+  .attention .grow { flex: 1 1 calc(100% - 40px); }
+  .attention .end { flex: 1 1 100%; display: flex; justify-content: space-between; align-items: center; padding-left: 30px; }
+  .attention .title a::after { content: ''; position: absolute; inset: 0; }
+  .attention .next { position: relative; z-index: 1; }
 }

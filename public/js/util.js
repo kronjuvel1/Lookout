@@ -75,7 +75,8 @@ export const icon = (name, size = 20) => `<svg class="ic" width="${size}" height
 
 // Filled status glyphs. Shape differs by state so colour is never the only cue.
 export const glyph = (state, size = 18) => {
-  const c = { ok: 'var(--green)', warning: 'var(--orange)', critical: 'var(--red)', pending: 'var(--gray)', resolved: 'var(--green)', info: 'var(--blue)' }[state] || 'var(--gray)';
+  // Colour is for what needs attention. Informational and resolved items are gray, so red and amber stand out.
+  const c = { ok: 'var(--green)', warning: 'var(--orange)', critical: 'var(--red)', pending: 'var(--gray)', resolved: 'var(--gray)', info: 'var(--gray)' }[state] || 'var(--gray)';
   const inner = {
     ok: '<path d="m6 10.2 2.6 2.6L14 7.4" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
     resolved: '<path d="m6 10.2 2.6 2.6L14 7.4" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
