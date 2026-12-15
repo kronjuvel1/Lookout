@@ -226,7 +226,7 @@ a.kpi:hover, a.tile:hover { background: var(--fill-2); text-decoration: none; }
 .segmented button[aria-pressed=true] { background: var(--bg); color: var(--label); box-shadow: var(--shadow-xs), 0 0 0 1px light-dark(transparent, var(--sep)); }
 
 /* Lists */
-.list > li, .alert-list > li, .inc-card, .msg, .cap-list li, ul.rep-att li, ul.sch li, .fc-foot, .export-bar, .form-row { border-color: var(--sep); }
+.list > :is(li, div), .alert-list > li, .inc-card, .msg, .cap-list li, ul.rep-att li, ul.sch li, .fc-foot, .export-bar, .form-row { border-color: var(--sep); }
 .list .sub, .list .end, .alert-sum, .alert-when, .inc-sum, .inc-when, .msg .meta, .msg time, .tl-when, .tl-body p { color: var(--label-2); }
 .alert-list details > summary, .inc-top { padding: 12px 8px; margin: 0 -8px; border-radius: var(--r-card); }
 .alert-list details > summary:hover, .inc-top:hover { background: var(--fill-2); }
@@ -350,7 +350,7 @@ tr.active td { background: var(--fill-2); }
 .meter.warning i { background: var(--orange); }
 .meter.critical i { background: var(--red); }
 .bar-cell { grid-template-columns: minmax(48px, 1fr) 52px; }
-.list > li { min-height: 36px; padding: 8px 0; font-size: 13px; }
+.list > :is(li, div) { min-height: 36px; padding: 8px 0; font-size: 13px; }
 .list .title { font-size: 14px; }
 .kv > li { padding: 7px 0; }
 .kpi-spark { flex: 0 0 64px; }
@@ -492,10 +492,10 @@ tr.active td { background: var(--fill-2); }
 .stack td::before { font: 400 13px var(--text); letter-spacing: 0; }
 /* Inline code never drops below the 12px floor. */
 .mono { font-size: max(.9em, 12px); }
-@media (max-width: 600px) {
-  .card-head { flex-wrap: wrap; row-gap: 4px; }
-  .card-head h2 { min-width: 0; overflow-wrap: anywhere; }
-}
+/* A card head's filter drops below its title when the card is narrow (a phone, or a half-width card
+   beside the open inspector) instead of running past the card's edge. */
+.card-head { flex-wrap: wrap; row-gap: 4px; }
+.card-head h2 { min-width: 0; overflow-wrap: anywhere; }
 /* Resource captions wrap rather than cut a word at laptop widths. */
 .health-cells .kpi-cap { white-space: normal; }
 
@@ -594,7 +594,7 @@ tr.active td { background: var(--fill-2); }
 /* Readable at arm's length: descriptions and metadata are 13px, row titles 14px; only compact labels
    (KPI names, table headers, chips, badges) stay at 12px. */
 .subtitle { font-size: 14px; }
-.list > li { font-size: 14px; }
+.list > :is(li, div) { font-size: 14px; }
 .list .sub, .alert-sum, .inc-sum, .msg .meta, .card-head p, .note, .kpi-cap, .tile .cap, .insight-sub, .fl-sub,
 .next, .card-head a, .sub-head a, .consumers .who span, .attention .dur, .wm-kind, .wm-detail, .work-mini .wm-st,
 .bc-label, .blocker-c { font-size: 13px; }
@@ -633,6 +633,16 @@ body { font-size: 13.5px; }
 .toolbar-right { gap: 4px; }
 .toolbar .icon-btn { width: 30px; height: 30px; }
 .toolbar .icon-btn .ic { width: 15px; height: 15px; }
+/* Touch: the toolbar's icon buttons, the refresh menu and the compact filters grow to finger size. */
+@media (pointer: coarse) {
+  .toolbar-right { gap: 0; }
+  .toolbar .icon-btn, .toolbar .cmdk { width: 40px; height: 44px; }
+  .live { height: 44px; }
+  .live select { min-height: 44px; }
+  .segmented.sm button { height: 36px; }
+  .bchip { min-height: 36px; }
+  .page-tabs a { min-height: 44px; }
+}
 .source-pill { height: 24px; padding: 0 8px; font-size: 12px; font-weight: 500; }
 .source-pill.demo { background: var(--fill-2); color: var(--label-2); box-shadow: inset 0 0 0 1px var(--sep); }
 .source-pill.demo .dot { background: var(--orange); }
@@ -667,16 +677,16 @@ table { font-size: 13px; }
 th { height: 32px; font-size: 11.5px; font-weight: 500; color: var(--label-3); }
 td { height: 38px; padding: 4px 10px; }
 tbody tr:hover td { background: var(--hover); }
-.list > li { min-height: 38px; padding: 6px 8px; margin: 0 -8px; font-size: 13px; border-radius: 0; }
+.list > :is(li, div) { min-height: 38px; padding: 6px 8px; margin: 0 -8px; font-size: 13px; border-radius: 0; }
 .list .title { font-size: 13px; }
 .list .sub { font-size: 12px; }
 .msg { padding: 9px 8px; margin: 0 -8px; gap: 2px 12px; }
 .msg .id { font-size: 12.5px; }
 .msg .meta, .msg time { font-size: 12px; }
 [data-insp] { cursor: pointer; transition: background-color .12s; }
-.list > li[data-insp]:hover, .msg[data-insp]:hover { background: var(--hover); }
+.list > :is(li, div)[data-insp]:hover, .msg[data-insp]:hover { background: var(--hover); }
 [data-insp]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-ctl); }
-tr[data-insp].on td, .list > li.on, .msg.on { background: var(--fill); }
+tr[data-insp].on td, .list > :is(li, div).on, .msg.on { background: var(--fill); }
 
 /* Inline monospace badges: message IDs, objects, states */
 .chip, .msg .id { display: inline-block; padding: 0 6px; border-radius: var(--r-ctl); background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--sep); font: 500 12px/20px var(--mono); color: var(--label); white-space: nowrap; }
@@ -866,7 +876,7 @@ option, optgroup { background-color: var(--elevated); color: var(--label); }
 .env-tag { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: 4px; font: 600 10.5px/1 var(--mono); letter-spacing: .06em;
   color: var(--label-2); background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--sep-strong); }
 .env-tag[hidden] { display: none; }
-.env-tag.env-prod { color: light-dark(#0e7490, #67e8f9); background: color-mix(in srgb, var(--cyan) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cyan) 38%, transparent); }
+.env-tag.env-prod { color: light-dark(#0b6a83, #67e8f9); background: color-mix(in srgb, var(--cyan) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cyan) 38%, transparent); }
 .env-tag.env-uat { color: light-dark(#6d28d9, #c4b5fd); background: color-mix(in srgb, #8b5cf6 13%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, #8b5cf6 38%, transparent); }
 .env-tag.env-dr { color: light-dark(#1d4ed8, #93c5fd); background: color-mix(in srgb, #3b82f6 13%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, #3b82f6 38%, transparent); }
 .has-sys-pick #crumb-sys { display: none; }
@@ -975,7 +985,7 @@ tr.lckw td { background: color-mix(in srgb, var(--orange) 6%, transparent); }
 
 /* ---- Phase 5: admin pages and consistency --------------------------------------------------- */
 .fleet-env .env-tag { color: revert-layer; font-weight: 600; }
-.fleet-env .env-tag.env-prod { color: light-dark(#0e7490, #67e8f9); }
+.fleet-env .env-tag.env-prod { color: light-dark(#0b6a83, #67e8f9); }
 .fleet-env .env-tag.env-uat { color: light-dark(#6d28d9, #c4b5fd); }
 .fleet-env .env-tag.env-dr { color: light-dark(#1d4ed8, #93c5fd); }
 .fleet-env .env-tag.env-dev, .fleet-env .env-tag.env-qa { color: var(--label-2); }

@@ -55,33 +55,32 @@
     <section class="block" id="capabilities" aria-labelledby="caps-title">
       <div class="wrap">
         <div class="head">
-          <p class="kicker">What it watches</p>
           <h2 id="caps-title">Eight things an operator checks, on one&nbsp;page.</h2>
           <p>Each is read from the IBM&nbsp;i's own SQL services every 15&nbsp;seconds by default and turned into the next step: who to call, what to answer, when to order disk.</p>
         </div>
         <div class="caps">
-          <article class="cap"><p class="k">System health</p><h3>Tell a busy system from a broken one.</h3><p>CPU, main storage, the system ASP and active jobs, side by side.</p>
+          <article class="cap"><h3>Tell a busy system from a broken one.</h3><p>CPU, main storage, the system ASP and active jobs, side by side.</p>
             <div class="snip"><div class="kv"><span>CPU</span><b>42.1%</b></div><div class="kv"><span>System ASP</span><b class="warn">80.6%</b></div><div class="kv"><span>Active jobs</span><b>251</b></div></div>
             <a class="more" href="app#overview" data-enter>Overview</a></article>
-          <article class="cap"><p class="k">Jobs</p><h3>Find the job holding everyone up.</h3><p>Active jobs ranked by CPU, with MSGW and LCKW flagged.</p>
+          <article class="cap"><h3>Find the job holding everyone up.</h3><p>Active jobs ranked by CPU, with MSGW and LCKW flagged.</p>
             <div class="snip"><div class="kv"><b>ORDIMPORT</b><span>RUN · 23.4%</span></div><div class="kv"><b>INVSYNC</b><span class="tag crit">MSGW</span></div><div class="kv"><b>NIGHTLYGL</b><span>RUN · 12.6%</span></div></div>
             <a class="more" href="app#jobs" data-enter>Active jobs</a></article>
-          <article class="cap"><p class="k">Operator messages</p><h3>Answer QSYSOPR before the batch stalls.</h3><p>Inquiries waiting on a reply, with the job that sent them.</p>
+          <article class="cap"><h3>Answer QSYSOPR before the batch stalls.</h3><p>Inquiries waiting on a reply, with the job that sent them.</p>
             <div class="snip"><div class="kv"><b>CPA5305</b><span>23 min</span></div><div class="line">Member INVTRN is full. (C I)</div><div class="kv"><b>CPA3394</b><span>7 min</span></div></div>
             <a class="more" href="app#messages" data-enter>Operator messages</a></article>
-          <article class="cap"><p class="k">Storage</p><h3>Order disk months ahead.</h3><p>The system ASP's growth, with a forecast of when it crosses 90%.</p>
+          <article class="cap"><h3>Order disk months ahead.</h3><p>The system ASP's growth, with a forecast of when it crosses 90%.</p>
             <div class="snip"><div class="kv"><span>System ASP</span><b>80.6%</b></div><div class="gauge" role="img" aria-label="80.6% used, threshold at 90%"><i style="--w:80.6%"></i><s style="--at:90%"></s></div><div class="kv"><span>Crosses 90%</span><b>≈ 3 months</b></div></div>
             <a class="more" href="app#capacity" data-enter>Storage and capacity</a></article>
-          <article class="cap"><p class="k">Alerts</p><h3>Every alert says what to do next.</h3><p>Ten IBM&nbsp;i rules, each with a runbook for the operator on shift.</p>
+          <article class="cap"><h3>Every alert says what to do next.</h3><p>Ten IBM&nbsp;i rules, each with a runbook for the operator on shift.</p>
             <div class="snip"><div class="kv"><b>Inquiry waiting</b><span class="tag crit">Critical</span></div><div class="line">1. WRKMSG QSYSOPR</div><div class="line">2. Read the F1 help, then reply</div></div>
             <a class="more" href="app#alerts" data-enter>Alerts</a></article>
-          <article class="cap"><p class="k">Fleet</p><h3>Know which partition needs you first.</h3><p>PROD, UAT and DR on one page, worst first. The demo runs a five-partition fleet; a server watches the one IBM&nbsp;i it is configured for.</p>
+          <article class="cap"><h3>Know which partition needs you first.</h3><p>PROD, UAT and DR on one page, worst first. The demo runs a five-partition fleet; a server watches the one IBM&nbsp;i it is configured for.</p>
             <div class="snip"><div class="kv"><b>PROD01</b><span class="tag crit">2 critical</span></div><div class="kv"><b>UAT02</b><span class="tag warn">1 warning</span></div><div class="kv"><b>DR01</b><span class="tag ok">Healthy</span></div></div>
             <a class="more" href="app#systems" data-enter>Systems</a></article>
-          <article class="cap"><p class="k">Prometheus &amp; Grafana</p><h3>Plugs into the monitoring you run.</h3><p>30+ metric families on <code>/metrics</code>, alert rules and a Grafana dashboard.</p>
+          <article class="cap"><h3>Plugs into the monitoring you run.</h3><p>30+ metric families on <code>/metrics</code>, alert rules and a Grafana dashboard.</p>
             <div class="snip metrics"><div class="line"><b>ibmi_system_asp_used_percent</b> 80.6</div><div class="line"><b>ibmi_active_jobs</b> 251</div><div class="line"><b>ibmi_jobs_by_status</b>{status="MSGW"} 2</div></div>
             <a class="more" href="app#health" data-enter>Collector health</a></article>
-          <article class="cap"><p class="k">Reports</p><h3>“How did last week go?” in one click.</h3><p>Any range of days as Excel or CSV, with a chart on every sheet.</p>
+          <article class="cap"><h3>“How did last week go?” in one click.</h3><p>Any range of days as Excel or CSV, with a chart on every sheet.</p>
             <div class="snip"><div class="line"><b>lookout-for-i-PROD01-….xlsx</b></div><div class="line">Summary · CPU · Memory · Disk</div></div>
             <a class="more" href="app#reports" data-enter>Reports</a></article>
         </div>
@@ -92,7 +91,6 @@
     <section class="block preview" id="product" aria-labelledby="product-title">
       <div class="wrap">
         <div class="head">
-          <p class="kicker">The dashboard</p>
           <h2 id="product-title">Everything above, on one screen.</h2>
           <p>The Overview: CPU, the system ASP and active jobs on top, then what needs a person, the busiest jobs, and subsystems and job queues.</p>
         </div>
@@ -108,7 +106,6 @@
     <section class="block" id="day" aria-labelledby="day-title">
       <div class="wrap">
         <div class="head">
-          <p class="kicker">History</p>
           <h2 id="day-title">Yesterday on PROD01.</h2>
           <p>Not just what is happening now. Lookout for i keeps the last 24 hours itself, and weeks of them when Prometheus is connected, so you can see what happened and when. Below: the demo partition's yesterday, the same data the dashboard and the Excel report use.</p>
         </div>
@@ -126,7 +123,6 @@
     <section class="block reports" id="reports" aria-labelledby="reports-title">
       <div class="wrap reports-grid">
         <div class="reports-copy">
-          <p class="kicker">Reports</p>
           <h2 id="reports-title">The weekly review, already&nbsp;written.</h2>
           <p>Choose a range of days and export. You get a summary per day, then CPU, memory and disk sheets with response time, each with its own chart. Or a CSV, if that is what your tools want.</p>
           <ul class="ticks"><li>Average, Wavg and Peak per day, as Excel formulas</li><li>Machine pool under 10 faults a second, user pool maximum</li><li>Whole days in your time zone, daylight saving included</li><li>Excel workbook or CSV</li></ul>
@@ -149,7 +145,6 @@
     <section class="block arch" id="architecture" aria-labelledby="arch-title">
       <div class="wrap">
         <div class="head">
-          <p class="kicker">How it works</p>
           <h2 id="arch-title">One direction, read&#8209;only the whole&nbsp;way.</h2>
           <p>A reading travels from the IBM&nbsp;i to your screen. Lookout for i never writes to the IBM&nbsp;i.</p>
         </div>

@@ -28,7 +28,7 @@
   /* Text */
   --label: light-dark(#16171a, #f1f5f9);
   --label-2: light-dark(#5c5f66, #94a3b8);         /* secondary text: >= 5.5:1 on every surface and tint */
-  --label-3: light-dark(#9ea1a8, #64748b);         /* icons, rules and quiet labels; 4.1:1 on the dark canvas */
+  --label-3: light-dark(#686b72, #7a8799);         /* quiet labels and icons: >= 4.5:1 on every surface and tint */
   --tab-text: var(--label-2);
 
   /* Lines and fills */
