@@ -1,6 +1,6 @@
 /*
   Lookout for i design tokens, shared by the landing page, the dashboard and sign-in. Loaded right after base.css.
-    Type       Inter for text and IBM Plex Mono for job names, message IDs, libraries and commands
+    Type       Archivo for text and IBM Plex Mono for job names, message IDs, libraries and commands
                (both self-hosted, SIL OFL), on every page.
     Corners    one scale: 2px bars, 4px controls, 8px cards and menus, 12px large previews.
     Surfaces   flat: no gradients; hairlines first, shadow only for things that float.
@@ -8,7 +8,7 @@
                and the one primary action; amber marks thresholds, red marks a job waiting on a person.
     Readable   every text colour passes WCAG AA (4.5:1) on the surfaces it sits on, in light and dark.
 */
-@font-face { font-family: 'Inter'; src: url('/fonts/Inter-Variable-Latin.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: 'Archivo'; src: url('/fonts/Archivo-Variable-Latin.woff2') format('woff2'); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
 @font-face { font-family: 'IBM Plex Mono'; src: url('/fonts/IBMPlexMono-Regular-Latin1.woff2') format('woff2'); font-weight: 400; font-display: swap; }
 @font-face { font-family: 'IBM Plex Mono'; src: url('/fonts/IBMPlexMono-Medium-Latin1.woff2') format('woff2'); font-weight: 500; font-display: swap; }
 @font-face { font-family: 'IBM Plex Mono'; src: url('/fonts/IBMPlexMono-SemiBold-Latin1.woff2') format('woff2'); font-weight: 600 700; font-display: swap; }
@@ -74,7 +74,7 @@
   --ring-card: none;
 
   /* Type */
-  --text: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --text: 'Archivo', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   --display: var(--text);
   --rounded: var(--text);
   --mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -88,7 +88,7 @@
   --page-x: clamp(16px, 3vw, 32px);
 }
 
-body { background: var(--bg); color: var(--label); font: 14px/1.5 var(--text); letter-spacing: 0; font-variant-numeric: tabular-nums; }
+body { background: var(--bg); color: var(--label); font: 14px/1.5 var(--text); letter-spacing: .008em; word-spacing: .06em; font-variant-numeric: tabular-nums; }
 ::selection { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 6px; }
 .skip-link { background: var(--accent-fill); color: var(--primary-fg); border-radius: 6px; }

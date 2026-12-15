@@ -116,7 +116,7 @@ const SECTION = {
 const CSS = `
 :root{--ink:#16181d;--ink2:#5b6170;--ink3:#8a8f9a;--line:#e6e8ec;--line2:#cfd3da;--bg:#fff;--fill:#f4f5f7;--accent:#3a55e0;--warn:#b25f00;--crit:#c62828;--ok:#1f8a4c}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.55 Inter,'Segoe UI',system-ui,-apple-system,Roboto,'Helvetica Neue',Arial,sans-serif;font-feature-settings:'tnum' 1;-webkit-font-smoothing:antialiased}
+body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.55 Archivo,'Segoe UI',system-ui,-apple-system,Roboto,'Helvetica Neue',Arial,sans-serif;font-feature-settings:'tnum' 1;-webkit-font-smoothing:antialiased}
 .page{max-width:820px;margin:0 auto;padding:44px 48px 36px}
 .brand{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;color:var(--ink)}
 .logo{width:22px;height:22px;color:var(--ink)}
