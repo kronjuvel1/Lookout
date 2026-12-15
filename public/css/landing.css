@@ -58,6 +58,17 @@ code { font: .9em var(--mono); color: var(--label); }
 .top-row { height: 100%; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
 .wordmark { white-space: nowrap; display: inline-flex; align-items: center; gap: 10px; color: var(--label); text-decoration: none !important; font: 600 16px/1 var(--text); letter-spacing: -.02em; }
 .wordmark .mark { view-transition-name: lookout-logo; }
+/* The hero carries the logo at the top of the page; the menu's wordmark fades in once that logo scrolls
+   under the menu, and fades back out on the way up. Hidden, it takes no clicks or focus. */
+.top .wordmark { opacity: 0; transform: translateY(6px); visibility: hidden; pointer-events: none;
+  transition: opacity .45s cubic-bezier(.2, .7, .2, 1), transform .45s cubic-bezier(.2, .7, .2, 1), visibility 0s linear .45s; }
+.top.brand-on .wordmark { opacity: 1; transform: none; visibility: visible; pointer-events: auto;
+  transition: opacity .45s cubic-bezier(.2, .7, .2, 1), transform .45s cubic-bezier(.2, .7, .2, 1), visibility 0s; }
+@media (scripting: none) { .top .wordmark { opacity: 1; transform: none; visibility: visible; pointer-events: auto; } }
+/* Only one logo may carry the hand-off into the dashboard: whichever one is on screen. */
+.top:not(.brand-on) .wordmark .mark { view-transition-name: none; }
+.hero-mark { display: block; width: clamp(64px, 7vw, 104px); height: auto; margin: 0 0 clamp(16px, 2vw, 26px); view-transition-name: lookout-logo; }
+.top.brand-on ~ main .hero-mark { view-transition-name: none; }
 .top nav { display: flex; gap: 2px; padding: 3px; border-radius: var(--r-ctl); background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--sep); }
 .top nav a { padding: 6px 12px; border-radius: var(--r-ctl); color: var(--label-2); font-size: 13.5px; font-weight: 500; text-decoration: none; transition: color .2s, background-color .2s; }
 .top nav a:hover, .top nav a.on { color: var(--label); background: var(--fill); }
@@ -285,7 +296,7 @@ footer a { color: var(--label-2); text-decoration: underline; text-underline-off
   .trust { grid-template-columns: minmax(0, 1fr); gap: 24px; margin-top: 36px; }
 }
 @media (pointer: coarse) { .top .btn, .gh { height: 44px; } .gh { width: 44px; } }
-@media (prefers-reduced-motion: reduce) { .more::after, .cap, .btn .ic { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .more::after, .cap, .btn .ic { transition: none; } .top .wordmark, .top.brand-on .wordmark { transform: none; transition: none; } }
 
 /* Accuracy pass: links out of the history list, the preview caption, the sample workbook. */
 .events .more { display: inline-block; margin-top: 6px; font-size: 13px; }
