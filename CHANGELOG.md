@@ -17,6 +17,7 @@
 - The GitHub and "Open dashboard" buttons in the landing header are 44 px.
 
 ### Layout
+- The landing hero shows the eye logo above "Lookout for i". The header no longer shows the wordmark at the top of the page; it fades and rises in once the hero logo scrolls under the header, and fades out again on the way back up (instantly with reduced motion).
 - A card's filter now drops below its title when there isn't room, instead of running past the card edge (for example on Subsystems and queues with the inspector open).
 
 ### Landing page

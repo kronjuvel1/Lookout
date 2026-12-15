@@ -21,6 +21,12 @@ const TAU = Math.PI * 2;
 
 const top = $('#top');
 addEventListener('scroll', () => top.classList.toggle('scrolled', scrollY > 8), { passive: true });
+// The menu shows the wordmark only once the hero's logo has gone up under the menu.
+const heroMark = $('#hero-mark');
+if (heroMark && 'IntersectionObserver' in window) {
+  new IntersectionObserver(([e]) => top.classList.toggle('brand-on', !e.isIntersecting && e.boundingClientRect.top < 64),
+    { rootMargin: '-64px 0px 0px 0px' }).observe(heroMark);
+} else top.classList.add('brand-on');
 
 // ---------- hero: the sea and the sweep ----------
 // Real names only, so any one of them holds up when read closely.
