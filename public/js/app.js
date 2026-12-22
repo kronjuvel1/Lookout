@@ -1758,11 +1758,33 @@ $('#nav').addEventListener('click', (e) => {
   renderNav(S.data); // in place: the fold animates and focus stays on the heading
 });
 
+// The menu only changes how often this screen asks the Lookout server for its latest reading.
+// On a live IBM i the server reads the system every COLLECT_INTERVAL_MS (15 s by default), so a
+// faster screen refresh would mostly show the same reading again: those choices are hidden there.
+// The browser demo simulates a new reading on every refresh, so it keeps every choice.
+function syncRefreshChoices(d) {
+  const sel = $('#interval');
+  const floor = d.source === 'live' ? d.integrations?.intervalMs || 15000 : 0;
+  if (sel.dataset.floor === String(floor)) return;
+  sel.dataset.floor = String(floor);
+  sel.querySelector('option[data-server]')?.remove();
+  if (floor && ![...sel.options].some((o) => +o.value === floor)) {
+    const o = new Option(`Every ${span(floor)}`, String(floor));
+    o.dataset.server = '1';
+    sel.add(o, [...sel.options].find((x) => +x.value > floor) || null);
+  }
+  for (const o of sel.options) o.hidden = o.disabled = +o.value < floor;
+  if (S.interval < floor) { S.interval = floor; clearTimeout(S.timer); if (!S.paused) S.timer = setTimeout(tick, S.interval); }
+  sel.value = String(S.interval);
+  sel.title = floor ? `How often this screen updates. The Lookout server reads the IBM i every ${span(floor)}.` : 'How often this screen updates. Demo data is simulated on every update.';
+}
+
 function renderChrome(d) {
   renderNav(d);
+  syncRefreshChoices(d);
   $('#brand-sys').textContent = `${d.system.name}, ${d.system.release}`;
   const [dot, label, text] = S.error || d.stale ? ['down', 'Offline', `Connection lost. Showing data from ${clock(d.timestamp)}.`]
-    : d.source === 'live' ? ['live', 'Live', `Reading IBM i SQL services every ${span(d.integrations?.intervalMs || 15000)}.`]
+    : d.source === 'live' ? ['live', 'Live', `The Lookout server reads the IBM i every ${span(d.integrations?.intervalMs || 15000)}. This screen asks it for the latest reading every ${span(S.interval)}.`]
       : d.integrations?.simulated ? ['demo', 'Demo', d.scenarioNote || 'Simulated in your browser. Run Lookout for i with your IBM i details for live data.']
         : ['demo', 'Demo', 'The Lookout for i server has no IBM i details yet. Add them to .env to see live data.'];
   const pill = $('#source-pill');
@@ -1771,7 +1793,8 @@ function renderChrome(d) {
   pill.setAttribute('aria-label', `Data source: ${label}. Show details`);
   pill.title = text;
   $('#source-pop').innerHTML = `<p class="pop-title"><span class="dot ${dot}"></span>${esc(label === 'Demo' ? 'Demo data' : label)}</p><p>${esc(text)}</p>`;
-  $('#updated').textContent = S.paused ? `Paused at ${clock(d.timestamp)}` : `Updated ${clock(d.timestamp)}`;
+  // d.timestamp is when the reading was taken, which on a live system is the IBM i read, not the screen refresh.
+  $('#updated').textContent = S.paused ? `Paused at ${clock(d.timestamp)}` : d.source === 'live' ? `Read at ${clock(d.timestamp)}` : `Updated ${clock(d.timestamp)}`;
   $('#crumb-sys').textContent = d.system.name;
   // Which environment this partition is in, on every page. Only shown when it is known: the demo fleet and
   // multi-system setups say it; a single live system with no environment configured shows none.
@@ -1808,7 +1831,9 @@ function render() {
   const partial = d && !msg ? Object.keys(d.health?.queryErrors || {}).filter((k) => k !== 'system') : [];
   banner.hidden = !msg && !partial.length;
   banner.classList.toggle('info', !msg && partial.length > 0);
-  if (msg) banner.innerHTML = `${glyph('critical')}<span>${esc(msg)} Retrying every ${esc(span(S.interval))}.</span>`;
+  // Two different retries: the server tries the IBM i again on its own interval; this screen tries the server again on its refresh.
+  const retry = S.error ? `This screen tries again every ${span(S.interval)}.` : `Lookout for i tries again every ${span(d?.integrations?.intervalMs || S.interval)}.`;
+  if (msg) banner.innerHTML = `${glyph('critical')}<span>${esc(msg)} ${esc(retry)}</span>`;
   else if (partial.length) banner.innerHTML = `${glyph('info')}<span>This profile can’t read ${esc(partial.join(', '))}, so those parts are empty. <a href="#health">See Collector health</a> for the reasons.</span>`;
   if (!d) return;
   renderChrome(d);

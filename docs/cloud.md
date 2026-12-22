@@ -39,7 +39,7 @@ flowchart TB
   eso -- "IRSA" --> sm
   eso -- "Secret" --> lk
   prom -- "ServiceMonitor<br/>/metrics" --> lk
-  lk -- "ODBC 449/8471" --> ibmi["IBM i"]
+  lk -- "ODBC 449, 8470, 8471, 8476" --> ibmi["IBM i"]
   lk --> am
   sm -.-> kms
 ```

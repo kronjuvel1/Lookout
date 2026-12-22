@@ -51,6 +51,7 @@ test('SQL rows map to the snapshot shape', () => {
   });
   assert.equal(s.system.release, 'V7R5');
   assert.equal(s.system.mainStorageGB, 256);
+  assert.equal(s.status.aspTotalGB, 1024); // 1,024,000 millions of bytes
   assert.equal(s.status.cpuPct, 42.3);
   assert.deepEqual([s.jobs[0].number, s.jobs[0].user, s.jobs[0].name], ['123456', 'QUSER', 'QZDASOINIT']);
   assert.equal(s.messages[0].needsReply, true);
@@ -78,4 +79,24 @@ test('interactive CPU and response time come from the jobs query totals', () => 
   const old = mapSnapshot({ ...base, jobs: [job] });
   assert.equal(old.status.interactiveCpuPct, null);
   assert.equal(old.status.responseSec, null);
+});
+
+test('live rows: binary message keys, and ages worked out on the IBM i', () => {
+  const base = { system: [{ HOST_NAME: 'P1' }], release: [{ OS_VERSION: '7', OS_RELEASE: '4', MACHINE_MODEL: '22A' }], disks: [], subsystems: [], jobQueues: [] };
+  const before = Date.now();
+  const s = mapSnapshot({
+    ...base,
+    jobs: [{ JOB_NAME: '1/A/B', JOB_TYPE: 'BCH', JOB_ACTIVE_SECONDS: 7200 }, { JOB_NAME: '2/A/C', JOB_TYPE: 'BCH', JOB_ACTIVE_SECONDS: null }],
+    messages: [
+      // The HEX() column, and raw bytes from an older query: both must give distinct, readable keys.
+      { MESSAGE_KEY: '0000A1B2', MESSAGE_ID: 'CPA5305', MESSAGE_TYPE: 'INQUIRY', MESSAGE_AGE_SECONDS: 600, NEEDS_REPLY: 1 },
+      { MESSAGE_KEY: new Uint8Array([0, 0, 0xa1, 0xb3]).buffer, MESSAGE_ID: 'CPA3394', MESSAGE_TYPE: 'INQUIRY', MESSAGE_AGE_SECONDS: 60, NEEDS_REPLY: 1 },
+    ],
+  });
+  assert.equal(s.system.model, 'IBM Power model 22A');
+  assert.equal(s.jobs[0].elapsedMs, 7200e3);
+  assert.equal(s.jobs[1].elapsedMs, null);
+  assert.deepEqual(s.messages.map((m) => m.key), ['0000A1B2', '0000A1B3']);
+  // 10 minutes ago, whatever time zone the server runs in.
+  assert.ok(Math.abs(before - 600e3 - s.messages[0].time) < 2000);
 });

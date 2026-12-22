@@ -77,16 +77,46 @@ const withTimeout = (p, ms, what) => Promise.race([p, new Promise((_, rej) => se
 let source, conn = null, odbc = null, demo = null, lastFailed = '';
 // Which variant of each query works on this system (0 = the query itself), and why the first failed.
 const preferred = {}, fallbackWhy = {};
+// A query that ran past QUERY_TIMEOUT_MS and may still be running on the IBM i. Lookout stops
+// waiting for it, but it cannot cancel it from here (the odbc package has no cancel call), so
+// its connection is set aside and closed once the query ends, and no new connection is opened
+// while it runs. That keeps a struggling IBM i from piling up one abandoned query per cycle.
+let stuck = null;
+class QueryTimeout extends Error {}
 if (LIVE) {
   try { odbc = (await import('odbc')).default; } catch {
     log.error('odbc package missing', { hint: 'Run npm install odbc and install the IBM i Access ODBC driver.' });
     process.exit(1);
   }
+  // Also asks the driver for a statement time limit (SQL_ATTR_QUERY_TIMEOUT, whole seconds), so the
+  // IBM i can end the query itself where it honours it.
+  const QUERY_TIMEOUT_S = Math.max(1, Math.ceil(QUERY_TIMEOUT / 1000));
+  const abandon = (c, p, what) => {
+    stuck = { what, since: Date.now() };
+    conn = null;
+    p.catch(() => {}).finally(() => { stuck = null; c?.close().catch(() => {}); log.info('abandoned query finished; its connection is closed', { query: what }); });
+  };
   source = async () => {
+    if (stuck) throw new Error(`${stuck.what} is still running on the IBM i after ${Math.round((Date.now() - stuck.since) / 1000)} s. Lookout for i waits for it to end before it connects again.`);
     try {
-      conn ??= await withTimeout(odbc.connect(connectionString), QUERY_TIMEOUT, 'Connecting');
+      if (!conn) {
+        const p = odbc.connect(connectionString);
+        try { conn = await withTimeout(p, QUERY_TIMEOUT, 'Connecting'); } catch (e) {
+          p.then((c) => c.close()).catch(() => {}); // a late connection is closed, not leaked
+          throw e;
+        }
+      }
       const rows = {}, timings = {}, queryErrors = {}, queryFallbacks = {};
-      const run = (name, sql) => withTimeout(conn.query(sql), QUERY_TIMEOUT, `Query ${name}`);
+      const run = async (name, sql) => {
+        const c = conn, p = c.query(sql, { timeout: QUERY_TIMEOUT_S });
+        // Wait a little past the driver's limit, so a query the IBM i ends itself comes back as an error.
+        try { return await withTimeout(p, QUERY_TIMEOUT_S * 1000 + 2000, `Query ${name}`); } catch (e) {
+          if (e.odbcErrors?.[0]?.state === 'HYT00') throw new QueryTimeout(`Query ${name} ran past ${QUERY_TIMEOUT_S} s and the IBM i ended it.`);
+          if (!/timed out after/.test(e.message)) throw e;
+          abandon(c, p, `Query ${name}`);
+          throw new QueryTimeout(`Query ${name} did not finish within ${QUERY_TIMEOUT_S} s. Lookout for i stopped waiting and set its connection aside.`);
+        }
+      };
       for (const [name, sql] of Object.entries(QUERIES)) {
         const t0 = performance.now();
         // The query itself, then its older-release variants. Start with the one that worked last
@@ -106,6 +136,8 @@ if (LIVE) {
             done = true;
             break;
           } catch (e) {
+            // A timeout is not a missing column: trying an older variant on a busy system only adds load.
+            if (e instanceof QueryTimeout) throw e;
             const msg = e.odbcErrors?.[0]?.message || e.message;
             if (i === 0) fallbackWhy[name] = msg;
             firstErr ??= msg; lastErr = e;
@@ -126,8 +158,11 @@ if (LIVE) {
       }
       return { snapshot: mapSnapshot(rows), timings, queryErrors, queryFallbacks };
     } catch (e) {
-      const c = conn; conn = null; // reconnect next time
-      try { await c?.close(); } catch {}
+      // Reconnect next time. A connection with an abandoned query is closed when that query ends.
+      if (!(e instanceof QueryTimeout)) {
+        const c = conn; conn = null;
+        try { await c?.close(); } catch {}
+      }
       throw new Error(e.odbcErrors?.[0]?.message || e.message);
     }
   };
