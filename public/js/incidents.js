@@ -9,17 +9,12 @@
 // capped archive of past incidents are what we persist, so history survives a reload even
 // though the engine only keeps a rolling day. Two backends persist that state: the browser's
 // localStorage on the static demo, and the Lookout for i server's API in a real deployment.
+import { titleOf } from './rules.js';
 
 const ARCHIVE_CAP = 300;
 const now = () => Date.now();
 
-const ALERT_TITLES = {
-  IBMiDown: 'IBM i unreachable', IBMiInquiryWaiting: 'Inquiry message waiting',
-  IBMiJobInMSGW: 'Job stopped on a message', IBMiHighCPU: 'High CPU', IBMiASPWarning: 'System ASP over threshold',
-  IBMiASPCritical: 'System ASP critically full', IBMiDiskUnitFull: 'Disk unit filling up', IBMiDiskUnitBusy: 'Disk unit busy',
-  IBMiJobQueueHeld: 'Job queue held', IBMiSubsystemDown: 'Subsystem down',
-};
-export const incidentTitle = (name) => ALERT_TITLES[name] || name;
+export const incidentTitle = titleOf;
 
 // Informational operator messages become informational incidents, so the history shows all
 // three severities the way an operator would see them on QSYSOPR.
@@ -54,6 +49,7 @@ function apiBackend(get, post) {
   };
 }
 
+/** @param {{ backend?: 'local' | 'api', get?: () => Promise<any>, post?: (state: any) => Promise<any>, storageKey?: string, actor?: () => string }} [o] */
 export function createIncidentStore({ backend = 'local', get, post, storageKey, actor = () => 'operator' } = {}) {
   const io = backend === 'api' ? apiBackend(get, post) : localBackend(storageKey);
   let overlay = {};       // key -> { ack, assignee, notes[], resolution, silencedUntil }

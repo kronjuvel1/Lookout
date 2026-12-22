@@ -1,0 +1,80 @@
+// Collector health: how Lookout for i itself is doing.
+import { $, $$, ago, badge, dayTime, esc, glyph, hm, icon, ms, n0, pct2, span } from '../../util.js';
+import { lineChart } from '../../charts.js';
+import { loadHistory, render } from '../../app.js';
+import { empty, meter, segmented } from '../shared.js';
+import { RANGE_LABEL, S, remember } from '../state.js';
+
+export const views = {
+  health: {
+    title: () => 'Collector health',
+    subtitle: () => 'How well Lookout for i itself is doing its job, measured against its service level objectives.',
+    mount(el) {
+      el.innerHTML = `<div class="grid">
+        <section class="card s6" id="hl-avail"></section><section class="card s6" id="hl-speed"></section>
+        <section class="card s12"><div class="card-head"><h2>Collection time</h2>${segmented('hl-range', Object.entries(RANGE_LABEL), S.range, 'Time range')}</div><div class="chart short" id="hl-chart"></div>
+          <div class="legend"><span><i style="background:var(--blue)"></i>Slowest collection in each interval</span><span><i style="background:var(--red)"></i>Failed collection</span></div></section>
+        <section class="card s4"><div class="card-head"><h2>Query time</h2><p>Last collection</p></div><div id="hl-q"></div></section>
+        <section class="card s4"><div class="card-head"><h2>Service</h2></div><ul class="list kv" id="hl-svc"></ul></section>
+        <section class="card s4"><div class="card-head"><h2>Integrations</h2></div><ul class="list" id="hl-int"></ul></section>
+        <section class="card s12"><div class="card-head"><h2>Endpoints</h2><p>For Prometheus, load balancers and Kubernetes probes</p></div><ul class="list" id="hl-ep"></ul></section>
+      </div>`;
+      S.charts.coll = lineChart($('#hl-chart'), { series: [], yFmt: (v) => ms(v), thresholds: [{ v: 2000, label: '2 s objective', color: 'var(--orange)' }], nowLabel: true, xFmt: (t) => (S.range === '1h' ? hm(t) : new Date(t).toLocaleTimeString([], { hour: 'numeric' })) });
+      el.addEventListener('click', async (e) => {
+        const c = e.target.closest('[data-copy]');
+        if (c) {
+          try { await navigator.clipboard.writeText(new URL(c.dataset.copy, location.href).href); c.lastChild.textContent = 'Copied'; } catch { c.lastChild.textContent = 'Copy failed'; }
+          setTimeout(() => { c.lastChild.textContent = 'Copy'; }, 1500);
+          return;
+        }
+        const b = e.target.closest('#hl-range [data-k]'); if (!b) return;
+        S.range = b.dataset.k; remember('range', S.range);
+        $$('#hl-range button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+        await loadHistory(true); render();
+      });
+    },
+    update(d) {
+      const h = d.health, slo = h.slo;
+      const sloCard = (title, actual, target, budget, what) => {
+        const st = budget <= 0 ? 'critical' : budget < 0.25 ? 'warning' : 'ok';
+        return `<div class="card-head"><h2>${title}</h2>${badge(st, st === 'ok' ? 'Meeting objective' : st === 'warning' ? 'Budget running low' : 'Objective missed')}</div>
+          <div class="figure"><b>${esc(pct2(actual))}</b><small>${esc(what)}, last 24 hours</small></div>
+          <p class="note" style="margin:10px 0 6px">Objective ${esc(pct2(target).replace('.00', ''))}. ${esc(`${Math.round(budget * 100)}% of the error budget is left.`)}</p>
+          ${meter(budget * 100, st === 'ok' ? 'ok-green' : st, true)}`;
+      };
+      $('#hl-avail').innerHTML = sloCard('Availability', h.availability, slo.availabilityTarget, h.availabilityBudget, `of ${n0(h.collections)} collections succeeded`);
+      $('#hl-speed').innerHTML = sloCard('Speed', h.latency, slo.latencyTarget, h.latencyBudget, `finished within ${ms(slo.latencyMs)}`);
+      const c = S.history?.collector;
+      if (c?.length) {
+        S.charts.coll.update({ from: Date.now() - S.history.range, to: Date.now(), series: [{ name: 'Slowest', color: 'var(--blue)', values: c.filter((x) => x.worstMs > 0).map((x) => ({ t: x.t, v: x.worstMs })) }], marks: c.filter((x) => x.fails).map((x) => ({ t: x.t, color: 'var(--red)' })) });
+      }
+      const q = Object.entries(h.queryMs || {}).sort((a, b) => b[1] - a[1]);
+      const qmax = Math.max(1, ...q.map(([, v]) => v));
+      const qe = h.queryErrors || {}, qf = h.queryFallbacks || {};
+      $('#hl-q').innerHTML = q.length ? `<ul class="list">${q.map(([k, v]) => (qe[k] || qf[k]
+        ? `<li>${glyph(qe[k] ? 'warning' : 'info')}<div class="grow"><p class="title mono">${esc(k)}</p><p class="sub">${esc(qe[k] || qf[k])}</p></div><span class="end">${esc(ms(v))}</span></li>`
+        : `<li><span class="mono" style="width:92px">${esc(k)}</span><div class="grow">${meter((v / qmax) * 100)}</div><span class="end">${esc(ms(v))}</span></li>`)).join('')}</ul>` : empty('info', 'No timings yet', 'Timings appear after the first collection.');
+      const it = d.integrations || {};
+      $('#hl-svc').innerHTML = [
+        ['Version', h.version], ['Mode', d.source === 'live' ? 'Live IBM i' : 'Demo data'],
+        ['Started', dayTime(h.startedAt)], ['Uptime', span(Date.now() - h.startedAt)],
+        ['Collects every', span(it.intervalMs || S.interval)],
+        ['Last collection', h.lastSuccess ? ago(h.lastSuccess) : 'Not yet'],
+        ['Last error', h.lastError ? `${ago(h.lastError.t)}: ${h.lastError.message}` : 'None'],
+      ].map(([k, v]) => `<li><span>${esc(k)}</span><span>${esc(v)}</span></li>`).join('');
+      const demo = it.simulated;
+      const scrape = it.prometheus?.lastScrape;
+      const am = it.alertmanager || {};
+      const rows = [
+        ['Prometheus', demo ? 'Runs in the Docker Compose stack, not in this demo.' : scrape ? `Last scraped ${ago(scrape)}.` : 'Has not scraped /metrics yet.', demo ? 'pending' : scrape && Date.now() - scrape < 120e3 ? 'ok' : 'warning', demo ? 'Demo' : scrape ? 'Scraping' : 'Waiting'],
+        ['Alertmanager', !am.configured ? 'Not configured. Set ALERTMANAGER_URL to show its alerts here.' : am.ok ? 'Connected. Firing alerts come from Alertmanager.' : `Not reachable: ${am.error || 'no answer yet'}.`, !am.configured ? 'pending' : am.ok ? 'ok' : 'critical', !am.configured ? 'Off' : am.ok ? 'Connected' : 'Error'],
+        ['Grafana', it.grafana?.url ? 'Dashboards for 30 days of history.' : 'Set GRAFANA_URL to link the Lookout for i dashboard.', it.grafana?.url ? 'ok' : 'pending', it.grafana?.url ? 'Linked' : 'Off'],
+      ];
+      $('#hl-int').innerHTML = rows.map(([n, text, st, word], i) => `<li><div class="grow"><p class="title">${i === 2 && it.grafana?.url ? `<a href="${esc(it.grafana.url)}" target="_blank" rel="noopener">${n} ${icon('external', 14)}</a>` : n}</p><p class="sub">${esc(text)}</p></div>${badge(st, word)}</li>`).join('');
+      const eps = [['/metrics', 'Prometheus metrics: IBM i and Lookout for i itself'], ['/healthz', 'Liveness: the process is up'], ['/readyz', 'Readiness: the last collection is recent'], ['/api/snapshot', 'Everything on this dashboard, as JSON'], ['/api/history?range=24h', 'Bucketed history for charts']];
+      $('#hl-ep').innerHTML = demo
+        ? `<li><div class="grow"><p class="title">Not available in the demo</p><p class="sub">These endpoints are served by the Lookout for i server. Run it with npm start or Docker Compose.</p></div></li>`
+        : eps.map(([p, t]) => `<li><div class="grow"><p class="title mono">${esc(p)}</p><p class="sub">${esc(t)}</p></div><button class="copy" type="button" data-copy="${esc(p.slice(1))}">${icon('copy', 14)}<span>Copy</span></button></li>`).join('');
+    },
+  },
+};

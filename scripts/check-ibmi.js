@@ -2,11 +2,10 @@
 //   npm run check-ibmi
 // Reads IBMI_HOST, IBMI_USER and IBMI_PASSWORD (or IBMI_CONNECTION_STRING) from .env.
 import { QUERIES, OPTIONAL, FALLBACKS } from '../server/queries.js';
+import { connectionStringFrom } from '../server/config.js';
 
 const env = process.env;
-const cs = env.IBMI_CONNECTION_STRING || (env.IBMI_HOST
-  ? `DRIVER=IBM i Access ODBC Driver;SYSTEM=${env.IBMI_HOST};UID=${env.IBMI_USER || ''};PWD=${env.IBMI_PASSWORD || ''};NAM=1;CCSID=1208;TRANSLATE=1`
-  : null);
+const cs = connectionStringFrom(env);
 
 const ok = (s) => console.log(`  ✓ ${s}`);
 const bad = (s) => console.log(`  ✗ ${s}`);

@@ -1,0 +1,195 @@
+// The request handler: sign-in, the JSON API, metrics, probes and static files.
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { RANGES } from '../public/js/engine.js';
+import { renderMetrics } from './metrics.js';
+import { readCookie } from './auth.js';
+import { TYPES, contentSecurityPolicy, responders, readJson, requestInfo, isOpen, serveStatic } from './http.js';
+
+const SESSION_COOKIE = 'lookout_session';
+
+/**
+ * @param {object} ctx
+ * @param {ReturnType<import('./config.js').readConfig>} ctx.config
+ * @param {string} ctx.root the public/ folder
+ * @param {string} ctx.version
+ * @param {ReturnType<import('./access.js').createAccess>} ctx.access
+ * @param {any} ctx.engine
+ * @param {any} ctx.reports
+ * @param {any} ctx.incidents
+ * @param {any} ctx.audit
+ * @param {any} ctx.schedules
+ * @param {{ state: () => any }} ctx.alertmanager
+ * @param {any} ctx.log
+ */
+export function createHandler({ config, root, version, access, engine, reports, incidents, audit, schedules, alertmanager, log }) {
+  const { auth, users, roleOf, canChange } = access;
+  const { send, json } = responders(contentSecurityPolicy(root));
+  const { clientOf, sessionCookie, sameOrigin } = requestInfo({ trustProxy: config.trustProxy, cookieSecure: config.cookieSecure, cookieName: SESSION_COOKIE });
+  let lastScrape = null;
+
+  function snapshotPayload() {
+    const s = engine.snapshot();
+    if (!s) return null;
+    const am = alertmanager.state();
+    if (am.configured && am.ok) s.alerts = { ...s.alerts, source: 'alertmanager', firing: am.alerts };
+    s.source = config.live ? 'live' : 'demo';
+    s.integrations = {
+      prometheus: { lastScrape },
+      alertmanager: { configured: am.configured, ok: am.ok, error: am.error },
+      grafana: { url: config.grafanaUrl },
+      reports: { source: reports.source() },
+      intervalMs: config.intervalMs,
+    };
+    return s;
+  }
+
+  // Generate a schedule's report now, for "Run now" and for the timer.
+  const renderSchedule = async (s) => { const d = await reports.digest({ type: s.type, env: s.env }); return reports.render(d, s.format === 'pdf' ? 'html' : s.format); };
+
+  // ---------- sign-in endpoints ----------
+  async function login(req, res) {
+    if (!auth) return json(res, 404, { error: 'Sign-in is not turned on.' });
+    if (!sameOrigin(req) || !(req.headers['content-type'] || '').startsWith('application/json')) return json(res, 403, { error: 'Refused.' });
+    let body;
+    try { body = await readJson(req); } catch { return json(res, 400, { error: 'Send a user name and password.' }); }
+    const client = clientOf(req);
+    const r = await auth.login(body.username, body.password, client);
+    if (!r.ok) {
+      log.warn('sign-in failed', { user: String(body.username || '').slice(0, 32), client, status: r.status });
+      audit.record({ user: String(body.username || '').slice(0, 32), client, action: 'auth.login_failed', detail: `status ${r.status}` });
+      return json(res, r.status, { error: r.error });
+    }
+    log.info('signed in', { user: r.user, client });
+    audit.record({ user: r.user, role: roleOf(r.user), client, action: 'auth.login', detail: 'Signed in' });
+    return send(res, 200, JSON.stringify({ ok: true, user: r.user, role: roleOf(r.user) }), 'application/json', { 'set-cookie': sessionCookie(req, r.token, Math.floor(auth.ttlMs / 1000)) });
+  }
+
+  function logout(req, res) {
+    if (!sameOrigin(req)) return json(res, 403, { error: 'Refused.' });
+    const who = auth ? auth.check(readCookie(req.headers.cookie, SESSION_COOKIE)) : null;
+    if (who) audit.record({ user: who, role: roleOf(who), client: clientOf(req), action: 'auth.logout', detail: 'Signed out' });
+    return send(res, 204, '', 'text/plain', { 'set-cookie': sessionCookie(req, '', 0) });
+  }
+
+  // ---------- API ----------
+  // Scheduled report definitions. Anyone signed in may view; administrators manage them.
+  async function schedulesRoute(req, res, url, user) {
+    const who = { user, role: roleOf(user), client: clientOf(req) };
+    if (req.method === 'POST') {
+      if (!canChange(user)) return json(res, 403, { error: 'Read-only access: scheduled reports need an administrator.' });
+      let body;
+      try { body = await readJson(req); } catch { return json(res, 400, { error: 'Bad schedule data.' }); }
+      if (body.action === 'run' && body.id) {
+        const s = schedules.get(body.id);
+        if (!s) return json(res, 404, { error: 'No such schedule.' });
+        try {
+          const r = await renderSchedule(s);
+          schedules.markRun(s.id, 'run on request');
+          audit.record({ ...who, action: 'report.run', detail: `${s.id} (${s.type})` });
+          return json(res, 200, { ok: true, schedule: schedules.get(s.id), preview: r.body.slice(0, 200000) });
+        } catch (e) { return json(res, 502, { error: e.message }); }
+      }
+      try {
+        const saved = schedules.upsert({ ...body, createdBy: user || null }); // who is signed in, not what the browser says
+        audit.record({ ...who, action: 'report.schedule', detail: `${saved.name} (${saved.type}, ${saved.format})` });
+        return json(res, 200, { schedules: schedules.list() });
+      } catch (e) { return json(res, 400, { error: e.message }); }
+    }
+    if (req.method === 'DELETE') {
+      if (!canChange(user)) return json(res, 403, { error: 'Administrators only.' });
+      const id = url.searchParams.get('id');
+      const ok = id && schedules.remove(id);
+      if (ok) audit.record({ ...who, action: 'report.schedule_delete', detail: id });
+      return json(res, ok ? 200 : 404, ok ? { schedules: schedules.list() } : { error: 'No such schedule.' });
+    }
+    return json(res, 200, { schedules: schedules.list(), reportDir: Boolean(config.reportDir) });
+  }
+
+  // Lookout for i's own incident workflow state. This never touches the IBM i.
+  async function incidentsRoute(req, res, user) {
+    if (req.method === 'POST') {
+      if (!canChange(user)) return json(res, 403, { error: 'Read-only access: incident changes need an administrator.' });
+      let body;
+      // The whole incident state (notes and the archive of past incidents) is sent each time.
+      try { body = await readJson(req, 2 * 1024 * 1024); } catch { return json(res, 400, { error: 'Bad incident data.' }); }
+      const saved = incidents.set(body);
+      audit.record({ user, role: roleOf(user), client: clientOf(req), action: 'incidents.update', detail: `${(body.overlay && Object.keys(body.overlay).length) || 0} incidents tracked` });
+      return json(res, 200, saved);
+    }
+    return json(res, 200, incidents.get());
+  }
+
+  const API = {
+    '/metrics': (req, res) => {
+      if (config.metricsDenyProxied && (req.headers['x-forwarded-for'] || req.headers.forwarded)) return send(res, 404, 'Not found', 'text/plain');
+      lastScrape = Date.now();
+      return send(res, 200, renderMetrics(engine), 'text/plain; version=0.0.4; charset=utf-8');
+    },
+    '/healthz': (req, res) => json(res, 200, { status: 'ok', version }),
+    '/readyz': (req, res) => {
+      const h = engine.health();
+      const fresh = h.lastSuccess && Date.now() - h.lastSuccess < config.intervalMs * 3;
+      return json(res, fresh ? 200 : 503, { status: fresh ? 'ready' : 'not ready', lastSuccess: h.lastSuccess ? new Date(h.lastSuccess).toISOString() : null, lastError: h.lastError?.message || null });
+    },
+    '/api/snapshot': (req, res) => {
+      const s = snapshotPayload();
+      if (s) return json(res, 200, s);
+      const h = engine.health();
+      return json(res, h.lastError ? 502 : 503, { error: h.lastError ? `Could not read from IBM i: ${h.lastError.message}` : 'The first collection has not finished yet.' });
+    },
+    '/api/report': (req, res, url) => reports.handle(req, url, res, send),
+    '/api/report/data': (req, res, url) => reports.handle(req, url, res, send),
+    '/api/report/summary': (req, res, url) => reports.summaryHandle(req, url, res, send, null),
+    '/api/schedules': (req, res, url, user) => schedulesRoute(req, res, url, user),
+    '/api/history': (req, res, url) => {
+      const range = RANGES[url.searchParams.get('range')] ? url.searchParams.get('range') : '1h';
+      return json(res, 200, engine.series(RANGES[range]));
+    },
+    '/api/incidents': (req, res, url, user) => incidentsRoute(req, res, user),
+    '/api/audit': (req, res, url, user) => {
+      if (!canChange(user)) return json(res, 403, { error: 'Administrators only.' });
+      return json(res, 200, { entries: audit.list(200) });
+    },
+    '/api/users': (req, res, url, user) => {
+      if (!canChange(user)) return json(res, 403, { error: 'Administrators only.' });
+      return json(res, 200, { users: [...users.keys()].map((name) => ({ name, role: roleOf(name) })) });
+    },
+  };
+
+  // Which paths take which methods besides GET and HEAD.
+  const WRITABLE = { POST: (p) => p.startsWith('/auth/') || p === '/api/incidents' || p === '/api/schedules', DELETE: (p) => p === '/api/schedules' };
+
+  async function handle(req, res) {
+    const t0 = performance.now();
+    const url = new URL(req.url, 'http://localhost');
+    const path = url.pathname;
+    res.on('finish', () => {
+      const fields = { method: req.method, path, status: res.statusCode, ms: +(performance.now() - t0).toFixed(1) };
+      if (path.startsWith('/api/') || path === '/metrics' || res.statusCode >= 400) log.info('request', fields);
+      else log.debug('request', fields);
+    });
+    const isPost = req.method === 'POST', isDelete = req.method === 'DELETE';
+    if (!['GET', 'HEAD'].includes(req.method) && !WRITABLE[req.method]?.(path)) return send(res, 405, 'Method not allowed', 'text/plain', { allow: 'GET, HEAD' });
+    // Changes come only from this site's own pages, as JSON (a cross-site form can't send JSON).
+    if (path.startsWith('/api/') && (isPost || isDelete)
+      && (!sameOrigin(req) || (isPost && !(req.headers['content-type'] || '').startsWith('application/json')))) return json(res, 403, { error: 'Refused.' });
+
+    if (path === '/auth/login' && isPost) return login(req, res);
+    if (path === '/auth/logout' && isPost) return logout(req, res);
+    const user = auth ? auth.check(readCookie(req.headers.cookie, SESSION_COOKIE)) : null;
+    if (path === '/auth/me') return json(res, 200, { auth: Boolean(auth), user, role: roleOf(user) });
+    if (path === '/login' || path === '/login.html') {
+      if (!auth || user) return send(res, 302, '', 'text/plain', { location: '/' });
+      return send(res, 200, await readFile(join(root, 'login.html')), TYPES['.html']);
+    }
+    if (auth && !user && !isOpen(path)) {
+      if (path.startsWith('/api/')) return json(res, 401, { error: 'Sign in required.', signIn: '/login' });
+      return send(res, 302, '', 'text/plain', { location: `/login?next=${encodeURIComponent(path + url.search)}` });
+    }
+    if (Object.hasOwn(API, path)) return API[path](req, res, url, user);
+    return serveStatic(root, path, res, send);
+  }
+
+  return { handle, send, renderSchedule };
+}

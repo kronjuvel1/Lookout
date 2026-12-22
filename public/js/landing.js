@@ -7,6 +7,7 @@
 //             and the report sheet from the same demo data the dashboard uses, and lets each block rise into
 //             view once. Nothing holds or follows the scroll.
 import { pct, n0 } from './util.js';
+import { THRESHOLDS, ALERT_LIMITS } from './thresholds.js';
 import { demoSamples, intervals, periodRange, MIN, HOUR, DAY } from './report/series.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -15,7 +16,6 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const gsap = window.gsap;
 const motion = Boolean(!reduce && gsap && window.ScrollTrigger);
 if (motion) gsap.registerPlugin(window.ScrollTrigger);
-const ST = window.ScrollTrigger;
 const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const TAU = Math.PI * 2;
 
@@ -233,11 +233,11 @@ if (motion) {
   gsap.to(bar, { scaleX: 1, ease: 'none', scrollTrigger: { start: 0, end: 'max', scrub: 0.3 } });
 }
 
-const fmtTime = (t) => new Date(t).toLocaleTimeString([], { timeZone: TZ, hour: 'numeric', minute: '2-digit' });
 const hhmm = (t) => new Date(t).toLocaleTimeString('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
 function dayData() {
   // Yesterday, or the latest day in the past week when a job stopped on a message.
   const yesterday = periodRange('yesterday', { tz: TZ });
+  /** @type {{ from: number, to: number, rows: any[], back: number, slope?: number }} */
   let pick = null;
   for (let back = 0; back < 7 && !pick; back++) {
     const from = yesterday.from - back * DAY, to = yesterday.to - back * DAY;
@@ -262,14 +262,15 @@ function dayData() {
   let incEnd = inc;
   while (incEnd >= 0 && incEnd < rows.length - 1 && rows[incEnd + 1].msgw > 0) incEnd++;
   const lastRow = have.at(-1), aspNow = lastRow.asp;
-  const to90 = slope > 0 ? (90 - aspNow) / slope : Infinity;
-  const to90Text = !Number.isFinite(to90) ? 'holding steady' : to90 > 60 ? `forecast to cross 90% in about ${Math.round(to90 / 30)} months` : `forecast to cross 90% in about ${Math.round(to90)} days`;
+  const ASP_CRIT = THRESHOLDS.asp[1], CPU_LIMIT = ALERT_LIMITS.cpuPct;
+  const to90 = slope > 0 ? (ASP_CRIT - aspNow) / slope : Infinity;
+  const to90Text = !Number.isFinite(to90) ? 'holding steady' : to90 > 60 ? `forecast to cross ${ASP_CRIT}% in about ${Math.round(to90 / 30)} months` : `forecast to cross ${ASP_CRIT}% in about ${Math.round(to90)} days`;
   const readings = have.reduce((x, r) => x + r.n, 0);
   $('#day-date').textContent = new Date(from).toLocaleDateString([], { timeZone: TZ, weekday: 'long', month: 'long', day: 'numeric' });
   // The heading names the day that is shown: yesterday, or the latest day of the week with an incident.
   if (back) $('#day-title').textContent = `Last ${new Date(from).toLocaleDateString('en-US', { timeZone: TZ, weekday: 'long' })} on PROD01.`;
 
-  // The chart: CPU per 15 minutes, the 85% alert line, and a thin rule at each moment.
+  // The chart: CPU per 15 minutes, the CPU alert line, and a thin rule at each moment.
   const X = (t) => ((t - from) / (to - from)) * 1000, Y = (v) => 190 - (v / 100) * 180;
   const line = have.map((r, k) => `${k ? 'L' : 'M'}${X(r.t).toFixed(1)},${Y(r.cpu).toFixed(1)}`).join('');
   const moments = [
@@ -279,10 +280,10 @@ function dayData() {
     { t: to, href: 'app#reports', go: 'Export a report', time: '24:00', kind: 'info', tag: 'Excel', title: 'The day, in a report', text: `${n0(readings)} readings: a summary, then CPU, memory and disk sheets with their charts.` },
   ].filter(Boolean);
   const grid = [25, 50, 75].map((v) => `<line class="grid" x1="0" x2="1000" y1="${Y(v)}" y2="${Y(v)}"/>`).join('');
-  $('#tl-chart').insertAdjacentHTML('beforeend', `${grid}<line class="limit" x1="0" x2="1000" y1="${Y(85)}" y2="${Y(85)}"/>
+  $('#tl-chart').insertAdjacentHTML('beforeend', `${grid}<line class="limit" x1="0" x2="1000" y1="${Y(CPU_LIMIT)}" y2="${Y(CPU_LIMIT)}"/>
     <path class="area" d="${line}L${X(have.at(-1).t)},190L${X(have[0].t)},190Z"/><path class="trace" d="${line}"/>
     ${moments.filter((m) => m.t < to).map((m) => `<line class="mark ${m.kind}" x1="${X(m.t)}" x2="${X(m.t)}" y1="0" y2="190"/>`).join('')}`);
-  $('#tl-marks').innerHTML = `<span class="limit-label" style="top:${(Y(85) / 200) * 100}%">alert at 85%</span>`
+  $('#tl-marks').innerHTML = `<span class="limit-label" style="top:${(Y(CPU_LIMIT) / 200) * 100}%">alert at ${CPU_LIMIT}%</span>`
     + moments.filter((m) => m.t < to).map((m) => `<span class="pin ${m.kind}" style="left:${X(m.t) / 10}%">${m.time}</span>`).join('');
   // Each moment opens the dashboard view where it would be looked into.
   $('#events').innerHTML = moments.map((m) => `<li class="${m.kind}"><time>${m.time}</time><div><h3>${m.title}</h3><p>${m.text}</p><a class="more" href="${m.href}" data-enter>${m.go}</a></div><span class="tag ${m.kind}">${m.tag}</span></li>`).join('');
@@ -304,7 +305,7 @@ function dayData() {
   const mean = (k) => stat.reduce((a, s) => a + s[k], 0) / stat.length;
   const label = (t) => new Date(t).toLocaleDateString('en-GB', { timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short' });
   $('#sheet-table').insertAdjacentHTML('beforeend', `<thead><tr><th scope="col">Date</th><th scope="col">CPU average</th><th scope="col">Wavg</th><th scope="col">Peak</th></tr></thead><tbody>
-    ${stat.map((s) => `<tr><th scope="row">${label(s.t)}</th><td>${s.avg.toFixed(1)}%</td><td>${s.wavg.toFixed(1)}%</td><td class="${s.peak >= 85 ? 'warn' : ''}">${s.peak.toFixed(1)}%</td></tr>`).join('')}
+    ${stat.map((s) => `<tr><th scope="row">${label(s.t)}</th><td>${s.avg.toFixed(1)}%</td><td>${s.wavg.toFixed(1)}%</td><td class="${s.peak >= ALERT_LIMITS.cpuPct ? 'warn' : ''}">${s.peak.toFixed(1)}%</td></tr>`).join('')}
     <tr class="foot"><th scope="row">Daily average</th><td>${mean('avg').toFixed(1)}%</td><td>${(stat.reduce((a, s) => a + s.wavg * s.wavg, 0) / stat.reduce((a, s) => a + s.wavg, 0)).toFixed(1)}%</td><td>${mean('peak').toFixed(1)}%</td></tr></tbody>`);
   const svg = $('#sheet-svg'), bw = 560 / stat.length;
   svg.innerHTML = [0, 50, 100].map((v) => `<line x1="0" x2="560" y1="${136 - v * 1.25}" y2="${136 - v * 1.25}" class="grid"/>`).join('')

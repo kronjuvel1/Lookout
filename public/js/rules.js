@@ -2,12 +2,18 @@
 // so Lookout for i can alert on its own (standalone or demo) and Prometheus can alert in the full stack.
 // Each rule returns zero or more matches; a match that holds for `forMs` starts firing.
 
-const MIN = 60e3;
+import { ALERT_LIMITS as L } from './thresholds.js';
+import { MIN } from './time.js';
+import { jobId } from './ibmi.js';
+
 const one = (cond, m) => (cond ? [{ id: '', ...m }] : []);
-const jobId = (j) => `${j.number}/${j.user}/${j.name}`;
 
 export const CRITICAL_SUBSYSTEMS = ['QBATCH', 'QINTER', 'QUSRWRK', 'QSYSWRK', 'QSERVER'];
 
+/**
+ * @typedef {{ up?: boolean, s?: any }} RuleInput
+ * @type {{ name: string, severity: string, forMs: number, when?: string, needs?: string, expr: string, match: (input: RuleInput) => any[] }[]}
+ */
 export const RULES = [
   {
     name: 'IBMiDown', severity: 'critical', forMs: 30e3, when: 'down',
@@ -31,31 +37,31 @@ export const RULES = [
   },
   {
     name: 'IBMiHighCPU', severity: 'warning', forMs: 10 * MIN,
-    expr: 'ibmi_cpu_utilization_percent > 85',
-    match: ({ s }) => one(s.status.cpuPct > 85, { value: s.status.cpuPct, summary: `CPU has been above 85% (now ${s.status.cpuPct.toFixed(1)}%).` }),
+    expr: `ibmi_cpu_utilization_percent > ${L.cpuPct}`,
+    match: ({ s }) => one(s.status.cpuPct > L.cpuPct, { value: s.status.cpuPct, summary: `CPU has been above ${L.cpuPct}% (now ${s.status.cpuPct.toFixed(1)}%).` }),
   },
   {
     name: 'IBMiASPWarning', severity: 'warning', forMs: 15 * MIN,
-    expr: 'ibmi_system_asp_used_percent > 80',
-    match: ({ s }) => one(s.status.aspUsedPct > 80 && s.status.aspUsedPct <= 90, { value: s.status.aspUsedPct, summary: `System ASP is ${s.status.aspUsedPct.toFixed(1)}% full, over the 80% threshold.` }),
+    expr: `ibmi_system_asp_used_percent > ${L.aspWarnPct} and ibmi_system_asp_used_percent <= ${L.aspCriticalPct}`,
+    match: ({ s }) => one(s.status.aspUsedPct > L.aspWarnPct && s.status.aspUsedPct <= L.aspCriticalPct, { value: s.status.aspUsedPct, summary: `System ASP is ${s.status.aspUsedPct.toFixed(1)}% full, over the ${L.aspWarnPct}% threshold.` }),
   },
   {
     name: 'IBMiASPCritical', severity: 'critical', forMs: 5 * MIN,
-    expr: 'ibmi_system_asp_used_percent > 90',
-    match: ({ s }) => one(s.status.aspUsedPct > 90, { value: s.status.aspUsedPct, summary: `System ASP is ${s.status.aspUsedPct.toFixed(1)}% full.` }),
+    expr: `ibmi_system_asp_used_percent > ${L.aspCriticalPct}`,
+    match: ({ s }) => one(s.status.aspUsedPct > L.aspCriticalPct, { value: s.status.aspUsedPct, summary: `System ASP is ${s.status.aspUsedPct.toFixed(1)}% full.` }),
   },
   {
     name: 'IBMiDiskUnitFull', severity: 'warning', forMs: 15 * MIN, needs: 'disks',
-    expr: 'ibmi_disk_used_percent > 85',
-    match: ({ s }) => s.disks.filter((d) => d.pctUsed > 85).map((d) => ({
+    expr: `ibmi_disk_used_percent > ${L.diskFullPct}`,
+    match: ({ s }) => s.disks.filter((d) => d.pctUsed > L.diskFullPct).map((d) => ({
       id: `${d.asp}/${d.unit}`, labels: { asp: String(d.asp), unit: String(d.unit), resource: d.resource }, value: d.pctUsed,
       summary: `Disk unit ${d.unit} (${d.resource}) is ${d.pctUsed.toFixed(1)}% full.`,
     })),
   },
   {
     name: 'IBMiDiskUnitBusy', severity: 'warning', forMs: 15 * MIN, needs: 'disks',
-    expr: 'ibmi_disk_busy_percent > 60',
-    match: ({ s }) => s.disks.filter((d) => d.busyPct > 60).map((d) => ({
+    expr: `ibmi_disk_busy_percent > ${L.diskBusyPct}`,
+    match: ({ s }) => s.disks.filter((d) => d.busyPct > L.diskBusyPct).map((d) => ({
       id: `${d.asp}/${d.unit}`, labels: { asp: String(d.asp), unit: String(d.unit), resource: d.resource }, value: d.busyPct,
       summary: `Disk unit ${d.unit} (${d.resource}) is ${d.busyPct.toFixed(0)}% busy.`,
     })),
@@ -81,6 +87,17 @@ export const RULES = [
     }),
   },
 ];
+
+// Plain-language names for alerts, ours and the Prometheus-only ones (SLO and scrape alerts).
+export const ALERT_TITLES = {
+  IBMiDown: 'IBM i unreachable', LookoutNotScraped: 'Lookout for i not scraped', IBMiInquiryWaiting: 'Inquiry message waiting',
+  IBMiJobInMSGW: 'Job stopped on a message', IBMiHighCPU: 'High CPU', IBMiASPWarning: 'System ASP over threshold',
+  IBMiASPCritical: 'System ASP critically full', IBMiASPFillingFast: 'System ASP filling fast', IBMiDiskUnitFull: 'Disk unit filling up',
+  IBMiDiskUnitBusy: 'Disk unit busy', IBMiJobQueueHeld: 'Job queue held', IBMiSubsystemDown: 'Subsystem down',
+  LookoutErrorBudgetFastBurn: 'Error budget burning fast', LookoutErrorBudgetSlowBurn: 'Error budget burning', LookoutSlowCollections: 'Slow collections',
+};
+/** An alert's plain-language name, or its rule name when it has none. */
+export const titleOf = (name) => ALERT_TITLES[name] || name;
 
 // Short runbooks shown when an alert is opened. The README has the long versions.
 export const RUNBOOKS = {

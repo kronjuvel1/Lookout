@@ -34,7 +34,9 @@ export const cpuTime = (msv) => {
   return h ? `${h} h ${String(m).padStart(2, '0')} min` : `${m} min ${String(s % 60).padStart(2, '0')} s`;
 };
 
-export const THRESHOLDS = { cpu: [70, 85], asp: [80, 90], disk: [85, 92] };
+// Alert limits live in thresholds.js; re-exported here for the pages that already import them from util.js.
+export { THRESHOLDS } from './thresholds.js';
+/** 'ok', 'warning' or 'critical' for a value against [warning, critical]. @param {number} v @param {readonly number[]} th */
 export const level = (v, [w, c]) => (v >= c ? 'critical' : v >= w ? 'warning' : 'ok');
 
 // Line icons drawn for Lookout for i. 20x20 grid, stroked with currentColor.
@@ -113,6 +115,7 @@ export function linfit(points) {
 
 // Forecast days-to-threshold for a utilisation series. An estimate from a straight-line fit,
 // never a guarantee; the caller shows the data period and the fit quality alongside it.
+/** @param {{ t: number, v: number }[]} series @param {readonly number[]} [thresholds] */
 export function aspForecast(series, thresholds = [80, 90, 95]) {
   const f = linfit(series);
   if (!f) return null;

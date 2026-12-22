@@ -38,6 +38,7 @@ function sanitize(s) {
   };
 }
 
+/** @param {{ file?: string | null, log?: import('./log.js').Logger }} [o] */
 export function createScheduleStore({ file = null, log = console } = {}) {
   let list = [];
   if (file) {
@@ -88,6 +89,7 @@ export function isDue(s, now = Date.now()) {
  * `generate(schedule)` must return { body, ext } for the schedule's format.
  * Returns the ids it ran, so the caller can log/audit.
  */
+/** @param {{ store: any, generate: (s: any) => Promise<any>, dir?: string | null, now?: number, log?: import('./log.js').Logger }} o */
 export async function runDue({ store, generate, dir = null, now = Date.now(), log = console }) {
   const ran = [];
   if (dir) { try { mkdirSync(dir, { recursive: true }); } catch { /* best effort */ } }

@@ -14,3 +14,4 @@ Each record explains one decision: the problem, the options weighed, what was ch
 | [0008](0008-office-and-cloud.md) | Keep the Compose office deployment next to Kubernetes | Accepted |
 | [0009](0009-lite-environment.md) | A single-node k3s "lite" environment for the free public demo | Accepted |
 | [0010](0010-reports.md) | Reports: one dependency-free workbook writer, history from Prometheus | Accepted |
+| [0011](0011-code-checks-without-a-build.md) | Plain ES modules, checked by ESLint and TypeScript, still with no build step | Accepted |

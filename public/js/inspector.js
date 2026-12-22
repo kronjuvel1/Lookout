@@ -4,8 +4,8 @@
 // The panel follows live data: while it is open, each refresh redraws it from the newest snapshot.
 import { $, esc, icon, n0, n1, pct, mb, gb, span, ago, cpuTime, THRESHOLDS, level, badge } from './util.js';
 import { RUNBOOKS } from './rules.js';
+import { JOB_TYPES } from './ibmi.js';
 
-const JOB_TYPES = { BCH: 'Batch', INT: 'Interactive', SBS: 'Subsystem monitor', SYS: 'System', WTR: 'Spooled writer', RDR: 'Reader', ASJ: 'Autostart', PJ: 'Prestart', BCI: 'Batch immediate', PDJ: 'Print driver' };
 
 const fields = (rows) => `<dl class="insp-fields">${rows.filter(Boolean).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
 const mono = (v) => `<span class="chip">${esc(v)}</span>`;
@@ -76,7 +76,7 @@ function job(d, key) {
 function subsystem(d, key) {
   const s = d.subsystems.find((x) => `${x.library}/${x.name}` === key);
   if (!s) return null;
-  const jobs = d.jobs.filter((j) => j.subsystem === s.name).sort((a, b) => (b.status === 'MSGW') - (a.status === 'MSGW') || b.cpuPct - a.cpuPct).slice(0, 8);
+  const jobs = d.jobs.filter((j) => j.subsystem === s.name).sort((a, b) => Number(b.status === 'MSGW') - Number(a.status === 'MSGW') || b.cpuPct - a.cpuPct).slice(0, 8);
   const queues = d.jobQueues.filter((q) => q.subsystem === s.name);
   return {
     kind: 'Subsystem', title: s.name,

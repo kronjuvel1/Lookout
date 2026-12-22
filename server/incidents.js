@@ -26,6 +26,7 @@ function sanitize(input) {
   return out;
 }
 
+/** @param {{ file?: string | null, log?: import('./log.js').Logger }} [o] */
 export function createIncidentStore({ file = null, log = console } = {}) {
   let state = empty();
   if (file) {

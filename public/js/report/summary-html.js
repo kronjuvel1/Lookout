@@ -2,8 +2,9 @@
 // document and to CSV. The HTML is the "PDF" export: it carries its own styles and is laid out
 // for A4/Letter, so the browser's Print → Save as PDF produces a clean one- or two-page report.
 // No DOM, no dependencies — the server, the scheduler and the client all share this.
+import { ALERT_LIMITS } from '../thresholds.js';
+import { esc } from '../util.js';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // The dashboard's palette: grays for everything normal, amber and red only for what needs a person.
 const COLOR = { ok: '#1f8a4c', warning: '#b25f00', critical: '#c62828' };
 const WORD = { ok: 'Healthy', warning: 'Needs attention', critical: 'Action required' };
@@ -22,7 +23,6 @@ const MARK = {
 // The Lookout for i mark, inline so the file stands alone.
 const LOGO = '<svg class="logo" viewBox="0 0 512 512" aria-hidden="true"><defs><mask id="lb"><g fill="#fff"><rect y="117" width="512" height="22"/><rect y="149" width="512" height="22"/><rect y="181" width="512" height="22"/><rect y="213" width="512" height="22"/><rect y="245" width="512" height="22"/><rect y="277" width="512" height="22"/><rect y="309" width="512" height="22"/><rect y="341" width="512" height="22"/><rect y="373" width="512" height="22"/></g><circle cx="294" cy="218" r="26" fill="#000"/></mask></defs><g mask="url(#lb)" fill="currentColor"><path d="M32 256 Q256 8 480 256 Q256 504 32 256 Z" fill="none" stroke="currentColor" stroke-width="34" stroke-linejoin="round"/><circle cx="256" cy="256" r="94"/></g></svg>';
 
-const has = (d, s) => d.sections.includes(s);
 const cls = (cond, c = 'warn') => (cond ? ` class="${c}"` : '');
 
 function tiles(d) {
@@ -74,7 +74,7 @@ function incidents(d) {
 
 function trends(d) {
   return `<table class="t"><thead><tr><th>System</th><th class="num">CPU average</th><th class="num">CPU peak</th><th class="num">Active jobs</th></tr></thead>
-    <tbody>${d.systems.map((r) => `<tr><td>${esc(r.id)}</td><td class="num">${pct(r.cpu.avg)}</td><td class="num${r.cpu.peak >= 85 ? ' warn' : ''}">${pct(r.cpu.peak)}</td><td class="num">${r.jobs.active}</td></tr>`).join('')}</tbody></table>`;
+    <tbody>${d.systems.map((r) => `<tr><td>${esc(r.id)}</td><td class="num">${pct(r.cpu.avg)}</td><td class="num${r.cpu.peak >= ALERT_LIMITS.cpuPct ? ' warn' : ''}">${pct(r.cpu.peak)}</td><td class="num">${r.jobs.active}</td></tr>`).join('')}</tbody></table>`;
 }
 
 function protection(d) {

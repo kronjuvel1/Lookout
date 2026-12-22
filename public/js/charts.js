@@ -147,6 +147,7 @@ export function setRings(svg, values) {
 
 /** A small line with a soft fill, for tiles. values: [{ t, v }]. */
 let sparkSeq = 0;
+/** @param {{ t: number, v: number }[]} values @param {string} color @param {{ min?: number, max?: number }} [o] */
 export function sparkline(values, color, { min, max: mx } = {}) {
   if (!values || values.length < 2) return '';
   const W = 160, H = 30;

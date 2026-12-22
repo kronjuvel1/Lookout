@@ -2,29 +2,19 @@
 // or a CSV file, from interval rows made by series.js.
 import { Workbook, rangeRef, sheetRef, cellRef, colName } from './xlsx.js';
 import { METRICS, INTERVALS, byDay, wall, excelSerial, intervals } from './series.js';
+import { ALERT_LIMITS } from '../thresholds.js';
 
 const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const WDL = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const MOL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const pad = (n) => String(n).padStart(2, '0');
 const dayName = (w) => `${WD[w.wd]} ${pad(w.d)} ${MO[w.mo - 1]}`;
-const dayLong = (w) => `${WDL[w.wd]}, ${w.d} ${MOL[w.mo - 1]} ${w.y}`;
 const dayShort = (w) => `${WD[w.wd]} ${w.d} ${MO[w.mo - 1]} ${w.y}`;
 const hhmm = (w) => `${pad(w.h)}:${pad(w.mi)}`;
 export const intervalLabel = (ms) => INTERVALS.find((i) => i.ms === ms)?.label || (ms % (3600e3) === 0 ? `${ms / 3600e3} hours` : `${Math.round(ms / 60e3)} minutes`);
 
 // The dashboard's palette: near-black ink, cool grays, hairlines, and the brand blue for links and the main measure.
 const COLORS = { ink: '16181D', ink2: '5B6170', ink3: '8A8F9A', line: 'E6E8EC', line2: 'CFD3DA', zebra: 'F7F8FA', blue: '3A55E0' };
-const SOURCE_TEXT = {
-  demo: 'Demo data, simulated by Lookout for i',
-  prometheus: 'Prometheus (the history Lookout for i exports on /metrics)',
-  memory: 'Lookout for i’s own in-memory history (last 24 hours)',
-};
 
-const avg = (xs) => { const v = xs.filter((x) => x != null && Number.isFinite(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
-const max = (xs) => { const v = xs.filter((x) => x != null && Number.isFinite(x)); return v.length ? Math.max(...v) : null; };
-const sum = (xs) => xs.reduce((a, b) => a + (b || 0), 0);
 const round = (v, d) => (v == null ? null : Math.round(v * 10 ** d) / 10 ** d);
 const numFmt = (digits) => (digits === 0 ? '#,##0' : `0.${'0'.repeat(digits)}`);
 
@@ -61,14 +51,7 @@ function defineStyles(wb) {
 }
 
 const WARN = { fill: 'FDF1E2', color: 'B25F00' };
-const CRIT = { fill: 'FDE8E7', color: 'C62828' };
 
-const tickSkip = (n, labels = 8) => Math.max(1, Math.round(n / labels));
-const yRange = (values, pad = 0.5) => {
-  const v = values.filter((x) => x != null);
-  if (!v.length) return {};
-  return { min: Math.max(0, Math.floor(Math.min(...v) - pad)), max: Math.min(100, Math.ceil(Math.max(...v) + pad)) };
-};
 
 /**
  * Build the workbook in the shape of the classic IBM i performance report:
@@ -103,7 +86,7 @@ export function buildWorkbook(opts) {
 const RSP = { key: 'rsp', head: 'Response time (sec)', digits: 2, axis: 2 };
 const SHEETS = [
   { name: 'CPU', title: 'CPU utilization', cols: [
-    { key: 'cpu', head: 'Total (%)', digits: 1, warn: 85 },
+    { key: 'cpu', head: 'Total (%)', digits: 1, warn: ALERT_LIMITS.cpuPct },
     { key: 'cpuInt', head: 'Interactive (%)', digits: 1 }, RSP],
     chart: { type: 'area', title: 'CPU utilization and response time', colors: ['3F5EF5', '9AA9F7'], y: { min: 0, max: 100, majorUnit: 25, numFmt: '0"%"' } } },
   { name: 'Memory', title: 'Memory: page faults per second', cols: [
@@ -111,7 +94,7 @@ const SHEETS = [
     { key: 'userFaults', head: 'User pools (faults/sec)', digits: 1 }, RSP],
     chart: { type: 'line', title: 'Page faults per second and response time', colors: ['3F5EF5', '8A8F9A'], y: { min: 0, numFmt: '0' } } },
   { name: 'Disk', title: 'Disk utilization (busiest unit)', cols: [
-    { key: 'diskHigh', head: 'Disk utilization (%)', digits: 1, warn: 60 }, RSP],
+    { key: 'diskHigh', head: 'Disk utilization (%)', digits: 1, warn: ALERT_LIMITS.diskBusyPct }, RSP],
     chart: { type: 'area', title: 'Disk utilization and response time', colors: ['3F5EF5'], y: { min: 0, max: 100, majorUnit: 25, numFmt: '0"%"' } } },
 ];
 const HEAD_ROW = 4, FIRST = 5;
@@ -243,7 +226,7 @@ function fillSummary(ws, data, o) {
   threeCol('Disk high utilization (%)', 'Disk', 'diskHigh', 'Disk high utilization');
 
   ws.set(top, 1, 'Select a date to open its rows on the CPU, Memory or Disk sheet. Wavg weights each interval by its own value, so busy intervals count for more.', 'note');
-  ws.set(top + 1, 1, 'Amber: CPU or a disk unit over its threshold (85%, 60%), or the machine pool under 10 faults a second for less than 95% of the day.', 'note');
+  ws.set(top + 1, 1, `Amber: CPU or a disk unit over its threshold (${ALERT_LIMITS.cpuPct}%, ${ALERT_LIMITS.diskBusyPct}%), or the machine pool under 10 faults a second for less than 95% of the day.`, 'note');
   ws.set(top + 2, 1, 'Response time is the average interactive response time per transaction. The CSV export has every measure for every interval.', 'note');
 }
 
@@ -258,7 +241,7 @@ export function buildCsv({ rows, tz }) {
     const w = wall(r.t, tz);
     lines.push([`${w.y}-${pad(w.mo)}-${pad(w.d)} ${hhmm(w)}`, WD[w.wd], new Date(r.t).toISOString().replace(/\.\d+Z$/, 'Z'), ...METRICS.map((m) => r[m.key]), r.n].map(csvCell).join(','));
   }
-  return `﻿${lines.join('\r\n')}\r\n`;
+  return `\uFEFF${lines.join('\r\n')}\r\n`;
 }
 
 /** A file name like lookout-for-i-PROD01-2026-11-24-to-2026-11-30-1h.xlsx */
@@ -271,6 +254,7 @@ export function fileName({ system, rows, tz, stepMs, ext }) {
 }
 
 /** Everything in one call: samples in, { bytes, name, type } out. */
+/** @param {{ samples: any[], from: number, to: number, stepMs: number, tz: string, format?: string, system?: any, source?: string, version?: string, generatedAt?: number, zipOptions?: any }} o */
 export async function makeReport({ samples, from, to, stepMs, tz, format = 'xlsx', system, source, version, generatedAt = Date.now(), zipOptions }) {
   const rows = intervals(samples, { from, to, stepMs, tz });
   if (!rows.length) throw new RangeError('The period is empty.');

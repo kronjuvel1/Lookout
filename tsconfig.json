@@ -1,0 +1,20 @@
+{
+  // Type checking for the plain JavaScript, with no build step: npm run typecheck.
+  // It reads JSDoc comments where they exist and infers the rest. Not strict, so it catches
+  // real mistakes (a wrong property name, a missing argument, a misspelt function) without
+  // asking for type annotations everywhere.
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "target": "es2023",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "types": ["node"],
+    "strict": false,
+    "skipLibCheck": true
+  },
+  "include": ["types/*.d.ts", "server/**/*.js", "public/js/**/*.js", "scripts/**/*.js", "test/**/*.js"],
+  "exclude": ["node_modules", "public/vendor"]
+}
