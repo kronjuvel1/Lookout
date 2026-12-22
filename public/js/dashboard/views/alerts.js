@@ -2,6 +2,7 @@
 import { $, icon } from '../../util.js';
 import { render } from '../../app.js';
 import { renderIncidentList } from '../incident-ui.js';
+import { renderNotifyCard, wireNotifyCard } from '../notify-ui.js';
 import { alertRow, empty, segmented } from '../shared.js';
 import { S } from '../state.js';
 
@@ -10,7 +11,8 @@ export const views = {
     title: () => 'Alerts',
     subtitle: (d) => (d.alerts.source === 'alertmanager' ? 'Firing alerts come from Alertmanager. Pending and resolved alerts come from Lookout for i’s built-in rules.' : 'Lookout for i checks these rules on every collection. The same rules ship for Prometheus in ops/prometheus.'),
     mount(el) {
-      el.innerHTML = `<div class="bar-row"><div id="al-tabs"></div><span class="bar-gap"></span><a class="bar-link" href="#incidents">Acknowledge, assign or resolve in Incidents${icon('chevron', 14)}</a></div><section class="card"><div id="al-list"></div></section>`;
+      el.innerHTML = `<section class="card notify-card" id="al-notify" hidden></section><div class="bar-row"><div id="al-tabs"></div><span class="bar-gap"></span><a class="bar-link" href="#incidents">Acknowledge, assign or resolve in Incidents${icon('chevron', 14)}</a></div><section class="card"><div id="al-list"></div></section>`;
+      wireNotifyCard(el, () => renderNotifyCard($('#al-notify'), S.data?.integrations?.notify));
       el.addEventListener('toggle', (e) => {
         const k = e.target.dataset?.key; if (!k) return;
         if (e.target.open) S.openAlerts.add(k); else S.openAlerts.delete(k);
@@ -21,6 +23,7 @@ export const views = {
       });
     },
     update(d) {
+      renderNotifyCard($('#al-notify'), d.integrations?.notify);
       const a = d.alerts;
       $('#al-tabs').innerHTML = segmented('al-seg', [['firing', `Firing ${a.firing.length}`], ['pending', `Pending ${a.pending.length}`], ['resolved', `Resolved ${a.resolved.length}`]], S.alertTab, 'Alert state');
       const list = a[S.alertTab];

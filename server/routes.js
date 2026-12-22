@@ -8,6 +8,12 @@ import { readCookie } from './auth.js';
 import { TYPES, contentSecurityPolicy, responders, readJson, requestInfo, isOpen, serveStatic } from './http.js';
 
 const SESSION_COOKIE = 'lookout_session';
+// Without a notifier (tests, older wiring) email shows as not set up.
+const NO_NOTIFIER = {
+  state: () => ({ email: { state: 'off', missing: [], server: null, from: null, to: [], loaded: null }, heartbeat: { configured: false, loaded: null }, lastTest: null }),
+  sendTest: async () => ({ ok: false, status: 'not-set-up', message: 'Email is not set up.' }),
+  refresh: async () => {},
+};
 
 /**
  * @param {object} ctx
@@ -22,10 +28,11 @@ const SESSION_COOKIE = 'lookout_session';
  * @param {any} ctx.audit
  * @param {any} ctx.schedules
  * @param {{ state: () => any }} ctx.alertmanager
+ * @param {{ state: () => any, sendTest: (user: string | null) => Promise<any> }} [ctx.notifier]
  * @param {ReturnType<import('./live.js').createFastLane>} ctx.lane
  * @param {any} ctx.log
  */
-export function createHandler({ config, root, version, build = '', access, engine, reports, incidents, audit, schedules, alertmanager, lane, log }) {
+export function createHandler({ config, root, version, build = '', access, engine, reports, incidents, audit, schedules, alertmanager, notifier = NO_NOTIFIER, lane, log }) {
   const { auth, users, roleOf, canChange } = access;
   const { send, json, headers } = responders(contentSecurityPolicy(root));
   const { clientOf, sessionCookie, sameOrigin } = requestInfo({ trustProxy: config.trustProxy, cookieSecure: config.cookieSecure, cookieName: SESSION_COOKIE });
@@ -41,6 +48,7 @@ export function createHandler({ config, root, version, build = '', access, engin
     s.integrations = {
       prometheus: { lastScrape },
       alertmanager: { configured: am.configured, ok: am.ok, error: am.error },
+      notify: notifier.state(),
       grafana: { url: config.grafanaUrl },
       reports: { source: reports.source() },
       intervalMs: config.intervalMs,
@@ -150,6 +158,18 @@ export function createHandler({ config, root, version, build = '', access, engin
     return json(res, 200, incidents.get());
   }
 
+  // Alert emails: what is set up (anyone signed in), and the test button (administrators).
+  async function notifyRoute(req, res, user) {
+    if (req.method !== 'POST') return json(res, 200, notifier.state());
+    if (!canChange(user)) return json(res, 403, { error: 'Read-only access: sending a test email needs an administrator.' });
+    let body;
+    try { body = await readJson(req); } catch { return json(res, 400, { error: 'Bad request.' }); }
+    if (body.action !== 'test') return json(res, 400, { error: 'Unknown action.' });
+    const r = await notifier.sendTest(user);
+    if (r.status !== 'busy') audit.record({ user, role: roleOf(user), client: clientOf(req), action: 'notify.test', detail: r.ok ? 'Test email accepted by the mail server' : `Test email failed: ${r.message}` });
+    return json(res, 200, { result: r, state: notifier.state() });
+  }
+
   const API = {
     '/metrics': (req, res) => {
       if (config.metricsDenyProxied && (req.headers['x-forwarded-for'] || req.headers.forwarded)) return send(res, 404, 'Not found', 'text/plain');
@@ -190,6 +210,7 @@ export function createHandler({ config, root, version, build = '', access, engin
       return json(res, 200, engine.series(RANGES[range]));
     },
     '/api/incidents': (req, res, url, user) => incidentsRoute(req, res, user),
+    '/api/notify': (req, res, url, user) => notifyRoute(req, res, user),
     '/api/audit': (req, res, url, user) => {
       if (!canChange(user)) return json(res, 403, { error: 'Administrators only.' });
       return json(res, 200, { entries: audit.list(200) });
@@ -201,7 +222,7 @@ export function createHandler({ config, root, version, build = '', access, engin
   };
 
   // Which paths take which methods besides GET and HEAD.
-  const WRITABLE = { POST: (p) => p.startsWith('/auth/') || p === '/api/incidents' || p === '/api/schedules', DELETE: (p) => p === '/api/schedules' };
+  const WRITABLE = { POST: (p) => p.startsWith('/auth/') || p === '/api/incidents' || p === '/api/schedules' || p === '/api/notify', DELETE: (p) => p === '/api/schedules' };
 
   async function handle(req, res) {
     const t0 = performance.now();

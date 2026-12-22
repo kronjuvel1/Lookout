@@ -13,3 +13,14 @@ lookout_users: ""
 lookout_session_secret: ""
 lookout_grafana_admin_password: ""
 lookout_open_firewall: true
+lookout_environment: ""                 # optional label such as PROD or TEST
+# Alert emails (docs/email-alerts.md). Leave lookout_smtp_host empty and nobody is emailed.
+lookout_smtp_host: ""
+lookout_smtp_port: 587
+lookout_smtp_from: ""
+lookout_alert_email_to: []              # a list of addresses
+lookout_smtp_user: ""
+lookout_smtp_password: ""               # put it in the vault
+lookout_smtp_require_tls: true
+lookout_smtp_tls_skip_verify: false
+lookout_heartbeat_url: ""               # optional outside check

@@ -240,6 +240,20 @@ describe('server, with sign-in and roles', () => {
     assert.ok(audit.body.entries.some((e) => e.action === 'incidents.update' && e.user === 'ana'));
   });
 
+  test('alert emails: anyone signed in sees whether they are set up; only an admin may send a test', async () => {
+    const viewer = cookieOf(await login('vic'));
+    const admin = cookieOf(await login('ana'));
+    const state = await srv.json('/api/notify', { headers: { cookie: viewer } });
+    assert.equal(state.body.email.state, 'off');
+    const test = (cookie) => srv.json('/api/notify', { method: 'POST', headers: { cookie, origin: srv.base, 'content-type': 'application/json' }, body: '{"action":"test"}' });
+    assert.equal((await test(viewer)).status, 403);
+    const r = await test(admin);
+    assert.equal(r.status, 200);
+    assert.equal(r.body.result.status, 'not-set-up');
+    const snap = await srv.json('/api/snapshot', { headers: { cookie: admin } });
+    assert.equal(snap.body.integrations.notify.email.state, 'off');
+  });
+
   test('signing out clears the cookie', async () => {
     const cookie = cookieOf(await login('ana'));
     const r = await srv.request('/auth/logout', { method: 'POST', headers: { cookie, origin: srv.base } });

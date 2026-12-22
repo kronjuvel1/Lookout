@@ -70,9 +70,10 @@ export const views = {
       const rows = [
         ['Prometheus', demo ? 'Runs in the Docker Compose stack, not in this demo.' : scrape ? `Last scraped ${ago(scrape)}.` : 'Has not scraped /metrics yet.', demo ? 'pending' : scrape && Date.now() - scrape < 120e3 ? 'ok' : 'warning', demo ? 'Demo' : scrape ? 'Scraping' : 'Waiting'],
         ['Alertmanager', !am.configured ? 'Not configured. Set ALERTMANAGER_URL to show its alerts here.' : am.ok ? 'Connected. Firing alerts come from Alertmanager.' : `Not reachable: ${am.error || 'no answer yet'}.`, !am.configured ? 'pending' : am.ok ? 'ok' : 'critical', !am.configured ? 'Off' : am.ok ? 'Connected' : 'Error'],
+        ...(it.notify ? [emailRow(it.notify.email)] : []),
         ['Grafana', it.grafana?.url ? 'Dashboards for 30 days of history.' : 'Set GRAFANA_URL to link the Lookout for i dashboard.', it.grafana?.url ? 'ok' : 'pending', it.grafana?.url ? 'Linked' : 'Off'],
       ];
-      $('#hl-int').innerHTML = rows.map(([n, text, st, word], i) => `<li><div class="grow"><p class="title">${i === 2 && it.grafana?.url ? `<a href="${esc(it.grafana.url)}" target="_blank" rel="noopener">${n} ${icon('external', 14)}</a>` : n}</p><p class="sub">${esc(text)}</p></div>${badge(st, word)}</li>`).join('');
+      $('#hl-int').innerHTML = rows.map(([n, text, st, word]) => `<li><div class="grow"><p class="title">${n === 'Grafana' && it.grafana?.url ? `<a href="${esc(it.grafana.url)}" target="_blank" rel="noopener">${n} ${icon('external', 14)}</a>` : n}</p><p class="sub">${esc(text)}</p></div>${badge(st, word)}</li>`).join('');
       const eps = [['/metrics', 'Prometheus metrics: IBM i and Lookout for i itself'], ['/healthz', 'Liveness: the process is up'], ['/readyz', 'Readiness: the last collection is recent'], ['/api/snapshot', 'Everything on this dashboard, as JSON'], ['/api/live', 'Live stream for open dashboards (server-sent events)'], ['/api/history?range=24h', 'Bucketed history for charts']];
       $('#hl-ep').innerHTML = demo
         ? `<li><div class="grow"><p class="title">Not available in the demo</p><p class="sub">These endpoints are served by the Lookout for i server. Run it with npm start or Docker Compose.</p></div></li>`
@@ -97,4 +98,12 @@ function liveCard(lane) {
       : lane.lastFailure ? [['Last failed reading', `${ago(lane.lastFailure.t)}: ${lane.lastFailure.message}. Readings worked again after it.`]] : []),
   ];
   $('#hl-live').innerHTML = rows.map(([k, v]) => `<li><span>${esc(k)}</span><span>${esc(v)}</span></li>`).join('');
+}
+
+// Alert emails (server/notify.js): set up, and loaded by Alertmanager? The Alerts page has the details and the test button.
+function emailRow(e) {
+  if (e.state === 'off') return ['Email', 'Not set up: nobody is emailed about alerts. See the Alerts page.', 'warning', 'Off'];
+  if (e.state === 'incomplete') return ['Email', `Not fully set up: ${e.missing.join(', ')} empty in .env.`, 'warning', 'Incomplete'];
+  if (e.loaded === false) return ['Email', 'Set in .env, but Alertmanager has not loaded it. Restart Alertmanager.', 'warning', 'Not loaded'];
+  return ['Email', `Alerts go to ${e.to.join(', ')} through ${e.server}.`, e.loaded ? 'ok' : 'pending', e.loaded ? 'On' : 'Unknown'];
 }

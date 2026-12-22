@@ -11,6 +11,7 @@
 //   collector.js     the live IBM i data source (ODBC)
 //   live.js          the fast lane: light readings pushed to open dashboards
 //   alertmanager.js  the optional Alertmanager client
+//   notify.js        alert emails: what is set up, and the "Send test email" button
 //   routes.js        the request handler; http.js has its building blocks
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -24,6 +25,7 @@ import { createAccess, AccessError } from './access.js';
 import { createLiveSource } from './collector.js';
 import { createFastLane, createLiveReader, demoReader } from './live.js';
 import { createAlertmanager } from './alertmanager.js';
+import { createNotifier, readNotifyConfig } from './notify.js';
 import { createHandler } from './routes.js';
 import { createReports } from './report.js';
 import { createIncidentStore } from './incidents.js';
@@ -76,7 +78,8 @@ const audit = createAuditLog({ file: config.auditFile, log });
 audit.record({ action: 'server.start', detail: `Lookout for i ${version} started` });
 const schedules = createScheduleStore({ file: config.schedulesFile, log });
 const alertmanager = createAlertmanager({ url: config.alertmanagerUrl, log });
-const app = createHandler({ config, root: ROOT, version, build, access, engine, reports, incidents, audit, schedules, alertmanager, lane, log });
+const notifier = createNotifier({ settings: readNotifyConfig(process.env), alertmanagerUrl: config.alertmanagerUrl, systemName: () => engine.state().latest?.system?.name || config.ibmiHost || 'IBM i', log });
+const app = createHandler({ config, root: ROOT, version, build, access, engine, reports, incidents, audit, schedules, alertmanager, notifier, lane, log });
 
 // Generate any due scheduled reports. Cheap to scan each cycle; isDue gates by cadence so a
 // report is produced only when it comes due. Writing to disk needs LOOKOUT_REPORT_DIR; email or
@@ -104,6 +107,7 @@ async function cycle() {
   }
   app.collected(); // open dashboards fetch the new reading now instead of polling for it
   await alertmanager.poll();
+  await notifier.refresh();
   await runSchedules();
   if (!stopping) timer = setTimeout(cycle, config.intervalMs);
 }

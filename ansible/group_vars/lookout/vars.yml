@@ -7,6 +7,13 @@ lookout_ibmi_host: prod01.office.local
 lookout_ibmi_user: MONITOR
 lookout_collect_interval_ms: 15000
 lookout_live_interval_ms: 2000
+# Alert emails (docs/email-alerts.md); the password is in the vault
+# lookout_smtp_host: smtp.office.local
+# lookout_smtp_port: 587
+# lookout_smtp_from: "Lookout for i <lookout@office.local>"
+# lookout_alert_email_to: [ibmi-ops@office.local]
+# lookout_smtp_user: lookout@office.local
+# lookout_smtp_password: "{{ vault_lookout_smtp_password }}"
 
 # Secrets, defined in the vault
 lookout_ibmi_password: "{{ vault_lookout_ibmi_password }}"

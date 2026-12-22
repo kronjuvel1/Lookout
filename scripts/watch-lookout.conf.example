@@ -1,0 +1,22 @@
+# Settings for watch-lookout.sh. Copy to watch-lookout.conf, fill in, then: chmod 600 watch-lookout.conf
+# Use the same mail settings as SMTP_* in Lookout for i's .env. Put a value in single quotes if it
+# contains spaces, $, #, " or \ (a single quote itself cannot be used inside).
+
+# Lookout for i's address, as people open it
+LOOKOUT_URL=https://lookout.example.local
+# Caddy's root certificate copied from the Lookout server (README, "Office deployment").
+# Without it, curl does not trust Lookout's own certificate.
+CA_FILE=/opt/lookout-watch/lookout-root.crt
+# INSECURE=1   # instead of CA_FILE: do not check the certificate at all
+
+SMTP_HOST=mail.example.com
+SMTP_PORT=587
+SMTP_FROM='Lookout for i <lookout@example.com>'
+ALERT_EMAIL_TO='ibmi-ops@example.com, it-manager@example.com'
+SMTP_USER=
+SMTP_PASSWORD=
+# SMTP_REQUIRE_TLS=false     # only if IT says the mail server is meant to be used without encryption
+# SMTP_TLS_SKIP_VERIFY=true  # only for a mail server with IT's own internal certificate
+
+# FAILS_BEFORE_ALERT=2   # checks in a row that must fail before the first email
+# REMIND_HOURS=6         # reminder while it stays down

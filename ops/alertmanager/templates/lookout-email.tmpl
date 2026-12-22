@@ -1,0 +1,135 @@
+{{/*
+  Alert emails from Lookout for i. One email covers one problem on one system (see group_by in
+  alertmanager.yml): every alert of that kind still firing, and any that cleared since the last email.
+  The rules give each alert a title, a summary and an action (the "what to do" steps, from
+  public/js/rules.js). .ExternalURL is Lookout for i's own address (start.sh sets it from
+  LOOKOUT_HOSTNAME), so the links open the dashboard, not Alertmanager.
+  Times are in the server's time zone (compose.office.yml shares /etc/localtime with Alertmanager).
+*/}}
+
+{{ define "lookout.system" }}{{ or .CommonLabels.system .GroupLabels.system "Lookout for i" }}{{ end }}
+{{ define "lookout.title" }}{{ or .CommonAnnotations.title .CommonLabels.alertname }}{{ end }}
+{{ define "lookout.when" }}{{ .Local.Format "Mon 2 Jan 2006, 3:04 PM (UTC-07:00)" }}{{ end }}
+{{ define "lookout.span" }}Started {{ .StartsAt.Local.Format "Mon 2 Jan, 3:04 PM" }}, cleared {{ .EndsAt.Local.Format "Mon 2 Jan, 3:04 PM (UTC-07:00)" }}{{ end }}
+
+{{ define "lookout.email.subject" -}}
+{{ if eq .CommonLabels.alertname "LookoutTestEmail" -}}
+Test email from Lookout for i ({{ template "lookout.system" . }})
+{{- else if eq .Status "resolved" -}}
+Resolved on {{ template "lookout.system" . }}: {{ template "lookout.title" . }}
+{{- else -}}
+{{ if eq .CommonLabels.severity "critical" }}CRITICAL{{ else }}Warning{{ end }} on {{ template "lookout.system" . }}: {{ template "lookout.title" . }}{{ if gt (len .Alerts.Firing) 1 }} ({{ len .Alerts.Firing }} items){{ end }}
+{{- end }}
+{{- end }}
+
+{{/* The labels worth showing, by their plain names. */}}
+{{ define "lookout.details" -}}
+{{ with .Labels.exported_job }}Job: {{ . }}  {{ else }}{{ with .Labels.job }}{{ if ne . "lookout" }}Job: {{ . }}  {{ end }}{{ end }}{{ end -}}
+{{ with .Labels.msgid }}Message: {{ . }}  {{ end -}}
+{{ with .Labels.subsystem }}Subsystem: {{ . }}  {{ end -}}
+{{ with .Labels.queue }}Job queue: {{ with $.Labels.library }}{{ . }}/{{ end }}{{ . }}  {{ end -}}
+{{ with .Labels.unit }}Disk unit: {{ . }}{{ with $.Labels.resource }} ({{ . }}){{ end }}  {{ end -}}
+{{ with .Labels.environment }}Environment: {{ . }}{{ end -}}
+{{ end }}
+
+{{ define "lookout.email.text" -}}
+{{ if eq .CommonLabels.alertname "LookoutTestEmail" -}}
+This is a test email from Lookout for i, the monitoring for {{ template "lookout.system" . }}.
+{{ range .Alerts }}{{ .Annotations.summary }}{{ end }}
+
+If you received this, alert emails reach you. Nothing needs to be done.
+{{- else -}}
+{{ if .Alerts.Firing -}}
+{{ if eq .CommonLabels.severity "critical" }}CRITICAL{{ else }}WARNING{{ end }} on {{ template "lookout.system" . }}: {{ template "lookout.title" . }}
+
+{{ range .Alerts.Firing -}}
+- {{ .Annotations.summary }}
+  Since {{ template "lookout.when" .StartsAt }}
+  {{ template "lookout.details" . }}
+{{ end }}
+{{ with .CommonAnnotations.action }}What to do:
+{{ . }}
+{{ end }}
+{{- end }}
+{{- if .Alerts.Resolved }}
+{{ if not .Alerts.Firing }}RESOLVED on {{ template "lookout.system" . }}: {{ template "lookout.title" . }}
+{{ else }}Cleared since the last email:
+{{ end }}
+{{ range .Alerts.Resolved -}}
+- {{ .Annotations.summary }}
+  {{ template "lookout.span" . }}
+  {{ template "lookout.details" . }}
+{{ end }}
+{{- end }}
+Open in Lookout for i: {{ .ExternalURL }}/#alerts
+{{ with .CommonAnnotations.runbook_url }}More about this alert: {{ . }}
+{{ end }}
+{{- end }}
+--
+Sent by Lookout for i. You get this email because your address is in ALERT_EMAIL_TO on the Lookout for i server.
+{{ end }}
+
+{{ define "lookout.email.html" -}}
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>{{ template "lookout.email.subject" . }}</title></head>
+<body style="margin:0;padding:0;background:#f4f5f7;font-family:Segoe UI,Helvetica,Arial,sans-serif;color:#1f2328;font-size:15px;line-height:1.5">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f5f7"><tr><td align="center" style="padding:24px 12px">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border:1px solid #d8dbe0;border-radius:8px">
+{{ if eq .CommonLabels.alertname "LookoutTestEmail" }}
+<tr><td style="padding:20px 24px;border-bottom:4px solid #1a7f37">
+  <div style="font-size:13px;color:#57606a">Lookout for i &middot; {{ template "lookout.system" . }}</div>
+  <div style="font-size:20px;font-weight:600;margin-top:4px">Test email: alert emails reach you</div>
+</td></tr>
+<tr><td style="padding:20px 24px">
+  {{ range .Alerts }}<p style="margin:0 0 12px">{{ .Annotations.summary }}</p>{{ end }}
+  <p style="margin:0">Nothing needs to be done.</p>
+</td></tr>
+{{ else }}
+{{ $critical := eq .CommonLabels.severity "critical" }}
+{{ $color := "#9a6700" }}{{ if $critical }}{{ $color = "#cf222e" }}{{ end }}{{ if not .Alerts.Firing }}{{ $color = "#1a7f37" }}{{ end }}
+<tr><td style="padding:20px 24px;border-bottom:4px solid {{ $color }}">
+  <div style="font-size:13px;color:#57606a">Lookout for i &middot; {{ template "lookout.system" . }}</div>
+  <div style="font-size:20px;font-weight:600;margin-top:4px">
+    {{ if .Alerts.Firing }}<span style="color:{{ $color }}">{{ if $critical }}Critical{{ else }}Warning{{ end }}:</span>{{ else }}<span style="color:{{ $color }}">Resolved:</span>{{ end }}
+    {{ template "lookout.title" . }}
+  </div>
+</td></tr>
+{{ if .Alerts.Firing }}
+<tr><td style="padding:16px 24px 4px">
+  {{ range .Alerts.Firing }}
+  <div style="margin:0 0 14px">
+    <div style="font-weight:600">{{ .Annotations.summary }}</div>
+    <div style="font-size:13px;color:#57606a">Since {{ template "lookout.when" .StartsAt }}</div>
+    <div style="font-size:13px;color:#57606a">{{ template "lookout.details" . }}</div>
+  </div>
+  {{ end }}
+</td></tr>
+{{ with .CommonAnnotations.action }}
+<tr><td style="padding:4px 24px 8px">
+  <div style="font-weight:600;margin-bottom:6px">What to do</div>
+  <div style="white-space:pre-line;background:#f6f8fa;border:1px solid #d8dbe0;border-radius:6px;padding:12px 14px;font-size:14px">{{ . }}</div>
+</td></tr>
+{{ end }}
+{{ end }}
+{{ if .Alerts.Resolved }}
+<tr><td style="padding:12px 24px 4px">
+  {{ if .Alerts.Firing }}<div style="font-weight:600;margin-bottom:6px">Cleared since the last email</div>{{ end }}
+  {{ range .Alerts.Resolved }}
+  <div style="margin:0 0 14px">
+    <div style="font-weight:600">{{ .Annotations.summary }}</div>
+    <div style="font-size:13px;color:#57606a">{{ template "lookout.span" . }}</div>
+    <div style="font-size:13px;color:#57606a">{{ template "lookout.details" . }}</div>
+  </div>
+  {{ end }}
+</td></tr>
+{{ end }}
+<tr><td style="padding:8px 24px 20px">
+  <a href="{{ .ExternalURL }}/#alerts" style="display:inline-block;background:#0969da;color:#ffffff;text-decoration:none;font-weight:600;padding:10px 16px;border-radius:6px">Open in Lookout for i</a>
+  {{ with .CommonAnnotations.runbook_url }}<span style="font-size:13px;margin-left:12px"><a href="{{ . }}" style="color:#0969da">More about this alert</a></span>{{ end }}
+</td></tr>
+{{ end }}
+<tr><td style="padding:14px 24px;border-top:1px solid #d8dbe0;font-size:12px;color:#57606a">Sent by Lookout for i. You get this email because your address is in ALERT_EMAIL_TO on the Lookout for i server.</td></tr>
+</table>
+</td></tr></table>
+</body></html>
+{{- end }}
