@@ -1,20 +1,46 @@
 # Alertmanager routing for Lookout for i.
-# Alerts show in the Alertmanager UI (port 9093) out of the box.
-# To be notified, uncomment one of the examples under `receivers` (Slack, webhook, email ...).
+# Alerts show in the Alertmanager UI (port 9093) and in the Lookout for i dashboard out of the box.
+#
+# Email: the office setup (compose.office.yml) fills in the two "@lookout" lines below from the
+# SMTP_* and ALERT_EMAIL_TO settings in .env, through start.sh, each time Alertmanager starts.
+# Nothing secret is written to this file. With those settings empty, nobody is emailed (as before).
+# See docs/email-alerts.md. Other setups can replace the "@lookout" lines with their own receivers
+# (Teams, Slack, webhook; examples at the end).
 global:
   resolve_timeout: 5m
 
+templates:
+  - /etc/alertmanager/templates/*.tmpl
+
 route:
   receiver: operations
+  # One email per problem on one system. A second alert of the same kind (another full disk unit,
+  # another job in MSGW) joins that email instead of starting a new one.
   group_by: [alertname, system]
-  group_wait: 30s
+  # Wait a minute after the first alert, so alerts that start together arrive in one email.
+  group_wait: 1m
+  # When something is added to or cleared from an open problem, send the update at most every 5 minutes.
   group_interval: 5m
-  repeat_interval: 4h
+  # Remind about a warning that is still firing twice a day.
+  repeat_interval: 12h
   routes:
-    # Critical alerts repeat more often so they are not missed.
+    # Lookout's "send test email" button. Its own receiver, so no "resolved" email follows it,
+    # and sent at once.
+    - matchers: [alertname="LookoutTestEmail"]
+      receiver: test
+      group_by: [test_id]
+      group_wait: 0s
+      repeat_interval: 24h
+    # The heartbeat for an outside check (docs/email-alerts.md). Always firing; resent every minute.
+    - matchers: [alertname="Watchdog"]
+      receiver: heartbeat
+      group_wait: 0s
+      group_interval: 1m
+      repeat_interval: 1m
+    # Critical alerts repeat every 4 hours while they last, so they are not missed.
     - matchers: [severity="critical"]
       receiver: operations
-      repeat_interval: 1h
+      repeat_interval: 4h
 
 # While the IBM i is unreachable every other IBM i alert is stale, so silence them.
 inhibit_rules:
@@ -24,26 +50,23 @@ inhibit_rules:
 
 receivers:
   - name: operations
-    # Example: Microsoft Teams (an incoming webhook or Workflows URL for the channel)
+    # @lookout email send_resolved=true
+  - name: test
+    # @lookout email send_resolved=false
+  - name: heartbeat
+    # @lookout heartbeat
+
+    # Other examples, for setups without start.sh:
+    # Microsoft Teams (an incoming webhook or Workflows URL for the channel)
     # msteams_configs:
     #   - webhook_url_file: /etc/alertmanager/teams_webhook_url
     #     send_resolved: true
-    # Example: email through the office mail server
-    # email_configs:
-    #   - to: ibmi-ops@example.com
-    #     from: lookout@example.com
-    #     smarthost: mail.example.com:587
-    #     auth_username: lookout@example.com
-    #     auth_password_file: /etc/alertmanager/smtp_password
-    #     send_resolved: true
-    # Example: any HTTP endpoint (Teams via a connector, n8n, a ticketing system)
+    # Any HTTP endpoint (n8n, a ticketing system)
     # webhook_configs:
     #   - url: https://hooks.example.com/lookout
     #     send_resolved: true
-    # Example: Slack
+    # Slack
     # slack_configs:
     #   - api_url_file: /etc/alertmanager/slack_webhook_url
     #     channel: "#ibmi-ops"
     #     send_resolved: true
-    #     title: '{{ .Status | toUpper }}: {{ .CommonLabels.alertname }}'
-    #     text: '{{ range .Alerts }}{{ .Annotations.summary }}{{ "\n" }}{{ end }}'

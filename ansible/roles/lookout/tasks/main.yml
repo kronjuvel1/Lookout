@@ -5,6 +5,8 @@
       - lookout_users | length > 0
       - lookout_session_secret | length >= 32
       - lookout_grafana_admin_password | length >= 12
+      # The email settings are written in single quotes in .env
+      - "\"'\" not in (lookout_smtp_password ~ lookout_smtp_from ~ lookout_smtp_user ~ lookout_heartbeat_url)"
     fail_msg: Set the vault_* variables in group_vars/lookout/vault.yml (see vault.yml.example).
     quiet: true
 

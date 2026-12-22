@@ -60,6 +60,7 @@ const P = {
   report: '<path d="M5.5 2.8h6l3.5 3.5v10a1 1 0 0 1-1 1h-8.5a1 1 0 0 1-1-1V3.8a1 1 0 0 1 1-1Z"/><path d="M11.3 2.8v3.7H15"/><path d="M7.3 14v-2.3M10 14V9.6M12.7 14v-3.4"/>',
   download: '<path d="M10 3.5v9M6.3 9l3.7 3.7L13.7 9"/><path d="M4 15.8h12"/>',
   table: '<rect x="3" y="4" width="14" height="12" rx="2"/><path d="M3 8h14M3 12h14M8 8v8"/>',
+  mail: '<rect x="2.8" y="4.5" width="14.4" height="11" rx="2"/><path d="m3.5 5.5 6.5 5 6.5-5"/>',
   calendar: '<rect x="3" y="4.5" width="14" height="12" rx="2"/><path d="M3 8.5h14M7 2.8v3.4M13 2.8v3.4"/>',
   cpu: '<rect x="5.5" y="5.5" width="9" height="9" rx="1.6"/><path d="M8 2.8v2.7M12 2.8v2.7M8 14.5v2.7M12 14.5v2.7M2.8 8h2.7M2.8 12h2.7M14.5 8h2.7M14.5 12h2.7"/>',
   hourglass: '<path d="M5.5 3h9M5.5 17h9M6.5 3c0 4 7 4.5 7 7s-7 3-7 7M13.5 3c0 4-7 4.5-7 7s7 3 7 7"/>',

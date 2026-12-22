@@ -176,7 +176,7 @@ Run Lookout for i on one always-on machine (a small Linux VM, or a RHEL LPAR) so
 - **HTTPS** through Caddy, at the name you choose (`LOOKOUT_HOSTNAME`)
 - **Sign-in required** for Lookout for i. Grafana at `/grafana` has its own sign-in, with anonymous access off
 - **Prometheus and Alertmanager** reachable only on the server itself. `/metrics` is blocked at the proxy
-- **Alerts** to Teams or email: uncomment an example in `ops/alertmanager/alertmanager.yml`
+- **Alert emails** through your mail server, with a test button on the Alerts page, and an optional outside check for when the server itself stops: see [docs/email-alerts.md](docs/email-alerts.md). Nobody is emailed until `SMTP_HOST` is set
 
 ```bash
 cp .env.example .env
@@ -307,6 +307,9 @@ To try it without a server: `npm run sample-report` writes a week of demo data a
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
 | `LOOKOUT_ENVIRONMENT` | | What this IBM i is: `PROD`, `TEST`, `DEV`, `DR`... Shown beside its name in the dashboard and reports, and added to every `ibmi_*` series (so to every alert) as an `environment` label. Unset, no environment is shown or labelled. Every series already names the system (`system`, its host name) |
 | `ALERTMANAGER_URL` | | Show Alertmanager's firing alerts in the dashboard |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, `ALERT_EMAIL_TO`, `SMTP_USER`, `SMTP_PASSWORD` | `SMTP_PORT` `587` | Alert emails (office setup). Alertmanager sends them; Lookout for i shows whether they are set up and runs the test button. Empty `SMTP_HOST`: nobody is emailed. See [docs/email-alerts.md](docs/email-alerts.md) |
+| `SMTP_REQUIRE_TLS`, `SMTP_TLS_SKIP_VERIFY` | `true`, `false` | Refuse to send without encryption; accept a mail server certificate nobody vouches for |
+| `HEARTBEAT_URL` | | Optional outside check: Alertmanager POSTs to it every minute, so a service there can tell you when the server or alerting stops |
 | `PROMETHEUS_URL` | | Where reports, and the 7, 14 and 30 day Trends, read history. Without it, reports cover only the last 24 hours that Lookout for i keeps in memory, and Trends says longer ranges need it. Docker Compose and the Helm environments set it |
 | `GRAFANA_URL` | | Link to the Grafana dashboard from Collector health |
 | `LOOKOUT_USERS` | | Users allowed to sign in, `name=s1.<salt>.<hash>`, comma separated. Empty means no sign-in |
@@ -478,14 +481,16 @@ server/
   access.js        sign-in and roles (auth.js: password hashes, session cookies)
   collector.js     the live IBM i data source over ODBC: fallbacks, time limits, reconnects
   alertmanager.js  optional Alertmanager client
+  notify.js        alert emails: what is set up, the test button; smtp-check.js explains a failed test
   routes.js        the request handler; http.js has security headers, static files and helpers
   queries.js       IBM i SQL and row mapping
   metrics.js       Prometheus exposition
   report.js        /api/report and /api/report/summary: history and the executive digest
   schedules.js     scheduled-report definitions and the in-process generator
   log.js           structured JSON logging
-ops/               Prometheus, Alertmanager and Grafana configuration
-scripts/           add-user, check-ibmi, sample-report, validate-report.py
+ops/               Prometheus, Alertmanager (start.sh fills in email from .env; templates/ has the email) and Grafana configuration
+scripts/           add-user, check-ibmi, sample-report, validate-report.py, sync-alert-text.js (titles and steps
+                   into the rule files), watch-lookout.sh (outside check, run on another machine)
 test/              unit and server tests; test/browser/ drives the dashboard in Chromium
 types/            type-checking help for npm run typecheck (not shipped)
 deploy/
@@ -494,7 +499,7 @@ deploy/
   environments/    per-environment values and manifests
 infra/terraform/   AWS: bootstrap (state), modules, envs/demo
 ansible/           office server playbook
-docs/              cloud walkthrough, ADRs, cost, security controls, game day
+docs/              email alerts, cloud walkthrough, ADRs, cost, security controls, game day
 ```
 
 ## Troubleshooting
@@ -505,6 +510,7 @@ docs/              cloud walkthrough, ADRs, cost, security controls, game day
 | Connection refused / timeout | The IBM i host servers (ports 449, 8476 and 8471) are unreachable. Check the host name, that the partition is up, and any firewall between Lookout for i and the IBM i. Start the host servers on the IBM i with `STRHOSTSVR *ALL` if they are down (the ODBC driver needs the sign-on server as well as the database server). |
 | Signed in but most panels are empty | The monitor profile lacks `*JOBCTL` (job queues and job details hidden) or `*USE` on `QSYSOPR`. Run `npm run check-ibmi` to see exactly which queries are refused; Collector health shows the same. |
 | `SQL0666 - SQL query exceeds specified limit or threshold` in milliseconds | Not authority. The IBM i refused the query before running it, because a limit set on the IBM i is under the optimizer's estimate for it: the `QQRYTIMLMT` system value, `CHGQRYA QRYTIMLMT` or `QRYSTGLMT` for the job, a `QAQQINI` options file used by the `QZDASOINIT` jobs, or a Query Supervisor threshold. Lookout for i sets no limit itself (earlier versions passed `QUERY_TIMEOUT_MS` to the driver, which could cause this on its own). Check `QQRYTIMLMT` with `SELECT CURRENT_CHARACTER_VALUE, CURRENT_NUMERIC_VALUE FROM QSYS2.SYSTEM_VALUE_INFO WHERE SYSTEM_VALUE_NAME = 'QQRYTIMLMT'`; the `QZDASOINIT` joblog names the limit. |
+| Alert emails do not arrive | Open Alerts and press **Send test email**: it says which step fails. See [docs/email-alerts.md](docs/email-alerts.md#when-something-goes-wrong) |
 | New alert rules or Caddy settings have no effect after an update | Prometheus, Alertmanager and Caddy read their files only at start. Update with `scripts/update-office.sh`, or restart them: `docker compose -f compose.office.yml restart prometheus alertmanager caddy`. |
 | CPU reads 0.0% all the time | Fixed. Earlier versions of Lookout for i asked the IBM i to reset its statistics on every read, and IBM i resets before it measures, so every reading covered no time. Readings from before the upgrade (CPU, job CPU, disk busy, page faults, interactive response) stay wrong in history and in Prometheus. |
 | `SQL0204 … in QSYS2 type *FILE not found` | A service is missing on your release. Apply the current Db2 PTF group, or accept that panel staying empty on an older release. |

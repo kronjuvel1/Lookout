@@ -146,6 +146,7 @@ export const ALERT_TITLES = {
   IBMiASPCritical: 'System ASP critically full', IBMiASPFillingFast: 'System ASP filling fast', IBMiDiskUnitFull: 'Disk unit filling up',
   IBMiDiskUnitBusy: 'Disk unit busy', IBMiJobQueueHeld: 'Job queue held', IBMiSubsystemDown: 'Subsystem down',
   LookoutErrorBudgetFastBurn: 'Error budget burning fast', LookoutErrorBudgetSlowBurn: 'Error budget burning', LookoutSlowCollections: 'Slow collections',
+  LookoutEmailFailing: 'Alert emails failing',
 };
 /** An alert's plain-language name, or its rule name when it has none. */
 export const titleOf = (name) => ALERT_TITLES[name] || name;
@@ -163,4 +164,10 @@ export const RUNBOOKS = {
   IBMiDiskUnitBusy: ['Find the jobs doing the most disk I/O in Active jobs (or WRKSYSACT).', 'Check for missing indexes behind heavy SQL (the Index Advisor in Navigator for i).'],
   IBMiJobQueueHeld: ['Ask the team why the queue was held: it is often held on purpose for a backup or a change window.', 'Release it with RLSJOBQ when it is safe.'],
   IBMiSubsystemDown: ['Check QSYSOPR and the history log (DSPLOG) for the reason it ended.', 'Start it with STRSBS SBSD(library/name).'],
+  IBMiASPFillingFast: ['Look at Storage and capacity to see what has been growing over the last days.', 'Clean up old spooled files, save files, detached journal receivers and logs before the system ASP reaches 95%.', 'Plan more disk if the growth is expected to continue.'],
+  LookoutNotScraped: ['On the Lookout for i server, run: docker compose -f compose.office.yml ps', 'If the lookout container is not running, start it: docker compose -f compose.office.yml up -d', 'Read its log for the reason it stopped: docker compose -f compose.office.yml logs --tail 100 lookout'],
+  LookoutErrorBudgetFastBurn: ['Open Collector health in Lookout for i and read the last error.', 'Check that the IBM i, its host servers and the monitor profile are working (see the steps for IBM i unreachable).'],
+  LookoutErrorBudgetSlowBurn: ['Open Collector health in Lookout for i and look for queries that fail or time out.', 'Some failed readings each hour usually point to network drops or a busy QUSRWRK subsystem.'],
+  LookoutEmailFailing: ['On the Alerts page, press Send test email: it says which step fails (connection, encryption, sign-in or a refused address).', 'A changed or expired password for SMTP_USER is the usual cause. Update SMTP_PASSWORD in .env, then run: docker compose -f compose.office.yml up -d', 'Alertmanager\u2019s log has the mail server\u2019s answer: docker compose -f compose.office.yml logs --tail 30 alertmanager'],
+  LookoutSlowCollections: ['Open Collector health in Lookout for i to see which query is slow.', 'A slow query on an idle system can mean the database server jobs are short of memory or the network is slow.'],
 };

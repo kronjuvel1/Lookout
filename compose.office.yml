@@ -2,6 +2,7 @@
 #
 #   1. cp .env.example .env   then fill in: IBM i details, LOOKOUT_USERS, SESSION_SECRET,
 #                             LOOKOUT_HOSTNAME and GRAFANA_ADMIN_PASSWORD
+#                             (and, for alert emails, the SMTP_* lines: docs/email-alerts.md)
 #   2. docker compose -f compose.office.yml up -d --build
 #
 # Open to the office network:  https://LOOKOUT_HOSTNAME  (Lookout for i)
@@ -62,9 +63,23 @@ services:
 
   alertmanager:
     image: prom/alertmanager:v0.27.0
-    command: [--config.file=/etc/alertmanager/alertmanager.yml]
+    # start.sh fills in the email and heartbeat settings below, then starts Alertmanager (docs/email-alerts.md).
+    entrypoint: ["/bin/sh", "/etc/alertmanager/start.sh"]
+    environment:
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_REQUIRE_TLS: ${SMTP_REQUIRE_TLS:-true}
+      SMTP_TLS_SKIP_VERIFY: ${SMTP_TLS_SKIP_VERIFY:-false}
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-}
+      HEARTBEAT_URL: ${HEARTBEAT_URL:-}
+      LOOKOUT_HOSTNAME: ${LOOKOUT_HOSTNAME}
     volumes:
       - ./ops/alertmanager:/etc/alertmanager:ro
+      # Email times in the server's own time zone.
+      - /etc/localtime:/etc/localtime:ro
     ports: ["127.0.0.1:9093:9093"]
     restart: unless-stopped
 

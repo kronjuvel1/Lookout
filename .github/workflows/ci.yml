@@ -57,6 +57,13 @@ jobs:
         run: docker run --rm -v "$PWD/ops/prometheus:/etc/prometheus:ro" --entrypoint promtool prom/prometheus:v2.54.1 check config --syntax-only /etc/prometheus/prometheus.yml
       - name: Alertmanager config
         run: docker run --rm -v "$PWD/ops/alertmanager:/a:ro" --entrypoint amtool prom/alertmanager:v0.27.0 check-config /a/alertmanager.yml
+      - name: Alertmanager config with email and heartbeat filled in (start.sh)
+        run: |
+          docker run --rm -v "$PWD/ops/alertmanager:/etc/alertmanager:ro" --entrypoint /bin/sh \
+            -e LOOKOUT_CHECK_ONLY=1 -e SMTP_HOST=mail.example.com -e SMTP_FROM='Lookout <lookout@example.com>' \
+            -e ALERT_EMAIL_TO='a@example.com, b@example.com' -e SMTP_USER=lookout -e 'SMTP_PASSWORD=p"a\$s' \
+            -e HEARTBEAT_URL=https://hc.example.com/ping/x -e LOOKOUT_HOSTNAME=lookout.local \
+            prom/alertmanager:v0.27.0 /etc/alertmanager/start.sh
       - name: Metrics format
         run: |
           COLLECT_INTERVAL_MS=1000 node server/server.js & sleep 3

@@ -22,6 +22,12 @@ groups:
         for: 30s
         labels: { severity: critical }
         annotations:
+          title: "IBM i unreachable"
+          action: |-
+            1. Check that the IBM i is up and reachable from the Lookout for i host (ping; ports 449, 8476 and 8471, or 9476 and 9471 with TLS).
+            2. Check that the host servers are running (STRHOSTSVR *ALL, and subsystem QUSRWRK for the database jobs).
+            3. Check the monitor user profile is enabled and its password has not expired.
+            4. Read the Lookout for i log for the ODBC error text.
           summary: Lookout for i cannot read from the IBM i.
           runbook_url: https://github.com/kronjuvel1/lookout#ibmidown
 
@@ -30,6 +36,11 @@ groups:
         for: 2m
         labels: { severity: critical }
         annotations:
+          title: "Lookout for i not scraped"
+          action: |-
+            1. On the Lookout for i server, run: docker compose -f compose.office.yml ps
+            2. If the lookout container is not running, start it: docker compose -f compose.office.yml up -d
+            3. Read its log for the reason it stopped: docker compose -f compose.office.yml logs --tail 100 lookout
           summary: Prometheus cannot scrape Lookout for i. Check that the container is running.
 
       - alert: IBMiInquiryWaiting
@@ -37,7 +48,12 @@ groups:
         for: 2m
         labels: { severity: critical }
         annotations:
-          summary: "{{ $labels.msgid }} from {{ $labels.job }} is waiting for a reply in QSYSOPR."
+          title: "Inquiry message waiting"
+          action: |-
+            1. Open the message with WRKMSG QSYSOPR, or in Navigator for i.
+            2. Read the second-level help (F1) before you answer.
+            3. If the reply is routine, consider a reply list entry (WRKRPYLE).
+          summary: "{{ $labels.msgid }} from {{ or $labels.exported_job $labels.job }} is waiting for a reply in QSYSOPR."
           runbook_url: https://github.com/kronjuvel1/lookout#ibmiinquirywaiting
 
       - alert: IBMiSevereMessage
@@ -45,6 +61,11 @@ groups:
         expr: ibmi_message_severe_recent > 0
         labels: { severity: warning }
         annotations:
+          title: "Severe operator message"
+          action: |-
+            1. Open the message with WRKMSG QSYSOPR (or DSPMSG QSYSOPR) and press F1 for its second-level help.
+            2. Licence messages (CPF9E7x, such as "grace period expired" or "usage limit exceeded") mean a product is used beyond its licence: check WRKLICINF and add the licence key (ADDLICKEY) or call IBM.
+            3. The alert ends two hours after the last such message.
           summary: "{{ $labels.msgid }} (severity 90 or more) was sent to QSYSOPR {{ $value }} times in the last 2 hours."
           runbook_url: https://github.com/kronjuvel1/lookout#ibmiseveremessage
 
@@ -53,7 +74,12 @@ groups:
         for: 5m
         labels: { severity: warning }
         annotations:
-          summary: "Job {{ $labels.job }} is stopped in message wait."
+          title: "Job stopped on a message"
+          action: |-
+            1. Find the job with WRKACTJOB and press 7 to see the message.
+            2. Answer the message, or end the job if it cannot recover.
+            3. Fix the cause in the program so the next run does not stop.
+          summary: "Job {{ or $labels.exported_job $labels.job }} is stopped in message wait."
           runbook_url: https://github.com/kronjuvel1/lookout#ibmijobinmsgw
 
       - alert: IBMiHighCPU
@@ -61,6 +87,11 @@ groups:
         for: 10m
         labels: { severity: warning }
         annotations:
+          title: "High CPU"
+          action: |-
+            1. Sort Active jobs by CPU and find the jobs at the top.
+            2. Check whether a batch window or a runaway query explains it.
+            3. Lower the job priority (CHGJOB RUNPTY) or hold the job if it is hurting users.
           summary: "CPU has been above 85% for 10 minutes (now {{ $value | printf \"%.1f\" }}%)."
           runbook_url: https://github.com/kronjuvel1/lookout#ibmihighcpu
 
@@ -69,6 +100,11 @@ groups:
         for: 15m
         labels: { severity: warning }
         annotations:
+          title: "System ASP over threshold"
+          action: |-
+            1. Look at Storage and capacity to see how fast the ASP is filling.
+            2. Clean up old spooled files, save files, detached journal receivers and logs (GO CLEANUP sets the automatic cleanup).
+            3. Plan more disk if growth is steady.
           summary: "System ASP is {{ $value | printf \"%.1f\" }}% full."
           runbook_url: https://github.com/kronjuvel1/lookout#ibmiaspwarning
 
@@ -77,6 +113,11 @@ groups:
         for: 5m
         labels: { severity: critical }
         annotations:
+          title: "System ASP critically full"
+          action: |-
+            1. Act now. Below the QSTGLOWLMT free-space limit the system takes the QSTGLOWACN action, and a full system ASP stops the system.
+            2. Find the largest objects (RTVDSKINF, then PRTDSKINF) and save off or delete what is not needed.
+            3. Save, then delete, journal receivers that are detached and no longer needed (WRKJRNRCV).
           summary: "System ASP is {{ $value | printf \"%.1f\" }}% full. A full system ASP stops the system."
           runbook_url: https://github.com/kronjuvel1/lookout#ibmiaspcritical
 
@@ -85,6 +126,11 @@ groups:
         for: 1h
         labels: { severity: warning }
         annotations:
+          title: "System ASP filling fast"
+          action: |-
+            1. Look at Storage and capacity to see what has been growing over the last days.
+            2. Clean up old spooled files, save files, detached journal receivers and logs before the system ASP reaches 95%.
+            3. Plan more disk if the growth is expected to continue.
           summary: At the current rate the system ASP will pass 95% within 3 days.
 
       - alert: IBMiDiskUnitFull
@@ -92,6 +138,10 @@ groups:
         for: 15m
         labels: { severity: warning }
         annotations:
+          title: "Disk unit filling up"
+          action: |-
+            1. Compare the units in that ASP with WRKDSKSTS. If one is much fuller than the rest, balance them (STRASPBAL TYPE(*CAPACITY)).
+            2. If they are all full, plan to add units to that ASP.
           summary: "Disk unit {{ $labels.unit }} ({{ $labels.resource }}) is {{ $value | printf \"%.1f\" }}% full."
 
       - alert: IBMiDiskUnitBusy
@@ -99,6 +149,10 @@ groups:
         for: 15m
         labels: { severity: warning }
         annotations:
+          title: "Disk unit busy"
+          action: |-
+            1. Find the jobs doing the most disk I/O in Active jobs (or WRKSYSACT).
+            2. Check for missing indexes behind heavy SQL (the Index Advisor in Navigator for i).
           summary: "Disk unit {{ $labels.unit }} ({{ $labels.resource }}) is {{ $value | printf \"%.0f\" }}% busy."
 
       - alert: IBMiJobQueueHeld
@@ -106,6 +160,10 @@ groups:
         for: 15m
         labels: { severity: warning }
         annotations:
+          title: "Job queue held"
+          action: |-
+            1. Ask the team why the queue was held: it is often held on purpose for a backup or a change window.
+            2. Release it with RLSJOBQ when it is safe.
           summary: "Job queue {{ $labels.library }}/{{ $labels.queue }} is held with jobs waiting."
           runbook_url: https://github.com/kronjuvel1/lookout#ibmijobqueueheld
 
@@ -116,6 +174,10 @@ groups:
         for: 2m
         labels: { severity: critical }
         annotations:
+          title: "Subsystem down"
+          action: |-
+            1. Check QSYSOPR and the history log (DSPLOG) for the reason it ended.
+            2. Start it with STRSBS SBSD(library/name).
           summary: "Subsystem {{ $labels.subsystem }} is not active."
           runbook_url: https://github.com/kronjuvel1/lookout#ibmisubsystemdown
 
@@ -128,6 +190,10 @@ groups:
         for: 2m
         labels: { severity: critical }
         annotations:
+          title: "Error budget burning fast"
+          action: |-
+            1. Open Collector health in Lookout for i and read the last error.
+            2. Check that the IBM i, its host servers and the monitor profile are working (see the steps for IBM i unreachable).
           summary: Collections are failing fast enough to spend the monthly error budget in about two days.
 
       - alert: LookoutErrorBudgetSlowBurn
@@ -135,6 +201,10 @@ groups:
         for: 15m
         labels: { severity: warning }
         annotations:
+          title: "Error budget burning"
+          action: |-
+            1. Open Collector health in Lookout for i and look for queries that fail or time out.
+            2. Some failed readings each hour usually point to network drops or a busy QUSRWRK subsystem.
           summary: Collections are failing steadily. The error budget is being spent faster than planned.
 
       - alert: LookoutSlowCollections
@@ -142,4 +212,32 @@ groups:
         for: 15m
         labels: { severity: warning }
         annotations:
+          title: "Slow collections"
+          action: |-
+            1. Open Collector health in Lookout for i to see which query is slow.
+            2. A slow query on an idle system can mean the database server jobs are short of memory or the network is slow.
           summary: "95% of collections take longer than 2 s (p95 {{ $value | printf \"%.2f\" }} s)."
+
+  - name: lookout-notifications
+    rules:
+      # Alertmanager could not hand an alert email to the mail server in the last 15 minutes. That
+      # email is probably lost too, so this shows on the dashboard's Alerts page.
+      - alert: LookoutEmailFailing
+        expr: sum(increase(alertmanager_notification_requests_failed_total{integration="email"}[15m])) > 0
+        labels: { severity: warning }
+        annotations:
+          title: "Alert emails failing"
+          action: |-
+            1. On the Alerts page, press Send test email: it says which step fails (connection, encryption, sign-in or a refused address).
+            2. A changed or expired password for SMTP_USER is the usual cause. Update SMTP_PASSWORD in .env, then run: docker compose -f compose.office.yml up -d
+            3. Alertmanager’s log has the mail server’s answer: docker compose -f compose.office.yml logs --tail 30 alertmanager
+          summary: Alertmanager could not send alert emails in the last 15 minutes. Alerts may not reach anyone.
+
+      # Always firing, on purpose. Alertmanager passes it on every minute to an outside check when
+      # HEARTBEAT_URL is set (docs/email-alerts.md). If the heartbeats stop, the server, Prometheus or
+      # Alertmanager is down, and the outside check tells you. The dashboard does not show it.
+      - alert: Watchdog
+        expr: vector(1)
+        labels: { severity: none }
+        annotations:
+          summary: Heartbeat. This alert is always firing so an outside check can tell that alerting works.

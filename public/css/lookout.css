@@ -1008,3 +1008,25 @@ tr.au-fail td { background: color-mix(in srgb, var(--orange) 6%, transparent); }
   .toolbar .refresh { margin-left: 0; padding-left: 8px; }
 }
 .env-tag, .crumbs #crumb-ctx { flex: none; }
+
+/* ---- Alert emails (Alerts page, dashboard/notify-ui.js) ---------------------------------------- */
+.notify-card { margin-bottom: 16px; }
+.notify-card .card-head h2 .ic { color: var(--label-2); }
+.notify-body { display: flex; align-items: flex-start; gap: 16px; padding-top: 8px; }
+.notify-body .grow { flex: 1 1 auto; min-width: 0; }
+.notify-body .title { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.notify-body .sub { margin: 4px 0 0; font-size: 13px; color: var(--label-2); overflow-wrap: anywhere; }
+.notify-body .sub a { white-space: nowrap; }
+.notify-body .btn { flex: none; }
+.notify-result { margin: 12px 0 0; padding: 10px 12px; border-radius: 8px; font-size: 13px; overflow-wrap: anywhere; }
+.notify-result p { margin: 0; }
+.notify-result .ic { vertical-align: -2px; margin-right: 6px; }
+.notify-result.ok { background: var(--tint-green); }
+.notify-result.critical { background: var(--tint-red); }
+.notify-result.pending { background: var(--tint-blue); }
+.notify-steps { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 2px; }
+.notify-steps li { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px; }
+.notify-steps li span:first-child { font-weight: 600; }
+.notify-steps li.ok span:first-child::before { content: "\2713  "; color: var(--green); }
+.notify-steps li.critical span:first-child::before { content: "\2715  "; color: var(--red); }
+@media (max-width: 760px) { .notify-body { flex-direction: column; gap: 10px; } }

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Alert emails
+- **Alerts are emailed** through your company's mail server, set with `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, `ALERT_EMAIL_TO`, `SMTP_USER` and `SMTP_PASSWORD` in `.env`. `.env` stays out of git, so an update never overwrites the settings and the password never goes into the repository. Alertmanager sends the emails: `ops/alertmanager/start.sh` fills in its configuration from those settings each time it starts and checks the result. If the settings are invalid, Alertmanager starts without email and its log says why. With the settings empty, nothing changes. The Ansible role has matching variables. See [docs/email-alerts.md](docs/email-alerts.md).
+- **Emails a client can read:** the system, what is wrong, since when (in the server's time zone), what to do, and a link to Lookout for i. There is one email for each kind of problem on each system, an update at most every 5 minutes, reminders every 4 hours for critical alerts and every 12 hours for warnings, and a "Resolved" email when it clears. Each Prometheus rule carries its title and "what to do" steps from `rules.js` (`scripts/sync-alert-text.js`, checked by a test).
+- **Send test email** on the Alerts page, for administrators. It goes through Alertmanager like a real alert, and reports whether the mail server accepted the message. If it didn't, Lookout for i contacts the mail server itself and shows which step failed (connection, encryption, sign-in, sender or a recipient) and what the server answered. The Alerts page and Collector health say clearly when nobody is emailed.
+- **New alert, Alert emails failing** (`LookoutEmailFailing`), for when Alertmanager can't hand emails to the mail server.
+- **Optional outside check** for when the server itself stops: `scripts/watch-lookout.sh` runs from cron on another machine and emails through the same mail server, or `HEARTBEAT_URL` sends an always-firing `Watchdog` heartbeat every minute to a service that watches for it. Both are off until set.
+- **Fix:** alerts about an IBM i job (inquiry waiting, job in MSGW) named the job "lookout", Prometheus's own scrape job. Prometheus renames the IBM i label to `exported_job`; the rules and the dashboard now use it.
+
 ## 2.2.0 (2026-12-22)
 
 ### Alert history that keeps itself
@@ -17,7 +27,6 @@
 - **Severe operator message** alerts open Operator messages, not Collector health.
 - **The audit log reads as words**: "Signed in", "Sign-in refused" with "Wrong user name or password", "Lookout for i started: Version 2.2.0, build ..." instead of `auth.login_failed` and "status 401". Searching still finds the recorded names.
 - **The version number changes with releases.** Every release so far said 2.1.0. This one is 2.2.0, the Helm chart's `appVersion` follows it, and a test fails if `package.json`, the chart and the newest version heading here disagree.
-
 
 ### Updates take effect everywhere
 - **`scripts/update-office.sh`** updates the office deployment: it pulls, rebuilds Lookout for i, and restarts Caddy, Prometheus, Alertmanager or Grafana when their configuration under `ops/` changed (`--all` restarts them anyway). Before, `git pull` and `docker compose up -d` left Prometheus on the old alert rules, so fixed alerts kept firing and new ones never appeared. The Ansible role already restarts the whole stack on a new version; its handler now says why that matters.
