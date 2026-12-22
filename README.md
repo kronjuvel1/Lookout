@@ -404,16 +404,16 @@ Find the job in `WRKACTJOB` and use option 7 to see the message. Answer it, or e
 Sort Active jobs by CPU. Check whether a batch window or a runaway query explains it. Lower the job's priority (`CHGJOB RUNPTY`) or hold it if it is hurting users.
 
 ### IBMiASPWarning
-Check Trends to see how fast the ASP is filling. Clean up with `GO CLEANUP`, old spooled files, journal receivers and save files. Plan more disk if growth is steady.
+Check Storage and capacity to see how fast the ASP is filling. Clean up old spooled files, save files, detached journal receivers and logs (`GO CLEANUP` sets up the automatic cleanup). Plan more disk if growth is steady.
 
 ### IBMiASPCritical
-Act now: at 100% the system stops. Find and remove the largest unneeded objects (`RTVDSKINF`, `PRTDSKINF`), and detach and delete old journal receivers.
+Act now. When free space falls below the `QSTGLOWLMT` system value the system takes the `QSTGLOWACN` action, and a full system ASP stops the system. Find the largest objects (`RTVDSKINF`, then `PRTDSKINF`) and save off or delete what is not needed. Save, then delete, journal receivers that are detached and no longer needed (`WRKJRNRCV`).
 
 ### IBMiJobQueueHeld
-Find out why the queue was held, then release it with `RLSJOBQ` when it is safe.
+Ask the team why the queue was held: it is often held on purpose for a backup or a change window. Release it with `RLSJOBQ` when it is safe.
 
 ### IBMiSubsystemDown
-Start it with `STRSBS`. Check QSYSOPR and QHST for the reason it ended.
+Check QSYSOPR and the history log (`DSPLOG`) for the reason it ended, then start it with `STRSBS SBSD(library/name)`.
 
 ## CI/CD
 

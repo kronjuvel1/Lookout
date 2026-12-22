@@ -21,6 +21,25 @@ IBM i review of the live collector. Checked against IBM's documentation for 7.3 
 - On a live system the header menu only offers screen refreshes at or above the server's collection interval (15 s by default), and the header says when the IBM i was last read. The demo keeps 2 s and 5 s, since it simulates a new reading on every refresh.
 - The error banner says which retry it means: this screen retrying the server, or the server retrying the IBM i.
 
+### Alerts and metrics
+- An alert is kept, not resolved, while the query behind it fails. Before, a QSYSOPR read that failed once resolved every inquiry alert.
+- `ibmi_message_waiting_reply` has a `key` label, so two inquiries with the same ID from the same job no longer produce a duplicate series (which makes Prometheus drop the whole scrape).
+- `ibmi_temporary_storage_bytes` is converted from millions of bytes (it used 1,048,576).
+- Runbooks: the ports, `QSTGLOWLMT`/`QSTGLOWACN` instead of "the system stops at 100%", saving detached journal receivers before deleting them, `WRKDSKSTS` before `STRASPBAL TYPE(*CAPACITY)`, and `STRSBS SBSD(library/name)`. The same in the README and the Prometheus rules.
+- Trends uses the same ASP forecast as Capacity planning, so the two pages no longer disagree.
+
+### Server
+- A malformed address (`/%E0%A4%A`) stopped the server. It now answers 400, and any unexpected error in a request answers 500 instead of stopping it.
+- Changes to incidents and schedules must come from the site's own pages, as JSON.
+- Incident changes were refused once the incident history passed 4 KB, which on a live system is after the first reading, so acknowledgements, notes and assignments were never saved on the server. The limit is now 2 MB, and a change that isn't saved says so.
+- Incident state is read again before each change and every 30 seconds, so two people no longer overwrite each other's changes, and each sees what the other did.
+- A schedule's "created by" is the signed-in user, not what the browser sends.
+
+### Phone layout and landing page
+- Stacked table rows on phones have an inner margin, so a highlighted MSGW row's labels no longer touch its edge.
+- Incident titles wrap on phones instead of cutting off the job they name.
+- The landing page's day heading names the day it shows ("Last Friday on PROD01.") when that isn't yesterday, and the "Also as CSV" link is underlined.
+
 ### Documentation
 - Ports: 449, 8476 and 8471 (9476 and 9471 with TLS), not only 8471, and 8471 is the database host server, not DRDA. The Helm NetworkPolicy now allows 449, 8470, 8471 and 8476.
 - Authorities per service, what the collector costs the IBM i, and collection versus screen refresh.

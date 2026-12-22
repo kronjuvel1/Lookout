@@ -242,7 +242,7 @@ function dayData() {
   for (let back = 0; back < 7 && !pick; back++) {
     const from = yesterday.from - back * DAY, to = yesterday.to - back * DAY;
     const rows = intervals(demoSamples(from, to, { stepMs: 5 * MIN, tz: TZ }), { from, to, stepMs: 15 * MIN, tz: TZ });
-    if (rows.some((r) => r.msgw > 0) || back === 6) pick = { from, to, rows };
+    if (rows.some((r) => r.msgw > 0) || back === 6) pick = { from, to, rows, back };
   }
   const wk = intervals(demoSamples(pick.to - 7 * DAY, pick.to, { stepMs: HOUR, tz: TZ }), { from: pick.to - 7 * DAY, to: pick.to, stepMs: 6 * HOUR, tz: TZ }).filter((r) => r.asp != null);
   const n = wk.length, xs = wk.map((r) => (r.t - wk[0].t) / DAY), ys = wk.map((r) => r.asp);
@@ -255,7 +255,7 @@ function dayData() {
 // Everything here is past: the markers are drawn muted and the list says how each one ended, so it never
 // reads as an alert that is firing now.
 {
-  const { from, to, rows, slope } = dayData();
+  const { from, to, rows, slope, back } = dayData();
   const have = rows.filter((r) => r.cpu != null);
   const peak = have.reduce((b, r) => (r.cpuPeak > b.cpuPeak ? r : b), have[0]);
   const inc = rows.findIndex((r) => r.msgw > 0);
@@ -266,6 +266,8 @@ function dayData() {
   const to90Text = !Number.isFinite(to90) ? 'holding steady' : to90 > 60 ? `forecast to cross 90% in about ${Math.round(to90 / 30)} months` : `forecast to cross 90% in about ${Math.round(to90)} days`;
   const readings = have.reduce((x, r) => x + r.n, 0);
   $('#day-date').textContent = new Date(from).toLocaleDateString([], { timeZone: TZ, weekday: 'long', month: 'long', day: 'numeric' });
+  // The heading names the day that is shown: yesterday, or the latest day of the week with an incident.
+  if (back) $('#day-title').textContent = `Last ${new Date(from).toLocaleDateString('en-US', { timeZone: TZ, weekday: 'long' })} on PROD01.`;
 
   // The chart: CPU per 15 minutes, the 85% alert line, and a thin rule at each moment.
   const X = (t) => ((t - from) / (to - from)) * 1000, Y = (v) => 190 - (v / 100) * 180;

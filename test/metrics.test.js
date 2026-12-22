@@ -100,3 +100,18 @@ test('live rows: binary message keys, and ages worked out on the IBM i', () => {
   // 10 minutes ago, whatever time zone the server runs in.
   assert.ok(Math.abs(before - 600e3 - s.messages[0].time) < 2000);
 });
+
+test('two inquiries with the same ID from the same job are two series, not a duplicate', async () => {
+  const d = createDemo();
+  const e = createEngine({
+    source: async () => {
+      const r = await d.source();
+      r.snapshot.messages = ['0001', '0002'].map((key) => ({ key, id: 'CPA5305', type: 'INQUIRY', text: 'x', time: Date.now(), fromJob: '1/A/B', needsReply: true }));
+      return r;
+    },
+  });
+  await e.collect();
+  const lines = renderMetrics(e).split('\n').filter((l) => l.startsWith('ibmi_message_waiting_reply{'));
+  assert.equal(lines.length, 2);
+  assert.equal(new Set(lines).size, 2);
+});

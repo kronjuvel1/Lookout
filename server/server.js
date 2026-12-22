@@ -6,7 +6,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { extname, join, normalize, dirname } from 'node:path';
+import { extname, join, normalize, dirname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createEngine, RANGES } from '../public/js/engine.js';
 import { createDemo } from '../public/js/demo.js';
@@ -299,7 +299,7 @@ const secureReq = (req) => COOKIE_SECURE || (TRUST_PROXY && req.headers['x-forwa
 const sessionCookie = (req, value, maxAgeS) => [
   `${SESSION_COOKIE}=${value}`, 'Path=/', 'HttpOnly', 'SameSite=Lax', `Max-Age=${maxAgeS}`, secureReq(req) ? 'Secure' : '',
 ].filter(Boolean).join('; ');
-function readJson(req, limit = 4096) {
+function readJson(req, limit = 16384) {
   return new Promise((resolve, reject) => {
     let size = 0; const chunks = [];
     req.on('data', (c) => { size += c.length; if (size > limit) { reject(new Error('too large')); req.destroy(); } else chunks.push(c); });
@@ -320,7 +320,7 @@ const sameOrigin = (req) => {
   try { return new URL(o).host === (TRUST_PROXY && req.headers['x-forwarded-host'] || req.headers.host); } catch { return false; }
 };
 
-const server = createServer(async (req, res) => {
+async function handle(req, res) {
   const t0 = performance.now();
   const url = new URL(req.url, 'http://localhost');
   res.on('finish', () => {
@@ -332,6 +332,9 @@ const server = createServer(async (req, res) => {
   const isDelete = req.method === 'DELETE';
   const postable = url.pathname.startsWith('/auth/') || url.pathname === '/api/incidents' || url.pathname === '/api/schedules';
   if (!['GET', 'HEAD'].includes(req.method) && !(isPost && postable) && !(isDelete && url.pathname === '/api/schedules')) return send(res, 405, 'Method not allowed', 'text/plain', { allow: 'GET, HEAD' });
+  // Changes come only from this site's own pages, as JSON (a cross-site form can't send JSON).
+  if (url.pathname.startsWith('/api/') && (isPost || isDelete)
+    && (!sameOrigin(req) || (isPost && !(req.headers['content-type'] || '').startsWith('application/json')))) return json(res, 403, { error: 'Refused.' });
 
   // ---------- sign-in endpoints ----------
   if (url.pathname === '/auth/login' && isPost) {
@@ -404,7 +407,7 @@ const server = createServer(async (req, res) => {
           catch (e) { return json(res, 502, { error: e.message }); }
         }
         try {
-          const saved = schedules.upsert({ ...body, createdBy: body.createdBy || user || null });
+          const saved = schedules.upsert({ ...body, createdBy: user || null }); // who is signed in, not what the browser says
           audit.record({ user, role: roleOf(user), client: clientOf(req), action: 'report.schedule', detail: `${saved.name} (${saved.type}, ${saved.format})` });
           return json(res, 200, { schedules: schedules.list() });
         } catch (e) { return json(res, 400, { error: e.message }); }
@@ -427,7 +430,8 @@ const server = createServer(async (req, res) => {
       if (isPost) {
         if (auth && roleOf(user) !== 'admin') return json(res, 403, { error: 'Read-only access: incident changes need an administrator.' });
         let body;
-        try { body = await readJson(req); } catch { return json(res, 400, { error: 'Bad incident data.' }); }
+        // The whole incident state (notes and the archive of past incidents) is sent each time.
+        try { body = await readJson(req, 2 * 1024 * 1024); } catch { return json(res, 400, { error: 'Bad incident data.' }); }
         const saved = incidents.set(body);
         audit.record({ user, role: roleOf(user), client: clientOf(req), action: 'incidents.update', detail: `${(body.overlay && Object.keys(body.overlay).length) || 0} incidents tracked` });
         return json(res, 200, saved);
@@ -446,14 +450,23 @@ const server = createServer(async (req, res) => {
 
   // Clean URLs, as on Vercel: /app serves app.html.
   const path = url.pathname === '/' ? '/index.html' : extname(url.pathname) ? url.pathname : `${url.pathname.replace(/\/$/, '')}.html`;
-  const rel = normalize(decodeURIComponent(path)).replace(/^([/\\])+/, '');
+  let rel;
+  try { rel = normalize(decodeURIComponent(path)).replace(/^([/\\])+/, ''); } catch { return send(res, 400, 'Bad request', 'text/plain'); }
   const file = join(ROOT, rel);
-  if (!file.startsWith(ROOT)) return send(res, 403, 'Forbidden', 'text/plain');
+  if (!file.startsWith(ROOT + sep)) return send(res, 403, 'Forbidden', 'text/plain');
   try {
     send(res, 200, await readFile(file), TYPES[extname(file)] || 'application/octet-stream', { 'cache-control': 'no-cache' });
   } catch {
     send(res, 404, 'Not found', 'text/plain');
   }
+}
+
+// An unexpected error in one request answers 500 instead of stopping the server.
+const server = createServer((req, res) => {
+  handle(req, res).catch((e) => {
+    log.error('request failed', { path: req.url?.slice(0, 200), error: e.message });
+    if (!res.headersSent) send(res, 500, 'Internal error', 'text/plain'); else res.destroy();
+  });
 });
 
 server.listen(PORT, HOST, () => {

@@ -83,3 +83,24 @@ test('demo backfill gives a day of history and consistent alerts', async () => {
   assert.ok(s.health.availability > 0.99);
   assert.ok(e.series(24 * 3600e3).points.length > 100);
 });
+
+test('an alert is kept, not resolved, while the query behind it fails', async () => {
+  let t = Date.UTC(2026, 0, 1), failMessages = false;
+  const snap = await base();
+  snap.messages = [{ key: 'K1', id: 'CPA5305', type: 'INQUIRY', text: 'x', time: t, needsReply: true }];
+  const engine = createEngine({
+    now: () => t,
+    source: async () => {
+      const s = structuredClone(snap);
+      if (failMessages) s.messages = [];
+      return { snapshot: s, durationMs: 300, queryErrors: failMessages ? { messages: 'SQL0551' } : {} };
+    },
+  });
+  const firing = () => engine.alerts().firing.filter((a) => a.name === 'IBMiInquiryWaiting').length;
+  await engine.collect(); t += 3 * 60e3; await engine.collect();
+  assert.equal(firing(), 1);
+  failMessages = true; t += 15e3; await engine.collect();
+  assert.equal(firing(), 1, 'no data is not the same as answered');
+  failMessages = false; snap.messages = []; t += 15e3; await engine.collect();
+  assert.equal(firing(), 0);
+});

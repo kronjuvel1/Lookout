@@ -452,6 +452,7 @@ async function onIncidentAction(e) {
   if (e.type === 'keydown') e.preventDefault();
   const key = t.dataset.inc, action = t.dataset.action, s = S.incStore; if (!s) return;
   if (action !== 'toggle' && !canAct()) return;
+  try {
   if (action === 'toggle') { if (S.openIncidents.has(key)) S.openIncidents.delete(key); else S.openIncidents.add(key); }
   else if (action === 'ack') await s.acknowledge(key);
   else if (action === 'unack') await s.unacknowledge(key);
@@ -462,6 +463,12 @@ async function onIncidentAction(e) {
   else if (action === 'note') { const text = prompt('Add a note:'); if (!text || !text.trim()) return; await s.addNote(key, text.trim()); }
   else if (action === 'resolve') { const text = prompt('Resolution note (optional):', ''); if (text === null) return; await s.resolve(key, text.trim()); }
   else return;
+  S.notice = null;
+  } catch (err) {
+    // Not saved: say so, and show the server's state again rather than a change that didn't happen.
+    S.notice = `That change was not saved. ${err.message}`;
+    await s.load(true).catch(() => {});
+  }
   if (S.data) { S.incidents = s.sync(S.data); S.incById = new Map(S.incidents.map((i) => [i.key, i])); }
   render();
 }
@@ -1361,18 +1368,15 @@ function renderCapacity(d) {
   $('#cap-disks').innerHTML = `<div class="scroll"><table class="stack"><thead><tr><th>Unit</th><th>Resource</th><th class="num">Capacity</th><th>Used</th><th class="num">Free</th></tr></thead><tbody>${units.map((u) => { const ul = level(u.pctUsed, THRESHOLDS.disk); return `<tr><td>${esc(u.unit)}</td><td class="mono">${esc(u.resource)}</td><td class="num">${esc(gb(u.capacityGB))}</td><td><div class="bar-cell">${meter(u.pctUsed, ul === 'ok' ? '' : ul)}<span class="num">${esc(pct(u.pctUsed))}</span></div></td><td class="num">${esc(gb(u.capacityGB * (1 - u.pctUsed / 100)))}</td></tr>`; }).join('')}</tbody></table></div>`;
 }
 
+// The same fit and the same "steady" line as Capacity planning, so the two pages never disagree.
 function forecast(asp) {
   if (S.range === '1h') return 'Choose 6 or 24 hours to see a forecast.';
-  const n = asp.length;
-  if (n < 10) return '';
-  const t0 = asp[0].t;
-  const xs = asp.map((p) => (p.t - t0) / 864e5), ys = asp.map((p) => p.v);
-  const mx = xs.reduce((a, b) => a + b, 0) / n, my = ys.reduce((a, b) => a + b, 0) / n;
-  const slope = xs.reduce((a, x, i) => a + (x - mx) * (ys[i] - my), 0) / (xs.reduce((a, x) => a + (x - mx) ** 2, 0) || 1);
-  const now = ys.at(-1);
-  if (slope <= 0.02) return 'Steady. At this rate the system ASP is not filling up.';
-  const to90 = (90 - now) / slope;
-  return `Growing about ${slope.toFixed(2)} points a day. ${now < 90 ? `At this rate it passes 90% in about ${to90 < 2 ? `${Math.round(to90 * 24)} hours` : `${Math.round(to90)} days`}.` : ''}`;
+  if (asp.length < 10) return '';
+  const f = aspForecast(asp, [90]);
+  if (!f || f.slope <= 0.005) return 'Steady. At this rate the system ASP is not filling up.';
+  const r = f.thresholds[90];
+  const when = r.reached ? '' : r.days < 2 ? ` At this rate it passes 90% in about ${Math.round(r.days * 24)} hours.` : ` At this rate it passes 90% in about ${Math.round(r.days)} days.`;
+  return `Growing about ${f.slope.toFixed(2)} points a day (fit confidence ${Math.round(f.r2 * 100)}%).${when}`;
 }
 
 // ---------- summary (executive digest) ----------
@@ -1829,11 +1833,12 @@ function render() {
   const d = S.data;
   const msg = S.error || (d?.stale ? `Lookout for i can’t reach ${d.system.name}. ${d.health.lastError?.message || ''}` : '');
   const partial = d && !msg ? Object.keys(d.health?.queryErrors || {}).filter((k) => k !== 'system') : [];
-  banner.hidden = !msg && !partial.length;
-  banner.classList.toggle('info', !msg && partial.length > 0);
+  banner.hidden = !msg && !partial.length && !S.notice;
+  banner.classList.toggle('info', !msg && (partial.length > 0 || Boolean(S.notice)));
   // Two different retries: the server tries the IBM i again on its own interval; this screen tries the server again on its refresh.
   const retry = S.error ? `This screen tries again every ${span(S.interval)}.` : `Lookout for i tries again every ${span(d?.integrations?.intervalMs || S.interval)}.`;
   if (msg) banner.innerHTML = `${glyph('critical')}<span>${esc(msg)} ${esc(retry)}</span>`;
+  else if (S.notice) banner.innerHTML = `${glyph('warning')}<span>${esc(S.notice)}</span>`;
   else if (partial.length) banner.innerHTML = `${glyph('info')}<span>This profile can’t read ${esc(partial.join(', '))}, so those parts are empty. <a href="#health">See Collector health</a> for the reasons.</span>`;
   if (!d) return;
   renderChrome(d);

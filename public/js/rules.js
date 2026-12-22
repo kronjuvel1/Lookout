@@ -15,14 +15,14 @@ export const RULES = [
     match: ({ up }) => one(!up, { summary: 'Lookout for i cannot read from the IBM i. Everything on screen is the last good data.' }),
   },
   {
-    name: 'IBMiInquiryWaiting', severity: 'critical', forMs: 2 * MIN,
+    name: 'IBMiInquiryWaiting', severity: 'critical', forMs: 2 * MIN, needs: 'messages',
     expr: 'ibmi_message_waiting_reply > 0',
     match: ({ s }) => s.messages.filter((m) => m.needsReply).map((m) => ({
       id: m.key, labels: { msgid: m.id, job: m.fromJob }, value: 1, summary: `${m.id}: ${m.text}`,
     })),
   },
   {
-    name: 'IBMiJobInMSGW', severity: 'warning', forMs: 5 * MIN,
+    name: 'IBMiJobInMSGW', severity: 'warning', forMs: 5 * MIN, needs: 'jobs',
     expr: 'ibmi_job_msgw > 0',
     match: ({ s }) => s.jobs.filter((j) => j.status === 'MSGW').map((j) => ({
       id: jobId(j), labels: { job: jobId(j), subsystem: j.subsystem || 'none' }, value: 1,
@@ -45,7 +45,7 @@ export const RULES = [
     match: ({ s }) => one(s.status.aspUsedPct > 90, { value: s.status.aspUsedPct, summary: `System ASP is ${s.status.aspUsedPct.toFixed(1)}% full.` }),
   },
   {
-    name: 'IBMiDiskUnitFull', severity: 'warning', forMs: 15 * MIN,
+    name: 'IBMiDiskUnitFull', severity: 'warning', forMs: 15 * MIN, needs: 'disks',
     expr: 'ibmi_disk_used_percent > 85',
     match: ({ s }) => s.disks.filter((d) => d.pctUsed > 85).map((d) => ({
       id: `${d.asp}/${d.unit}`, labels: { asp: String(d.asp), unit: String(d.unit), resource: d.resource }, value: d.pctUsed,
@@ -53,7 +53,7 @@ export const RULES = [
     })),
   },
   {
-    name: 'IBMiDiskUnitBusy', severity: 'warning', forMs: 15 * MIN,
+    name: 'IBMiDiskUnitBusy', severity: 'warning', forMs: 15 * MIN, needs: 'disks',
     expr: 'ibmi_disk_busy_percent > 60',
     match: ({ s }) => s.disks.filter((d) => d.busyPct > 60).map((d) => ({
       id: `${d.asp}/${d.unit}`, labels: { asp: String(d.asp), unit: String(d.unit), resource: d.resource }, value: d.busyPct,
@@ -61,7 +61,7 @@ export const RULES = [
     })),
   },
   {
-    name: 'IBMiJobQueueHeld', severity: 'warning', forMs: 15 * MIN,
+    name: 'IBMiJobQueueHeld', severity: 'warning', forMs: 15 * MIN, needs: 'jobQueues',
     expr: 'ibmi_job_queue_held == 1 and ibmi_job_queue_waiting > 0',
     match: ({ s }) => s.jobQueues.filter((q) => q.status === 'HELD' && q.waiting > 0).map((q) => ({
       id: `${q.library}/${q.name}`, labels: { queue: `${q.library}/${q.name}` }, value: q.waiting,
@@ -69,7 +69,7 @@ export const RULES = [
     })),
   },
   {
-    name: 'IBMiSubsystemDown', severity: 'critical', forMs: 2 * MIN,
+    name: 'IBMiSubsystemDown', severity: 'critical', forMs: 2 * MIN, needs: 'subsystems',
     // A name can exist in several libraries (QINMEDIA keeps inactive copies from the install media),
     // so a subsystem is down only when no description of that name is active.
     expr: `max without (library) (ibmi_subsystem_active{subsystem=~"${CRITICAL_SUBSYSTEMS.join('|')}"}) == 0`,
@@ -84,14 +84,14 @@ export const RULES = [
 
 // Short runbooks shown when an alert is opened. The README has the long versions.
 export const RUNBOOKS = {
-  IBMiDown: ['Check that the IBM i is up and reachable from the Lookout for i host (ping, port 8471).', 'Check the monitor user profile is enabled and its password has not expired.', 'Read the Lookout for i log for the ODBC error text.'],
+  IBMiDown: ['Check that the IBM i is up and reachable from the Lookout for i host (ping; ports 449, 8476 and 8471, or 9476 and 9471 with TLS).', 'Check that the host servers are running (STRHOSTSVR *ALL, and subsystem QUSRWRK for the database jobs).', 'Check the monitor user profile is enabled and its password has not expired.', 'Read the Lookout for i log for the ODBC error text.'],
   IBMiInquiryWaiting: ['Open the message with WRKMSG QSYSOPR, or in Navigator for i.', 'Read the second-level help (F1) before you answer.', 'If the reply is routine, consider a reply list entry (WRKRPYLE).'],
   IBMiJobInMSGW: ['Find the job with WRKACTJOB and press 7 to see the message.', 'Answer the message, or end the job if it cannot recover.', 'Fix the cause in the program so the next run does not stop.'],
   IBMiHighCPU: ['Sort Active jobs by CPU and find the jobs at the top.', 'Check whether a batch window or a runaway query explains it.', 'Lower the job priority (CHGJOB RUNPTY) or hold the job if it is hurting users.'],
-  IBMiASPWarning: ['Look at Trends to see how fast the ASP is filling.', 'Clean up with GO CLEANUP, old spooled files, journal receivers and save files.', 'Plan more disk if growth is steady.'],
-  IBMiASPCritical: ['Act now: at 100% the system stops.', 'Delete or save off the largest unneeded objects (RTVDSKINF, PRTDSKINF).', 'Detach and delete old journal receivers.'],
-  IBMiDiskUnitFull: ['Check whether the ASP is unbalanced (STRASPBAL).', 'Plan to add or replace units in that ASP.'],
-  IBMiDiskUnitBusy: ['Find the jobs doing the most disk I/O in Active jobs.', 'Check for missing indexes behind heavy SQL.'],
-  IBMiJobQueueHeld: ['Check why the queue was held (DSPLOG, ask the team).', 'Release it with RLSJOBQ when it is safe.'],
-  IBMiSubsystemDown: ['Start it with STRSBS.', 'Check QSYSOPR and QHST for the reason it ended.'],
+  IBMiASPWarning: ['Look at Storage and capacity to see how fast the ASP is filling.', 'Clean up old spooled files, save files, detached journal receivers and logs (GO CLEANUP sets the automatic cleanup).', 'Plan more disk if growth is steady.'],
+  IBMiASPCritical: ['Act now. Below the QSTGLOWLMT free-space limit the system takes the QSTGLOWACN action, and a full system ASP stops the system.', 'Find the largest objects (RTVDSKINF, then PRTDSKINF) and save off or delete what is not needed.', 'Save, then delete, journal receivers that are detached and no longer needed (WRKJRNRCV).'],
+  IBMiDiskUnitFull: ['Compare the units in that ASP with WRKDSKSTS. If one is much fuller than the rest, balance them (STRASPBAL TYPE(*CAPACITY)).', 'If they are all full, plan to add units to that ASP.'],
+  IBMiDiskUnitBusy: ['Find the jobs doing the most disk I/O in Active jobs (or WRKSYSACT).', 'Check for missing indexes behind heavy SQL (the Index Advisor in Navigator for i).'],
+  IBMiJobQueueHeld: ['Ask the team why the queue was held: it is often held on purpose for a backup or a change window.', 'Release it with RLSJOBQ when it is safe.'],
+  IBMiSubsystemDown: ['Check QSYSOPR and the history log (DSPLOG) for the reason it ended.', 'Start it with STRSBS SBSD(library/name).'],
 };
