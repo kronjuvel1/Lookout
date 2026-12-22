@@ -13,7 +13,7 @@
 
 ### Code structure
 
-Code structure. No change to what the dashboard, the API or the metrics do.
+No change to what the dashboard, the API or the metrics do.
 
 ### Smaller files
 - The dashboard's `app.js` (almost 2,000 lines) is split into one file per sidebar section under `public/js/dashboard/views/`, with the sidebar, shared pieces, incident cards and page state beside them. `app.js` keeps data loading, routing and redraws (about 300 lines). Every page was rendered before and after the move with a fixed clock and fixed random numbers, at desktop and phone sizes, and the HTML is identical.
