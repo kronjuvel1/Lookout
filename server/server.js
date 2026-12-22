@@ -72,10 +72,16 @@ const history = createHistoryStore({ file: config.live ? config.historyFile : nu
 const engine = createEngine({ source: live ? live.source : demo.source, version, historyMs: HISTORY_MS, onRecord: history.add });
 if (demo) engine.seed(demo.backfill());
 else engine.restore(history.load());
-const reports = createReports({ engine, live: config.live, prometheusUrl: config.prometheusUrl, version, log });
+// Reports read the alert history and what is firing now; the store is created just below.
+const reports = createReports({ engine, live: config.live, prometheusUrl: config.prometheusUrl, version, log, environment: config.environment, alertHistory: () => ({ firing: firingNow() }) });
 const incidents = createIncidentStore({ file: config.incidentsFile, log });
+// Firing alerts as the dashboard shows them: Alertmanager's when it answers, else the built-in rules'.
+function firingNow() {
+  const am = alertmanager.state();
+  return am.configured && am.ok ? am.alerts : engine.state().alerts.firing;
+}
 const audit = createAuditLog({ file: config.auditFile, log });
-audit.record({ action: 'server.start', detail: `Lookout for i ${version} started` });
+audit.record({ action: 'server.start', detail: `Version ${version}, build ${build}` });
 const schedules = createScheduleStore({ file: config.schedulesFile, log });
 const alertmanager = createAlertmanager({ url: config.alertmanagerUrl, log });
 const notifier = createNotifier({ settings: readNotifyConfig(process.env), alertmanagerUrl: config.alertmanagerUrl, systemName: () => engine.state().latest?.system?.name || config.ibmiHost || 'IBM i', log });
@@ -105,8 +111,13 @@ async function cycle() {
   } catch (e) {
     log.error('collection failed', { error: e.message, ms: Math.round(performance.now() - t0) });
   }
-  app.collected(); // open dashboards fetch the new reading now instead of polling for it
   await alertmanager.poll();
+  // Keep the alert history: what fired, and when it started and ended (server/incidents.js).
+  // From Alertmanager when it is set up, unless it could not be read this time; else the built-in rules.
+  const am = alertmanager.state();
+  if (!am.configured) incidents.observe(engine.state().alerts.firing);
+  else if (am.ok) incidents.observe(am.alerts);
+  app.collected(); // open dashboards fetch the new reading now instead of polling for it
   await notifier.refresh();
   await runSchedules();
   if (!stopping) timer = setTimeout(cycle, config.intervalMs);

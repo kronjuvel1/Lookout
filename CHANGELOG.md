@@ -10,6 +10,24 @@
 - **Optional outside check** for when the server itself stops: `scripts/watch-lookout.sh` runs from cron on another machine and emails through the same mail server, or `HEARTBEAT_URL` sends an always-firing `Watchdog` heartbeat every minute to a service that watches for it. Both are off until set.
 - **Fix:** alerts about an IBM i job (inquiry waiting, job in MSGW) named the job "lookout", Prometheus's own scrape job. Prometheus renames the IBM i label to `exported_job`; the rules and the dashboard now use it.
 
+## 2.2.0 (2026-12-22)
+
+### Alert history that keeps itself
+- **The server records every alert by itself**: when it started firing and when it ended, from Alertmanager when it is set up (else from Lookout for i's own rules). Before, an alert that ended was only remembered if a dashboard happened to be open and someone then acknowledged, noted or resolved something, so the office system showed "Resolved 0" after QBATCH and QINTER recovered. The history is kept in `LOOKOUT_INCIDENTS_FILE` beside the incident notes (no new setting), survives restarts (alerts still firing keep their start time), and holds up to 2,000 alerts or 400 days.
+- The Alerts page's **Resolved** tab shows the last day of it, and **Incidents** shows all of it, with the notes made while each alert fired.
+
+### A summary report that only says what was measured
+- **The verdict counts firing alerts.** A report no longer says "System healthy" and "Nothing needs attention" while an alert fires: each firing alert is listed under Needs attention and sets the traffic light.
+- **Incidents come from the alert history**: alerts opened, resolved and still open in the period, with time to acknowledge and to resolve, instead of "0 alert episodes".
+- **The system's real name** (its host name, such as S784C92X) instead of "IBM i", and no "PROD" tag unless one is set.
+- **Backups, HA and PTF levels say "Not measured"**: Lookout for i does not read BRMS, MIMIX or PTF groups yet, and the report showed "Not replicated", "0 of 0" and "0 PTF groups behind" as if it had. On a server the Systems picker is gone: a server watches one IBM i.
+
+### Smaller fixes
+- **No more made-up labels.** Prometheus added `partition="PROD01"` and `environment="production"` to every series and alert, whatever the system. Every `ibmi_*` series already names its IBM i (`system`); a new optional `LOOKOUT_ENVIRONMENT` (PROD, TEST, DEV, DR...) adds an `environment` label and shows the tag in the dashboard.
+- **Severe operator message** alerts open Operator messages, not Collector health.
+- **The audit log reads as words**: "Signed in", "Sign-in refused" with "Wrong user name or password", "Lookout for i started: Version 2.2.0, build ..." instead of `auth.login_failed` and "status 401". Searching still finds the recorded names.
+- **The version number changes with releases.** Every release so far said 2.1.0. This one is 2.2.0, the Helm chart's `appVersion` follows it, and a test fails if `package.json`, the chart and the newest version heading here disagree.
+
 ### Updates take effect everywhere
 - **`scripts/update-office.sh`** updates the office deployment: it pulls, rebuilds Lookout for i, and restarts Caddy, Prometheus, Alertmanager or Grafana when their configuration under `ops/` changed (`--all` restarts them anyway). Before, `git pull` and `docker compose up -d` left Prometheus on the old alert rules, so fixed alerts kept firing and new ones never appeared. The Ansible role already restarts the whole stack on a new version; its handler now says why that matters.
 - **Open dashboards pick up a new version by themselves.** Every snapshot carries a fingerprint of the dashboard's files; when it changes after an upgrade, the page reloads. If someone is typing in a search, note or form, it waits, says a new version is installed, and offers to reload.

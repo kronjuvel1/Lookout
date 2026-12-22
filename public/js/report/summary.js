@@ -84,8 +84,10 @@ function alertCounts(samples) {
  * A partition's traffic light: the worst thing true of it. daysToWarn is the unrounded forecast
  * (Infinity or null when the ASP is not heading for the warning line).
  */
-export function systemStatus({ cpuLevel, aspLevel, daysToWarn, avail = null, ha = null, bkp = null }) {
+export function systemStatus({ cpuLevel, aspLevel, daysToWarn, avail = null, ha = null, bkp = null, firing = [] }) {
   let status = worse(cpuLevel, aspLevel);
+  // An alert firing now is as bad as its severity: a report never calls a system healthy while one fires.
+  for (const a of firing) status = worse(status, a.severity === 'critical' ? 'critical' : 'warning');
   if (avail && !avail.met) status = worse(status, 'critical');
   if (ha?.enabled && ha.health === 'Attention') status = worse(status, 'warning');
   if (bkp && (bkp.lastStatus === 'Failed' || bkp.missed)) status = worse(status, 'warning');
@@ -97,6 +99,7 @@ export function systemStatus({ cpuLevel, aspLevel, daysToWarn, avail = null, ha 
 export function attentionFor(rows) {
   const attention = [];
   for (const r of rows) {
+    for (const a of r.firing || []) attention.push({ sev: a.severity === 'critical' ? 'critical' : 'warning', system: r.id, what: a.title, detail: a.summary || 'Firing now' });
     if (r.cpu.level === 'critical') attention.push({ sev: 'critical', system: r.id, what: 'CPU sustained over threshold', detail: `${r.cpu.avg}% average, peaked ${r.cpu.peak}%` });
     else if (r.cpu.level === 'warning') attention.push({ sev: 'warning', system: r.id, what: 'CPU running high', detail: `${r.cpu.avg}% average, peaked ${r.cpu.peak}%` });
     if (r.asp.level === 'critical') attention.push({ sev: 'critical', system: r.id, what: 'System ASP critical', detail: `${r.asp.now}% used` });

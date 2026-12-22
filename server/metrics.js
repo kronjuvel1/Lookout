@@ -14,10 +14,10 @@ const TOP_JOBS = 20;
 
 /**
  * @param {any} engine
- * @param {{ system?: string, live?: ReturnType<ReturnType<typeof import('./live.js').createFastLane>['state']> }} [o]
+ * @param {{ system?: string, environment?: string | null, live?: ReturnType<ReturnType<typeof import('./live.js').createFastLane>['state']> }} [o]
  *   live: the fast lane's state. Its readings are not exported: the ibmi_* series stay one per collection.
  */
-export function renderMetrics(engine, { system = 'ibmi', live } = {}) {
+export function renderMetrics(engine, { system = 'ibmi', environment = null, live } = {}) {
   const out = [];
   const family = (name, type, help, samples) => {
     out.push(`# HELP ${name} ${help}`, `# TYPE ${name} ${type}`);
@@ -25,7 +25,8 @@ export function renderMetrics(engine, { system = 'ibmi', live } = {}) {
   };
   const st = engine.state();
   const s = st.latest;
-  const sys = { system: s?.system?.name || system };
+  // Every ibmi_* series names the system it is from (its host name), and its environment when one is set.
+  const sys = { system: s?.system?.name || system, ...(environment ? { environment } : {}) };
 
   family('ibmi_up', 'gauge', 'Whether the last collection from IBM i succeeded (1) or failed (0).', [[sys, st.up ? 1 : 0]]);
 

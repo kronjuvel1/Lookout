@@ -46,7 +46,8 @@ function localBackend(storageKey = 'lookout:incidents') {
 /** Server persistence: the overlay and archive live in a file behind the Lookout for i API. */
 function apiBackend(get, post) {
   return {
-    async load() { const r = await get('api/incidents').catch(() => null); return { overlay: r?.overlay || {}, archive: r?.archive || [] }; },
+    // episodes: the alert history the server keeps by itself (server/incidents.js), read-only here.
+    async load() { const r = await get('api/incidents').catch(() => null); return { overlay: r?.overlay || {}, archive: r?.archive || [], episodes: r?.episodes || [] }; },
     async save(state) {
       const r = await post('api/incidents', state);
       if (!r.ok) throw new Error(r.status === 403 ? 'Read-only access: incident changes need an administrator.' : `The server did not save it (HTTP ${r.status}).`);
@@ -60,6 +61,7 @@ export function createIncidentStore({ backend = 'local', get, post, storageKey, 
   const io = backend === 'api' ? apiBackend(get, post) : localBackend(storageKey);
   let overlay = {};       // key -> { ack, assignee, notes[], resolution, silencedUntil }
   let archive = [];       // resolved incidents we've seen, newest first
+  let episodes = [];      // alerts that ended, as the server recorded them (never saved from here)
   let loaded = false, loadedAt = 0;
 
   const meta = (key) => (overlay[key] ||= { notes: [] });
@@ -71,12 +73,14 @@ export function createIncidentStore({ backend = 'local', get, post, storageKey, 
   async function load(force = false) {
     if (loaded && !(io.shared && (force || now() - loadedAt > 30e3))) return;
     const s = await io.load();
-    overlay = s.overlay || {}; archive = s.archive || []; loaded = true; loadedAt = now();
+    overlay = s.overlay || {}; archive = s.archive || []; episodes = s.episodes || []; loaded = true; loadedAt = now();
   }
 
   // Fold the overlay onto one alert to produce a full incident record.
   function hydrate(base) {
-    const m = overlay[base.key] || {};
+    // An alert that ended is recorded under its own key plus when it started; notes made while it
+    // fired were kept under the alert's key.
+    const m = overlay[base.key] || (base.alertKey && overlay[base.alertKey]) || {};
     const silenced = m.silencedUntil && m.silencedUntil > now();
     let status = 'firing';
     if (m.resolution || !base.live) status = 'resolved';
@@ -99,7 +103,7 @@ export function createIncidentStore({ backend = 'local', get, post, storageKey, 
     const core = {
       key: inc.key, name: inc.name, title: inc.title, severity: inc.severity, summary: inc.summary,
       labels: inc.labels, firstSeen: inc.firstSeen, startedFiring: inc.startedFiring, endsAt: inc.endsAt || now(),
-      kind: inc.kind || 'alert', ...(inc.count ? { count: inc.count } : {}),
+      kind: inc.kind || 'alert', ...(inc.count ? { count: inc.count } : {}), ...(inc.alertKey ? { alertKey: inc.alertKey } : {}),
     };
     archive = [core, ...archive.filter((a) => a.key !== inc.key)].slice(0, ARCHIVE_CAP);
   }
@@ -111,6 +115,7 @@ export function createIncidentStore({ backend = 'local', get, post, storageKey, 
       key: a.key, name: a.name, title: incidentTitle(a.name), severity: a.severity,
       summary: a.summary, labels: a.labels || {}, forMs: a.forMs, expr: a.expr,
       firstSeen: a.since, startedFiring: a.startsAt || null, endsAt: a.endsAt || null, live, kind: 'alert',
+      ...(a.alertKey ? { alertKey: a.alertKey } : {}),
     });
     const firing = (alerts.firing || []).map((a) => base(a, true));
     const resolved = (alerts.resolved || []).map((a) => base(a, false));
@@ -137,7 +142,13 @@ export function createIncidentStore({ backend = 'local', get, post, storageKey, 
     // Current (firing) incidents, then the archive for everything else — firing wins on key.
     const live = firing.map(hydrate);
     const liveKeys = new Set(live.map((i) => i.key));
-    const past = archive.filter((a) => !liveKeys.has(a.key)).map((a) => hydrate({ ...a, live: false }));
+    // The server's alert history covers alerts that ended while no dashboard was open.
+    const seen = new Set([...liveKeys, ...archive.map((a) => a.key)]);
+    const recorded = episodes.filter((e) => !seen.has(e.key)).map((e) => ({
+      key: e.key, alertKey: e.alertKey, name: e.name, title: incidentTitle(e.name), severity: e.severity, summary: e.summary,
+      labels: e.labels || {}, firstSeen: e.startsAt, startedFiring: e.startsAt, endsAt: e.endsAt, kind: 'alert',
+    }));
+    const past = [...archive.filter((a) => !liveKeys.has(a.key)), ...recorded].map((a) => hydrate({ ...a, live: false }));
     return [...live, ...past].sort((a, b) => (b.startedFiring || b.firstSeen) - (a.startedFiring || a.firstSeen));
   }
 
