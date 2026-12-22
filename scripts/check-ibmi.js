@@ -3,6 +3,7 @@
 // Reads IBMI_HOST, IBMI_USER and IBMI_PASSWORD (or IBMI_CONNECTION_STRING) from .env.
 import { QUERIES, OPTIONAL, FALLBACKS } from '../server/queries.js';
 import { connectionStringFrom } from '../server/config.js';
+import { fullError, explainQueryError } from '../server/collector.js';
 
 const env = process.env;
 const cs = connectionStringFrom(env);
@@ -10,7 +11,8 @@ const cs = connectionStringFrom(env);
 const ok = (s) => console.log(`  ✓ ${s}`);
 const bad = (s) => console.log(`  ✗ ${s}`);
 const warn = (s) => console.log(`  ! ${s}`);
-const why = (e) => e.odbcErrors?.[0]?.message || e.message;
+// Every message the driver gave, and what an SQL0666 or authority error means.
+const why = (e) => explainQueryError(fullError(e));
 
 if (!cs) {
   console.log('No IBM i settings found. Copy .env.example to .env and fill in IBMI_HOST, IBMI_USER and IBMI_PASSWORD.');

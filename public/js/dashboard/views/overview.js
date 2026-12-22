@@ -60,7 +60,7 @@ export const views = {
       const bar = (v, tick, lvl) => `<span class="kpi-bar ${lvl}"><i style="width:${Math.max(0, Math.min(100, v)).toFixed(1)}%"></i><span class="kpi-tick" style="left:${tick}%"></span></span>`;
       $('#ov-health').innerHTML = `
         <a class="kpi cpu ${cpuL}" href="#trends">
-          <span class="kpi-label">CPU${cpuL !== 'ok' ? glyph(cpuL, 14) : ''}<span class="kpi-aside">last ${esc(span(hist.length ? hist.at(-1).t - hist[0].t : 0))}</span></span>
+          <span class="kpi-label">CPU${cpuL !== 'ok' ? glyph(cpuL, 14) : ''}${hist.length > 1 ? `<span class="kpi-aside">last ${esc(span(hist.at(-1).t - hist[0].t))}</span>` : ''}</span>
           <span class="kpi-row"><b class="kpi-val">${esc(n1(st.cpuPct))}${st.cpuPct == null ? '' : '<small>%</small>'}</b><span class="kpi-cap">${st.cpuPct == null && !vs.length ? 'measuring the first interval' : `avg ${esc(pct(vs.length ? avg : null))} · peak ${esc(pct(vs.length ? peak : null))}`}</span></span>
           <span class="cpu-trace" role="img" aria-label="CPU over the last 10 minutes: average ${esc(pct(avg))}, peak ${esc(pct(peak))}, alert at ${THRESHOLDS.cpu[1]}%">${sparkline(hist, cpuL === 'ok' ? 'var(--chart-1)' : levelColor(cpuL), { min: 0, max: 100 })}<span class="trace-th" style="top:${thTop.toFixed(1)}%"><span>${THRESHOLDS.cpu[1]}%</span></span></span>
           <span class="kpi-cap">${esc(sys.cpus)} processors · alert at ${THRESHOLDS.cpu[1]}%</span>
