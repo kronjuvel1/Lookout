@@ -13,6 +13,7 @@ import { makeIncidentStore, onIncidentAction } from './dashboard/incident-ui.js'
 import { buildFleet } from './dashboard/shared.js';
 import { NAV, RANGE_LABEL, S, TAB_GROUPS, remember, tabGroup } from './dashboard/state.js';
 import { VIEWS } from './dashboard/views/index.js';
+import { overlay, streaming, syncStream } from './dashboard/live.js';
 import { reportModules } from './dashboard/views/export.js';
 
 let INSPECTOR = null;
@@ -74,7 +75,7 @@ async function demoProvider() {
       s.source = 'demo';
       s.scenario = x.cfg.scenario;
       s.scenarioNote = `Simulated ${x.cfg.env} partition. ${notes[x.cfg.scenario] || ''}`.trim();
-      s.integrations = { prometheus: { lastScrape: null }, alertmanager: { configured: false }, grafana: { url: null }, intervalMs: S.interval, simulated: true };
+      s.integrations = { prometheus: { lastScrape: null }, alertmanager: { configured: false }, grafana: { url: null }, intervalMs: S.interval || 5000, simulated: true };
       return s;
     },
     async history(r) {
@@ -124,14 +125,25 @@ async function ensureSystemPicker() {
   document.documentElement.classList.toggle('has-sys-pick', true);
 }
 
+// How long until this screen asks for a snapshot again. With the live stream open the server says
+// when a collection is new, so polling is only a safety net. "Live" without a stream (the demo, or
+// while the stream reconnects) polls every 5 s.
+const LIVE_SAFETY_MS = 60e3;
+const pollMs = () => (streaming() ? LIVE_SAFETY_MS : S.interval || 5000);
+const STREAM = { onCollected: () => tick(), onReading: () => renderLive() };
+
+let ticking = false, again = false;
 export async function tick() {
+  // A collection can finish while the last fetch is still out: fetch once more after it, never twice at once.
+  if (ticking) { again = true; return; }
+  ticking = true;
   clearTimeout(S.timer);
   try {
     S.provider ??= await makeProvider();
     await ensureSystemPicker();
     S.incStore ??= makeIncidentStore();
     await S.incStore.load();
-    S.data = await S.provider.snapshot();
+    S.data = overlay(await S.provider.snapshot());
     S.fleet = buildFleet();
     S.incidents = S.incStore.sync(S.data);
     S.incById = new Map(S.incidents.map((i) => [i.key, i]));
@@ -141,7 +153,17 @@ export async function tick() {
   }
   await loadHistory();
   render();
-  if (!S.paused) S.timer = setTimeout(tick, S.interval);
+  syncStream(STREAM);
+  ticking = false;
+  if (again) { again = false; return tick(); }
+  if (!S.paused) S.timer = setTimeout(tick, pollMs());
+}
+
+// A fast reading changed the figures: redraw the pages that show them, and the header.
+const LIVE_VIEWS = new Set(['overview', 'health', 'capacity', 'storage']);
+function renderLive() {
+  if (S.paused || !S.data) return;
+  if (LIVE_VIEWS.has(S.view)) render(); else renderChrome(S.data);
 }
 
 export async function loadHistory(force = false) {
@@ -176,7 +198,7 @@ export function render() {
   banner.hidden = !msg && !partial.length && !S.notice;
   banner.classList.toggle('info', !msg && (partial.length > 0 || Boolean(S.notice)));
   // Two different retries: the server tries the IBM i again on its own interval; this screen tries the server again on its refresh.
-  const retry = S.error ? `This screen tries again every ${span(S.interval)}.` : `Lookout for i tries again every ${span(d?.integrations?.intervalMs || S.interval)}.`;
+  const retry = S.error ? `This screen tries again every ${span(pollMs())}.` : `Lookout for i tries again every ${span(d?.integrations?.intervalMs || S.interval)}.`;
   if (msg) banner.innerHTML = `${glyph('critical')}<span>${esc(msg)} ${esc(retry)}</span>`;
   else if (S.notice) banner.innerHTML = `${glyph('warning')}<span>${esc(S.notice)}</span>`;
   else if (partial.length) banner.innerHTML = `${glyph('info')}<span>${esc(partialText(d.health.queryErrors, partial))} <a href="#health">Collector health</a> has the full messages.</span>`;
@@ -301,7 +323,9 @@ function toggleSidebar() {
   window.addEventListener('scroll', () => $('#toolbar').classList.toggle('scrolled', window.scrollY > 40), { passive: true });
   const sel = $('#interval');
   sel.value = String(S.interval);
-  sel.addEventListener('change', () => { S.interval = +sel.value; remember('interval', S.interval); if (!S.paused) tick(); });
+  sel.addEventListener('change', () => { S.interval = +sel.value; remember('refresh', S.interval); syncStream(STREAM); if (!S.paused) tick(); });
+  // A hidden tab closes its stream, so nobody's background tab keeps the IBM i's fast lane running.
+  document.addEventListener('visibilitychange', () => { syncStream(STREAM); if (document.visibilityState === 'visible' && !S.paused) tick(); });
   const pause = $('#pause');
   // The data-source popover opens under its pill (native popover; placed by hand where anchor positioning is missing).
   const pop = $('#source-pop'), pill = $('#source-pill');
@@ -314,7 +338,7 @@ function toggleSidebar() {
   });
   const setPause = () => { pause.innerHTML = icon(S.paused ? 'play' : 'pause', 16); pause.setAttribute('aria-pressed', String(S.paused)); pause.setAttribute('aria-label', S.paused ? 'Resume updates' : 'Pause updates'); pause.title = `${pause.getAttribute('aria-label')} (P)`; $('#toolbar').classList.toggle('is-paused', S.paused); };
   setPause();
-  pause.addEventListener('click', () => { S.paused = !S.paused; setPause(); if (S.paused) { clearTimeout(S.timer); render(); } else tick(); });
+  pause.addEventListener('click', () => { S.paused = !S.paused; setPause(); syncStream(STREAM); if (S.paused) { clearTimeout(S.timer); render(); } else tick(); });
   // P pauses and resumes, like a media player; it never fires while typing.
   document.addEventListener('keydown', (e) => { if ((e.key === 'p' || e.key === 'P') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.closest?.('input, textarea, select, [contenteditable], dialog')) pause.click(); });
   INSPECTOR = createInspector(() => S.data);

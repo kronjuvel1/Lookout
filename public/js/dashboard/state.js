@@ -7,7 +7,8 @@ const recall = (k, d) => { try { const v = store?.getItem(`lookout:${k}`); retur
 
 export const S = {
   view: 'overview', mounted: null, data: null, provider: null, error: null,
-  paused: false, interval: recall('interval', 5000), timer: null,
+  // interval: how often this screen updates, in ms; 0 is "Live" (the server pushes readings, dashboard/live.js).
+  paused: false, interval: recall('refresh', 0), timer: null, streamUp: false, lane: null,
   range: recall('range', '6h'), hoverSync: recall('hover-sync', 'one'), history: null, historyKey: '', historyAt: 0,
   alertTab: 'firing', openAlerts: new Set(),
   incStore: null, incidents: [], incById: new Map(), openIncidents: new Set(), incFilter: { status: 'all', sev: 'all', q: '', when: 'all', sort: 'recent' },

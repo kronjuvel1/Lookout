@@ -1,5 +1,7 @@
 // Lookout for i server.
 // - Collects from IBM i on a fixed interval, whether or not anyone is watching.
+// - While a dashboard is open, also reads the light figures (CPU, jobs, ASP) about every second
+//   and pushes them to it (live.js).
 // - Serves the dashboard, a JSON API, Prometheus metrics and Kubernetes-style health probes.
 // No framework. The only optional dependency is the `odbc` package (live mode).
 //
@@ -7,6 +9,7 @@
 //   config.js        settings from the environment
 //   access.js        sign-in and roles
 //   collector.js     the live IBM i data source (ODBC)
+//   live.js          the fast lane: light readings pushed to open dashboards
 //   alertmanager.js  the optional Alertmanager client
 //   routes.js        the request handler; http.js has its building blocks
 import { createServer } from 'node:http';
@@ -19,6 +22,7 @@ import { log } from './log.js';
 import { readConfig } from './config.js';
 import { createAccess, AccessError } from './access.js';
 import { createLiveSource } from './collector.js';
+import { createFastLane, createLiveReader, demoReader } from './live.js';
 import { createAlertmanager } from './alertmanager.js';
 import { createHandler } from './routes.js';
 import { createReports } from './report.js';
@@ -42,10 +46,10 @@ try { access = createAccess(config, log); } catch (e) {
 }
 
 // ---------- data source ----------
-let live = null, demo = null;
+let live = null, demo = null, liveOdbc = null;
 if (config.live) {
   let odbc;
-  try { odbc = (await import('odbc')).default; } catch {
+  try { odbc = liveOdbc = (await import('odbc')).default; } catch {
     log.error('odbc package missing', { hint: 'Run npm install odbc and install the IBM i Access ODBC driver.' });
     process.exit(1);
   }
@@ -53,6 +57,9 @@ if (config.live) {
 } else {
   demo = createDemo();
 }
+// The fast lane reads on a connection of its own, so its baseline is apart from the collection's.
+const reader = live ? createLiveReader({ odbc: liveOdbc, connectionString: config.connectionString, queryTimeoutMs: config.queryTimeoutMs, log }) : demoReader(demo);
+const lane = createFastLane({ read: reader.read, close: reader.close, intervalMs: config.liveIntervalMs, log });
 
 // History survives a restart: from LOOKOUT_HISTORY_FILE when it is set, and from Prometheus for
 // any time before that file's first reading. The demo makes up its own history instead.
@@ -67,7 +74,7 @@ const audit = createAuditLog({ file: config.auditFile, log });
 audit.record({ action: 'server.start', detail: `Lookout for i ${version} started` });
 const schedules = createScheduleStore({ file: config.schedulesFile, log });
 const alertmanager = createAlertmanager({ url: config.alertmanagerUrl, log });
-const app = createHandler({ config, root: ROOT, version, access, engine, reports, incidents, audit, schedules, alertmanager, log });
+const app = createHandler({ config, root: ROOT, version, access, engine, reports, incidents, audit, schedules, alertmanager, lane, log });
 
 // Generate any due scheduled reports. Cheap to scan each cycle; isDue gates by cadence so a
 // report is produced only when it comes due. Writing to disk needs LOOKOUT_REPORT_DIR; email or
@@ -93,6 +100,7 @@ async function cycle() {
   } catch (e) {
     log.error('collection failed', { error: e.message, ms: Math.round(performance.now() - t0) });
   }
+  app.collected(); // open dashboards fetch the new reading now instead of polling for it
   await alertmanager.poll();
   await runSchedules();
   if (!stopping) timer = setTimeout(cycle, config.intervalMs);
@@ -123,7 +131,7 @@ async function backfillFromPrometheus() {
 server.listen(config.port, config.host, () => {
   log.info('lookout started', {
     version, url: `http://${config.host}:${config.port}`, signIn: access.auth ? 'on' : 'off', mode: config.live ? 'live' : 'demo',
-    host: config.live ? config.ibmiHost || 'connection string' : null, intervalMs: config.intervalMs, alertmanager: config.alertmanagerUrl, reports: reports.source(),
+    host: config.live ? config.ibmiHost || 'connection string' : null, intervalMs: config.intervalMs, liveIntervalMs: lane.enabled ? lane.state().intervalMs : 0, alertmanager: config.alertmanagerUrl, reports: reports.source(),
   });
   cycle();
   if (config.live && config.prometheusUrl) backfillFromPrometheus();
@@ -137,7 +145,8 @@ for (const sig of ['SIGTERM', 'SIGINT']) {
     log.info('shutting down', { signal: sig });
     clearTimeout(timer);
     server.close();
-    await live?.close();
+    app.closeStreams();
+    await Promise.all([live?.close(), lane.shutdown()]);
     setTimeout(() => process.exit(0), 200).unref();
   });
 }

@@ -17,6 +17,7 @@ export const views = {
         <section class="card s4"><div class="card-head"><h2>Query time</h2><p>Last collection</p></div><div id="hl-q"></div></section>
         <section class="card s4"><div class="card-head"><h2>Service</h2></div><ul class="list kv" id="hl-svc"></ul></section>
         <section class="card s4"><div class="card-head"><h2>Integrations</h2></div><ul class="list" id="hl-int"></ul></section>
+        <section class="card s12" id="hl-live-card" hidden><div class="card-head"><h2>Live readings</h2><p>CPU, jobs and the system ASP, read about every second while a dashboard is open</p></div><ul class="list kv" id="hl-live"></ul></section>
         <section class="card s12"><div class="card-head"><h2>Endpoints</h2><p>For Prometheus, load balancers and Kubernetes probes</p></div><ul class="list" id="hl-ep"></ul></section>
       </div>`;
       S.charts.coll = lineChart($('#hl-chart'), { series: [], yFmt: (v) => ms(v), thresholds: [{ v: 2000, label: '2 s objective', color: 'var(--orange)' }], nowLabel: true, xFmt: (t) => (S.range === '1h' ? hm(t) : new Date(t).toLocaleTimeString([], { hour: 'numeric' })) });
@@ -55,10 +56,11 @@ export const views = {
         ? `<li>${glyph(qe[k] ? 'warning' : 'info')}<div class="grow"><p class="title mono">${esc(k)}</p><p class="sub">${esc(qe[k] || qf[k])}</p></div><span class="end">${esc(ms(v))}</span></li>`
         : `<li><span class="mono" style="width:92px">${esc(k)}</span><div class="grow">${meter((v / qmax) * 100)}</div><span class="end">${esc(ms(v))}</span></li>`)).join('')}</ul>` : empty('info', 'No timings yet', 'Timings appear after the first collection.');
       const it = d.integrations || {};
+      liveCard(S.lane || it.live);
       $('#hl-svc').innerHTML = [
         ['Version', h.version], ['Mode', d.source === 'live' ? 'Live IBM i' : 'Demo data'],
         ['Started', dayTime(h.startedAt)], ['Uptime', span(Date.now() - h.startedAt)],
-        ['Collects every', span(it.intervalMs || S.interval)],
+        ['Collects every', span(it.intervalMs || S.interval || 5000)],
         ['Last collection', h.lastSuccess ? ago(h.lastSuccess) : 'Not yet'],
         ['Last error', h.lastError ? `${ago(h.lastError.t)}: ${h.lastError.message}` : 'None'],
       ].map(([k, v]) => `<li><span>${esc(k)}</span><span>${esc(v)}</span></li>`).join('');
@@ -71,10 +73,27 @@ export const views = {
         ['Grafana', it.grafana?.url ? 'Dashboards for 30 days of history.' : 'Set GRAFANA_URL to link the Lookout for i dashboard.', it.grafana?.url ? 'ok' : 'pending', it.grafana?.url ? 'Linked' : 'Off'],
       ];
       $('#hl-int').innerHTML = rows.map(([n, text, st, word], i) => `<li><div class="grow"><p class="title">${i === 2 && it.grafana?.url ? `<a href="${esc(it.grafana.url)}" target="_blank" rel="noopener">${n} ${icon('external', 14)}</a>` : n}</p><p class="sub">${esc(text)}</p></div>${badge(st, word)}</li>`).join('');
-      const eps = [['/metrics', 'Prometheus metrics: IBM i and Lookout for i itself'], ['/healthz', 'Liveness: the process is up'], ['/readyz', 'Readiness: the last collection is recent'], ['/api/snapshot', 'Everything on this dashboard, as JSON'], ['/api/history?range=24h', 'Bucketed history for charts']];
+      const eps = [['/metrics', 'Prometheus metrics: IBM i and Lookout for i itself'], ['/healthz', 'Liveness: the process is up'], ['/readyz', 'Readiness: the last collection is recent'], ['/api/snapshot', 'Everything on this dashboard, as JSON'], ['/api/live', 'Live stream for open dashboards (server-sent events)'], ['/api/history?range=24h', 'Bucketed history for charts']];
       $('#hl-ep').innerHTML = demo
         ? `<li><div class="grow"><p class="title">Not available in the demo</p><p class="sub">These endpoints are served by the Lookout for i server. Run it with npm start or Docker Compose.</p></div></li>`
         : eps.map(([p, t]) => `<li><div class="grow"><p class="title mono">${esc(p)}</p><p class="sub">${esc(t)}</p></div><button class="copy" type="button" data-copy="${esc(p.slice(1))}">${icon('copy', 14)}<span>Copy</span></button></li>`).join('');
     },
   },
 };
+
+// The fast lane (server/live.js): whether it runs, how often, and what it costs the IBM i, as measured.
+function liveCard(lane) {
+  $('#hl-live-card').hidden = !lane;
+  if (!lane) return;
+  const share = (x) => `${(x * 100).toLocaleString(undefined, { maximumFractionDigits: x < 0.001 ? 3 : 2 })}%`;
+  const rows = !lane.enabled ? [['Status', 'Off. Set LIVE_INTERVAL_MS (at least 1000) to turn them on.']] : [
+    ['Status', lane.running ? `Running for ${n0(lane.viewers)} open ${lane.viewers === 1 ? 'dashboard' : 'dashboards'}` : 'Paused: no dashboard has the live stream open, so the IBM i is not read for it'],
+    ['Every', lane.everyMs ? `${span(lane.everyMs)}${lane.slowed ? `, slowed from ${span(lane.intervalMs)} to keep its load low` : ''}` : span(lane.intervalMs)],
+    ['Query time', lane.avgMs != null ? `${ms(lane.avgMs)} on average, last ${ms(lane.lastMs)}` : 'No readings yet'],
+    ['Database job busy', lane.busyShare != null ? `${share(lane.busyShare)} of the time (at most 10%)` : 'No readings yet'],
+    ['IBM i CPU used', lane.cost ? `${ms(lane.cost.cpuMs)} in the last ${span(lane.cost.overMs)}: ${share(lane.cost.partitionShare)} of the partition, measured on the IBM i` : 'Measured every 30 s while it runs'],
+    ['Readings', `${n0(lane.reads)} since the server started${lane.errors ? `, ${n0(lane.errors)} failed` : ''}`],
+    ...(lane.lastError ? [['Last error', `${ago(lane.lastError.t)}: ${lane.lastError.message}`]] : []),
+  ];
+  $('#hl-live').innerHTML = rows.map(([k, v]) => `<li><span>${esc(k)}</span><span>${esc(v)}</span></li>`).join('');
+}

@@ -80,25 +80,44 @@ $('#nav').addEventListener('click', (e) => {
   renderNav(S.data); // in place: the fold animates and focus stays on the heading
 });
 
-// The menu only changes how often this screen asks the Lookout server for its latest reading.
-// On a live IBM i the server reads the system every COLLECT_INTERVAL_MS (15 s by default), so a
-// faster screen refresh would mostly show the same reading again: those choices are hidden there.
-// The browser demo simulates a new reading on every refresh, so it keeps every choice.
+// The menu says how this screen updates. "Live" (a Lookout server only) opens the live stream: the
+// page fetches each collection as soon as the server has it, and the light figures (CPU, jobs, ASP)
+// arrive about every second in between. The timed choices ask the server on a timer instead; on a
+// live IBM i the server reads the system every COLLECT_INTERVAL_MS, so faster choices than that would
+// mostly show the same reading again and are hidden. The browser demo simulates a new reading on
+// every refresh, so it keeps every timed choice, but has no live stream.
 function syncRefreshChoices(d) {
   const sel = $('#interval');
   const floor = d.source === 'live' ? d.integrations?.intervalMs || 15000 : 0;
-  if (sel.dataset.floor === String(floor)) return;
-  sel.dataset.floor = String(floor);
+  const canStream = S.provider?.kind === 'live' && d.integrations?.live !== undefined;
+  const key = `${floor}|${canStream}`;
+  if (sel.dataset.floor === key) return;
+  sel.dataset.floor = key;
   sel.querySelector('option[data-server]')?.remove();
   if (floor && ![...sel.options].some((o) => +o.value === floor)) {
     const o = new Option(`Every ${span(floor)}`, String(floor));
     o.dataset.server = '1';
     sel.add(o, [...sel.options].find((x) => +x.value > floor) || null);
   }
-  for (const o of sel.options) o.hidden = o.disabled = +o.value < floor;
-  if (S.interval < floor) { S.interval = floor; clearTimeout(S.timer); if (!S.paused) S.timer = setTimeout(tick, S.interval); }
+  for (const o of sel.options) o.hidden = o.disabled = +o.value === 0 ? !canStream : +o.value < floor;
+  const ok = (v) => (v === 0 ? canStream : v >= floor);
+  if (!ok(S.interval)) {
+    S.interval = canStream ? 0 : Math.max(floor, 5000);
+    clearTimeout(S.timer); if (!S.paused) S.timer = setTimeout(tick, S.interval || 5000);
+  }
   sel.value = String(S.interval);
-  sel.title = floor ? `How often this screen updates. The Lookout server reads the IBM i every ${span(floor)}.` : 'How often this screen updates. Demo data is simulated on every update.';
+  sel.title = canStream ? 'How this screen updates. Live: each collection as soon as the server has it, and CPU, jobs and ASP about every second.'
+    : floor ? `How often this screen updates. The Lookout server reads the IBM i every ${span(floor)}.` : 'How often this screen updates. Demo data is simulated on every update.';
+}
+
+/** The header's words for how the figures on screen are kept up to date. */
+function sourceText(d) {
+  const every = span(d.integrations?.intervalMs || 15000);
+  const lane = S.lane || d.integrations?.live;
+  if (S.interval !== 0) return `The Lookout server reads the IBM i every ${every}. This screen asks it for the latest reading every ${span(S.interval)}.`;
+  if (!S.streamUp) return `The Lookout server reads the IBM i every ${every}. Connecting to its live stream; until then this screen asks every 5 s.`;
+  if (!lane?.enabled) return `The Lookout server reads the IBM i every ${every} and sends each reading here as soon as it has it. Faster live readings are turned off (LIVE_INTERVAL_MS=0).`;
+  return `The Lookout server reads everything every ${every} and sends it here as soon as it has it. While this page is open it also reads CPU, jobs and the system ASP about every ${span(lane.everyMs || lane.intervalMs)}${lane.slowed ? ' (slowed down to keep its load low)' : ''}. Alerts, history and Prometheus use the full readings.`;
 }
 
 export function renderChrome(d) {
@@ -106,7 +125,7 @@ export function renderChrome(d) {
   syncRefreshChoices(d);
   $('#brand-sys').textContent = `${d.system.name}, ${d.system.release}`;
   const [dot, label, text] = S.error || d.stale ? ['down', 'Offline', `Connection lost. Showing data from ${clock(d.timestamp)}.`]
-    : d.source === 'live' ? ['live', 'Live', `The Lookout server reads the IBM i every ${span(d.integrations?.intervalMs || 15000)}. This screen asks it for the latest reading every ${span(S.interval)}.`]
+    : d.source === 'live' ? ['live', 'Live', sourceText(d)]
       : d.integrations?.simulated ? ['demo', 'Demo', d.scenarioNote || 'Simulated in your browser. Run Lookout for i with your IBM i details for live data.']
         : ['demo', 'Demo', 'The Lookout for i server has no IBM i details yet. Add them to .env to see live data.'];
   const pill = $('#source-pill');
@@ -116,7 +135,9 @@ export function renderChrome(d) {
   pill.title = text;
   $('#source-pop').innerHTML = `<p class="pop-title"><span class="dot ${dot}"></span>${esc(label === 'Demo' ? 'Demo data' : label)}</p><p>${esc(text)}</p>`;
   // d.timestamp is when the reading was taken, which on a live system is the IBM i read, not the screen refresh.
-  $('#updated').textContent = S.paused ? `Paused at ${clock(d.timestamp)}` : d.source === 'live' ? `Read at ${clock(d.timestamp)}` : `Updated ${clock(d.timestamp)}`;
+  // Once a second would be too often for a screen reader to announce.
+  $('#updated').setAttribute('aria-live', S.streamUp && !S.paused ? 'off' : 'polite');
+  $('#updated').textContent = S.paused ? `Paused at ${clock(d.timestamp)}` : d.source === 'live' ? `Read at ${clock(d.liveAt || d.timestamp)}` : `Updated ${clock(d.liveAt || d.timestamp)}`;
   $('#crumb-sys').textContent = d.system.name;
   // Which environment this partition is in, on every page. Only shown when it is known: the demo fleet and
   // multi-system setups say it; a single live system with no environment configured shows none.
