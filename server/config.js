@@ -48,6 +48,8 @@ export function readConfig(env) {
     incidentsFile: env.LOOKOUT_INCIDENTS_FILE || null,
     auditFile: env.LOOKOUT_AUDIT_FILE || null,
     schedulesFile: env.LOOKOUT_SCHEDULES_FILE || null,
+    // The last 24 hours of readings, so trends survive a restart. Unset keeps them in memory only.
+    historyFile: env.LOOKOUT_HISTORY_FILE || null,
     reportDir: env.LOOKOUT_REPORT_DIR || null,
   };
 }

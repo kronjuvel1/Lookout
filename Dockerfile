@@ -36,6 +36,10 @@ COPY server ./server
 COPY public ./public
 COPY scripts ./scripts
 
+# /data is where the compose files mount a volume for history, incidents, audit and schedules.
+# Owned by node so a new named volume starts out writable by the server.
+RUN mkdir -p /data && chown node:node /data
+
 ENV BIND=0.0.0.0 PORT=8080
 EXPOSE 8080
 USER node

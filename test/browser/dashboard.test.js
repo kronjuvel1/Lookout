@@ -157,3 +157,33 @@ describe('controls', () => {
     } finally { await close(); }
   });
 });
+
+// A live IBM i, as the browser sees it: the real server's demo snapshot marked live, read every 30 s.
+describe('live header', () => {
+  let site;
+  before(async () => { site = await startServer(); });
+  after(() => site.stop());
+
+  test('the Live badge keeps a round dot, and the refresh menu starts at the collection interval', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await ctx.newPage();
+    try {
+      await page.route('**/api/snapshot', async (r) => {
+        const res = await r.fetch(); const j = await res.json();
+        j.source = 'live'; j.integrations = { ...j.integrations, intervalMs: 30000, simulated: false };
+        await r.fulfill({ response: res, json: j });
+      });
+      await page.goto(`${site.base}/app#trends`);
+      await page.waitForSelector('#source-pill .dot');
+      const pill = await page.$eval('#source-pill', (e) => {
+        const d = /** @type {HTMLElement} */ (e.querySelector('.dot')).getBoundingClientRect();
+        return { text: e.textContent, w: d.width, h: d.height, pad: getComputedStyle(e).paddingLeft };
+      });
+      assert.equal(pill.text, 'Live');
+      assert.deepEqual([pill.w, pill.h], [8, 8], 'the dot is a dot, not a bar');
+      assert.equal(pill.pad, '8px');
+      const shown = await page.$$eval('#interval option', (os) => os.filter((o) => !o.hidden).map((o) => o.textContent));
+      assert.deepEqual(shown, ['Every 30 s', 'Every 1 min']);
+    } finally { await ctx.close(); }
+  });
+});

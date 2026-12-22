@@ -180,5 +180,8 @@ export function createReports({ engine, live, prometheusUrl, version, log, fetch
     }
   }
 
-  return { handle, summaryHandle, digest, render, samples, source: () => (!live ? 'demo' : prom ? 'prometheus' : 'memory') };
+  /** Readings from Prometheus to fill the engine's history after a restart, or [] without Prometheus. */
+  const recent = (from, to, stepMs) => (live && prom ? fromPrometheus(from, to, stepMs) : Promise.resolve([]));
+
+  return { handle, summaryHandle, digest, render, samples, recent, source: () => (!live ? 'demo' : prom ? 'prometheus' : 'memory') };
 }
