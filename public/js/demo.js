@@ -2,6 +2,7 @@
 // Produces snapshots in exactly the same shape as a live IBM i collection, plus a day of
 // back-filled history, so Lookout for i works on static hosting with no IBM i attached.
 // The server uses it too when no IBM i is configured.
+import { ALERT_LIMITS } from './thresholds.js';
 
 const rand = (min, max) => min + Math.random() * (max - min);
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -273,9 +274,9 @@ export function createDemo(scenarioKey = 'incident', system = null) {
     const resolved = [];
     let hiStart = null;
     for (const p of points) {
-      if (p.cpu > 85) hiStart ??= p.t;
+      if (p.cpu > ALERT_LIMITS.cpuPct) hiStart ??= p.t;
       else if (hiStart) {
-        if (p.t - hiStart >= 10 * MIN) resolved.push({ key: `IBMiHighCPU|${hiStart}`, name: 'IBMiHighCPU', severity: 'warning', labels: {}, summary: 'CPU stayed above 85% during the nightly batch window.', since: hiStart, startsAt: hiStart + 10 * MIN, endsAt: p.t, state: 'resolved' });
+        if (p.t - hiStart >= 10 * MIN) resolved.push({ key: `IBMiHighCPU|${hiStart}`, name: 'IBMiHighCPU', severity: 'warning', labels: {}, summary: `CPU stayed above ${ALERT_LIMITS.cpuPct}% during the nightly batch window.`, since: hiStart, startsAt: hiStart + 10 * MIN, endsAt: p.t, state: 'resolved' });
         hiStart = null;
       }
     }
@@ -297,7 +298,7 @@ export function createDemo(scenarioKey = 'incident', system = null) {
       alerts.push(firing('IBMiJobInMSGW', 'warning', mj, { job: mj, subsystem: 'ORDERS' }, `${msgwJob.name} is stopped and waiting on a message.`, end - 24 * MIN, 5 * MIN));
       alerts.push(firing('IBMiJobInMSGW', 'warning', wj, { job: wj, subsystem: 'QSPL' }, `${writerJob.name} is stopped and waiting on a message.`, end - 7 * MIN, 5 * MIN));
     }
-    if (aspStart > 90) alerts.push(firing('IBMiASPCritical', 'critical', '', {}, `System ASP is ${aspStart.toFixed(1)}% full.`, end - 30 * MIN, 5 * MIN));
+    if (aspStart > ALERT_LIMITS.aspCriticalPct) alerts.push(firing('IBMiASPCritical', 'critical', '', {}, `System ASP is ${aspStart.toFixed(1)}% full.`, end - 30 * MIN, 5 * MIN));
     else if (aspStart > 80) alerts.push(firing('IBMiASPWarning', 'warning', '', {}, `System ASP is ${aspStart.toFixed(1)}% full, over the 80% threshold.`, aspCross, 15 * MIN));
     if (sc.queueHeld) alerts.push(firing('IBMiJobQueueHeld', 'warning', 'APPLIB/ORDERSJQ', { queue: 'APPLIB/ORDERSJQ' }, 'APPLIB/ORDERSJQ is held with 3 jobs waiting.', end - 2 * HOUR, 15 * MIN));
     return { points, runs, alerts, resolved };

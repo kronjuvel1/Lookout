@@ -1,4 +1,5 @@
 import { $, $$, esc, n0, n1, pct, pct2, mb, gb, ms, clock, hm, dayTime, span, ago, cpuTime, THRESHOLDS, level, icon, glyph, badge, aspForecast } from './util.js';
+import { ALERT_LIMITS, ASP_FORECAST_LINES } from './thresholds.js';
 import { lineChart, sparkline, clearCharts, setHoverSync } from './charts.js';
 import { RUNBOOKS } from './rules.js';
 import { themeMenu, applyTheme } from './theme.js';
@@ -700,7 +701,7 @@ const VIEWS = {
         </div>`;
       const tf = (t) => (S.range === '1h' ? hm(t) : new Date(t).toLocaleTimeString([], { hour: 'numeric' }));
       const base = { series: [], xFmt: tf, nowLabel: true };
-      S.charts.cpu = lineChart($('#tr-cpu'), { ...base, yMax: 100, yFmt: (v, tip) => (tip ? pct(v) : `${Math.round(v)}%`), thresholds: [{ v: 85, label: '85%', color: 'var(--orange)' }] });
+      S.charts.cpu = lineChart($('#tr-cpu'), { ...base, yMax: 100, yFmt: (v, tip) => (tip ? pct(v) : `${Math.round(v)}%`), thresholds: [{ v: ALERT_LIMITS.cpuPct, label: `${ALERT_LIMITS.cpuPct}%`, color: 'var(--orange)' }] });
       S.charts.asp = lineChart($('#tr-asp'), { ...base, yFmt: (v, tip) => (tip ? `${v.toFixed(2)}%` : `${v.toFixed(1)}%`) });
       S.charts.jobs = lineChart($('#tr-jobs'), { ...base, yFmt: (v) => n0(v) });
       S.charts.wait = lineChart($('#tr-wait'), { ...base, yFmt: (v) => n0(v) });
@@ -739,7 +740,7 @@ const VIEWS = {
       const asp = pick('asp');
       const lo = Math.max(0, Math.floor(Math.min(...asp.map((p) => p.v)) - 0.5)), hi = Math.min(100, Math.ceil(Math.max(...asp.map((p) => p.v)) + 0.5));
       S.charts.asp.update({ from, to, yMin: lo, yMax: hi, series: [{ name: 'Used', color: 'var(--chart-1)', values: asp, fill: true }],
-        thresholds: [[80, 'var(--orange)'], [90, 'var(--red)']].filter(([v]) => v >= lo && v <= hi).map(([v, color]) => ({ v, color, label: `${v}%` })) });
+        thresholds: [[THRESHOLDS.asp[0], 'var(--orange)'], [THRESHOLDS.asp[1], 'var(--red)']].filter(([v]) => v >= lo && v <= hi).map(([v, color]) => ({ v, color, label: `${v}%` })) });
       $('#tr-asp-note').textContent = `Now ${pct(asp.at(-1).v)}`;
       $('#tr-forecast').textContent = forecast(asp);
 
@@ -983,7 +984,7 @@ const VIEWS = {
           <div class="legend"><span><i style="background:var(--blue)"></i>CPU average</span><span><i style="background:var(--indigo)"></i>CPU peak</span></div>
           <div class="scroll" style="margin-top:16px"><table class="preview-table stack" id="rp-table"></table></div></section>
       </div>`;
-      S.charts.report = lineChart($('#rp-chart'), { series: [], yMax: 100, yFmt: (v, tip) => (tip ? pct(v) : `${Math.round(v)}%`), thresholds: [{ v: 85, label: '85%', color: 'var(--orange)' }], xFmt: (t) => fmtIn(t, S.report.tz, { month: 'short', day: 'numeric' }), tipTime: (t) => fmtIn(t, S.report.tz, { weekday: 'short', hour: '2-digit', minute: '2-digit' }) });
+      S.charts.report = lineChart($('#rp-chart'), { series: [], yMax: 100, yFmt: (v, tip) => (tip ? pct(v) : `${Math.round(v)}%`), thresholds: [{ v: ALERT_LIMITS.cpuPct, label: `${ALERT_LIMITS.cpuPct}%`, color: 'var(--orange)' }], xFmt: (t) => fmtIn(t, S.report.tz, { month: 'short', day: 'numeric' }), tipTime: (t) => fmtIn(t, S.report.tz, { weekday: 'short', hour: '2-digit', minute: '2-digit' }) });
 
       // Dates are calendar days in the report's time zone.
       const dayIn = (t) => { const w = REPORT.series.wall(t, R.tz); return REPORT.series.dayKey(w); };
@@ -1333,7 +1334,7 @@ function renderFleet() {
 }
 
 function renderCapacity(d) {
-  const CAP = [80, 90, 95];
+  const CAP = ASP_FORECAST_LINES;
   const s = d.status;
   const h = S.capHistory;
   $('#cap-note').textContent = `Now ${pct(s.aspUsedPct)} of ${gb(s.aspTotalGB)}, ${gb(s.aspTotalGB * (1 - s.aspUsedPct / 100))} free.`;
@@ -1344,7 +1345,7 @@ function renderCapacity(d) {
     const lo = Math.max(0, Math.floor(Math.min(...asp.map((p) => p.v)) - 0.5));
     const hi = Math.min(100, Math.ceil(Math.max(s.aspUsedPct, ...asp.map((p) => p.v)) + 0.5));
     S.charts.capAsp?.update({ from, to, yMin: lo, yMax: hi, series: [{ name: 'Used', color: 'var(--chart-1)', values: asp, fill: true }],
-      thresholds: CAP.filter((v) => v >= lo && v <= hi).map((v) => ({ v, color: v >= 90 ? 'var(--red)' : 'var(--orange)', label: `${v}%` })) });
+      thresholds: CAP.filter((v) => v >= lo && v <= hi).map((v) => ({ v, color: v >= THRESHOLDS.asp[1] ? 'var(--red)' : 'var(--orange)', label: `${v}%` })) });
     $('#cap-caveat').textContent = f && f.slope > 0.005
       ? `Growing about ${f.slope.toFixed(2)} points a day over the last ${span(f.spanMs)} (fit confidence ${Math.round(f.r2 * 100)}%). A straight-line estimate from recent history, not a guarantee \u2014 real storage growth is lumpy.`
       : `The system ASP is holding steady over the last ${span(h.range)}. No threshold is approaching at this rate.`;
@@ -1352,7 +1353,7 @@ function renderCapacity(d) {
       const r = f?.thresholds[th] || {};
       // Colour only a line that has been crossed; a future one reads as plain data.
       const over = s.aspUsedPct >= th || r.reached;
-      const col = !over ? 'var(--label)' : th >= 90 ? 'var(--red-text)' : 'var(--orange-text)';
+      const col = !over ? 'var(--label)' : th >= THRESHOLDS.asp[1] ? 'var(--red-text)' : 'var(--orange-text)';
       let txt, when = '';
       if (over) txt = 'already over';
       else if (!r.days || !isFinite(r.days)) txt = 'not at this rate';
@@ -1372,10 +1373,11 @@ function renderCapacity(d) {
 function forecast(asp) {
   if (S.range === '1h') return 'Choose 6 or 24 hours to see a forecast.';
   if (asp.length < 10) return '';
-  const f = aspForecast(asp, [90]);
+  const crit = THRESHOLDS.asp[1];
+  const f = aspForecast(asp, [crit]);
   if (!f || f.slope <= 0.005) return 'Steady. At this rate the system ASP is not filling up.';
-  const r = f.thresholds[90];
-  const when = r.reached ? '' : r.days < 2 ? ` At this rate it passes 90% in about ${Math.round(r.days * 24)} hours.` : ` At this rate it passes 90% in about ${Math.round(r.days)} days.`;
+  const r = f.thresholds[crit];
+  const when = r.reached ? '' : r.days < 2 ? ` At this rate it passes ${crit}% in about ${Math.round(r.days * 24)} hours.` : ` At this rate it passes ${crit}% in about ${Math.round(r.days)} days.`;
   return `Growing about ${f.slope.toFixed(2)} points a day (fit confidence ${Math.round(f.r2 * 100)}%).${when}`;
 }
 
@@ -1655,9 +1657,9 @@ function renderReportPreview(m) {
   const f = (v, d = 1) => (v == null ? '—' : d ? n1(v) : n0(v));
   $('#rp-table').innerHTML = `<thead><tr><th>Day</th><th class="num">CPU avg</th><th class="num">CPU peak</th><th class="num hide-sm">Peak at</th><th class="num">ASP avg</th><th class="num hide-sm">Active jobs</th><th class="num">MSGW</th><th class="num">Replies</th><th class="num hide-sm">Coverage</th></tr></thead><tbody>
     ${c.days.map((d) => { const x = m.summarize(d.rows); return `<tr><td>${esc(fmtIn(d.rows[0].t, tz, { weekday: 'short', day: 'numeric', month: 'short' }))}</td>
-      <td class="num ${cls(x.cpu, 85, 101)}">${f(x.cpu)}%</td><td class="num ${cls(x.cpuPeak, 85, 101)}">${f(x.cpuPeak)}%</td>
+      <td class="num ${cls(x.cpu, ALERT_LIMITS.cpuPct, 101)}">${f(x.cpu)}%</td><td class="num ${cls(x.cpuPeak, ALERT_LIMITS.cpuPct, 101)}">${f(x.cpuPeak)}%</td>
       <td class="num hide-sm">${x.cpuPeakAt ? esc(fmtIn(x.cpuPeakAt, tz, { hour: 'numeric', minute: '2-digit' })) : '—'}</td>
-      <td class="num ${cls(x.asp, 80, 90)}">${x.asp == null ? '—' : `${x.asp.toFixed(2)}%`}</td><td class="num hide-sm">${f(x.active, 0)}</td>
+      <td class="num ${cls(x.asp, THRESHOLDS.asp[0], THRESHOLDS.asp[1])}">${x.asp == null ? '—' : `${x.asp.toFixed(2)}%`}</td><td class="num hide-sm">${f(x.active, 0)}</td>
       <td class="num ${x.msgw ? 'warn' : ''}">${f(x.msgw, 0)}</td><td class="num ${x.replies ? 'crit' : ''}">${f(x.replies, 0)}</td>
       <td class="num hide-sm">${Math.round((x.covered / x.intervals) * 100)}%</td></tr>`; }).join('')}</tbody>`;
   labelStacks();

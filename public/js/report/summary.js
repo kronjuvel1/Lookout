@@ -14,6 +14,7 @@ import { demoSamples, summarize, periodRange, DAY, HOUR, MIN } from './series.js
 import { DEMO_SYSTEMS } from '../demo.js';
 import { systemHistory, haStatus, backupStatus } from '../demo-ops.js';
 import { THRESHOLDS, level, aspForecast } from '../util.js';
+import { ASP_FORECAST_LINES } from '../thresholds.js';
 
 // Report types: which sections each cadence carries, and who it is for.
 export const REPORT_TYPES = [
@@ -111,7 +112,7 @@ export function buildSummary({ type = 'weekly', systems, now = Date.now(), tz = 
     const cpuLevel = level(stat.cpu ?? cpuNow, THRESHOLDS.cpu); // sustained average, not a lone peak
     const aspLevel = level(aspNow, THRESHOLDS.asp);
 
-    const fc = aspForecast(aspDailyPoints(from, to, sh.asp, tz), [THRESHOLDS.asp[0], THRESHOLDS.asp[1], 95]);
+    const fc = aspForecast(aspDailyPoints(from, to, sh.asp, tz), ASP_FORECAST_LINES);
     const warnTh = fc?.thresholds?.[THRESHOLDS.asp[0]];
     const daysToWarn = warnTh?.reached ? 0 : warnTh?.days ?? Infinity;
 

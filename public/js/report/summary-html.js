@@ -2,6 +2,7 @@
 // document and to CSV. The HTML is the "PDF" export: it carries its own styles and is laid out
 // for A4/Letter, so the browser's Print → Save as PDF produces a clean one- or two-page report.
 // No DOM, no dependencies — the server, the scheduler and the client all share this.
+import { ALERT_LIMITS } from '../thresholds.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // The dashboard's palette: grays for everything normal, amber and red only for what needs a person.
@@ -74,7 +75,7 @@ function incidents(d) {
 
 function trends(d) {
   return `<table class="t"><thead><tr><th>System</th><th class="num">CPU average</th><th class="num">CPU peak</th><th class="num">Active jobs</th></tr></thead>
-    <tbody>${d.systems.map((r) => `<tr><td>${esc(r.id)}</td><td class="num">${pct(r.cpu.avg)}</td><td class="num${r.cpu.peak >= 85 ? ' warn' : ''}">${pct(r.cpu.peak)}</td><td class="num">${r.jobs.active}</td></tr>`).join('')}</tbody></table>`;
+    <tbody>${d.systems.map((r) => `<tr><td>${esc(r.id)}</td><td class="num">${pct(r.cpu.avg)}</td><td class="num${r.cpu.peak >= ALERT_LIMITS.cpuPct ? ' warn' : ''}">${pct(r.cpu.peak)}</td><td class="num">${r.jobs.active}</td></tr>`).join('')}</tbody></table>`;
 }
 
 function protection(d) {

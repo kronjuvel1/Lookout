@@ -11,6 +11,7 @@ import { buildSummary, reportType, REPORT_TYPES } from '../public/js/report/summ
 import { summaryHtml, summaryCsv } from '../public/js/report/summary-html.js';
 import { DEMO_SYSTEMS } from '../public/js/demo.js';
 import { THRESHOLDS, level, aspForecast } from '../public/js/util.js';
+import { ASP_FORECAST_LINES } from '../public/js/thresholds.js';
 
 const SERVER_TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
@@ -121,7 +122,7 @@ export function createReports({ engine, live, prometheusUrl, version, log, fetch
     const aspLevel = level(stat.aspLast ?? stat.asp ?? 0, THRESHOLDS.asp);
     const daily = [];
     for (let t = from; t <= to; t += 864e5) { const day = intervals.filter((s) => s.t >= t && s.t < t + 864e5 && s.asp != null); if (day.length) daily.push({ t, v: day.reduce((a, s) => a + s.asp, 0) / day.length }); }
-    const fc = aspForecast(daily, [THRESHOLDS.asp[0], THRESHOLDS.asp[1], 95]);
+    const fc = aspForecast(daily, ASP_FORECAST_LINES);
     const warnTh = fc?.thresholds?.[THRESHOLDS.asp[0]];
     const daysToWarn = warnTh?.reached ? 0 : warnTh?.days;
     const status = cpuLevel === 'critical' || aspLevel === 'critical' ? 'critical' : cpuLevel === 'warning' || aspLevel === 'warning' || (daysToWarn != null && daysToWarn !== Infinity && daysToWarn <= 14) ? 'warning' : 'ok';

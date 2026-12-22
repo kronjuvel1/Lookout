@@ -2,6 +2,7 @@
 // or a CSV file, from interval rows made by series.js.
 import { Workbook, rangeRef, sheetRef, cellRef, colName } from './xlsx.js';
 import { METRICS, INTERVALS, byDay, wall, excelSerial, intervals } from './series.js';
+import { ALERT_LIMITS } from '../thresholds.js';
 
 const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const WDL = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -103,7 +104,7 @@ export function buildWorkbook(opts) {
 const RSP = { key: 'rsp', head: 'Response time (sec)', digits: 2, axis: 2 };
 const SHEETS = [
   { name: 'CPU', title: 'CPU utilization', cols: [
-    { key: 'cpu', head: 'Total (%)', digits: 1, warn: 85 },
+    { key: 'cpu', head: 'Total (%)', digits: 1, warn: ALERT_LIMITS.cpuPct },
     { key: 'cpuInt', head: 'Interactive (%)', digits: 1 }, RSP],
     chart: { type: 'area', title: 'CPU utilization and response time', colors: ['3F5EF5', '9AA9F7'], y: { min: 0, max: 100, majorUnit: 25, numFmt: '0"%"' } } },
   { name: 'Memory', title: 'Memory: page faults per second', cols: [
@@ -111,7 +112,7 @@ const SHEETS = [
     { key: 'userFaults', head: 'User pools (faults/sec)', digits: 1 }, RSP],
     chart: { type: 'line', title: 'Page faults per second and response time', colors: ['3F5EF5', '8A8F9A'], y: { min: 0, numFmt: '0' } } },
   { name: 'Disk', title: 'Disk utilization (busiest unit)', cols: [
-    { key: 'diskHigh', head: 'Disk utilization (%)', digits: 1, warn: 60 }, RSP],
+    { key: 'diskHigh', head: 'Disk utilization (%)', digits: 1, warn: ALERT_LIMITS.diskBusyPct }, RSP],
     chart: { type: 'area', title: 'Disk utilization and response time', colors: ['3F5EF5'], y: { min: 0, max: 100, majorUnit: 25, numFmt: '0"%"' } } },
 ];
 const HEAD_ROW = 4, FIRST = 5;
@@ -243,7 +244,7 @@ function fillSummary(ws, data, o) {
   threeCol('Disk high utilization (%)', 'Disk', 'diskHigh', 'Disk high utilization');
 
   ws.set(top, 1, 'Select a date to open its rows on the CPU, Memory or Disk sheet. Wavg weights each interval by its own value, so busy intervals count for more.', 'note');
-  ws.set(top + 1, 1, 'Amber: CPU or a disk unit over its threshold (85%, 60%), or the machine pool under 10 faults a second for less than 95% of the day.', 'note');
+  ws.set(top + 1, 1, `Amber: CPU or a disk unit over its threshold (${ALERT_LIMITS.cpuPct}%, ${ALERT_LIMITS.diskBusyPct}%), or the machine pool under 10 faults a second for less than 95% of the day.`, 'note');
   ws.set(top + 2, 1, 'Response time is the average interactive response time per transaction. The CSV export has every measure for every interval.', 'note');
 }
 
