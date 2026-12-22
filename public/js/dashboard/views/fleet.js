@@ -77,11 +77,11 @@ function renderFleet() {
     fleetTile('alerts', 'var(--red)', 'Critical', crit, crit ? 'act now' : 'none'),
     fleetTile('incidents', 'var(--purple)', 'Firing alerts', firing, 'across the fleet'),
   ].join('');
-  const envs = [...new Set(fleet.map((s) => s.env))];
+  const envs = [...new Set(fleet.map((s) => s.env).filter(Boolean))];
   $('#fl-filter').innerHTML = segmented('fl-env', [['all', `All ${fleet.length}`], ...envs.map((e) => [e, `${e} ${fleet.filter((s) => s.env === e).length}`])], S.envFilter, 'Environment');
   const shown = fleet.filter((s) => S.envFilter === 'all' || s.env === S.envFilter);
   const byEnv = {};
-  for (const s of shown) (byEnv[s.env] ||= []).push(s);
+  for (const s of shown) (byEnv[s.env || ''] ||= []).push(s);
   $('#fl-groups').innerHTML = Object.entries(byEnv).map(([env, list]) => `<div class="fleet-group"><h2 class="fleet-env">${envTag(env)} <span>${list.length} ${list.length === 1 ? 'partition' : 'partitions'}</span></h2><div class="fleet-cards">${list.map(systemCard).join('')}</div></div>`).join('');
   $('#fl-compare').innerHTML = compareTable(fleet);
 }

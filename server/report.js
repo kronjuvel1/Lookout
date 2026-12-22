@@ -11,6 +11,7 @@ import { buildSummary, reportType, REPORT_TYPES, round, systemStatus, attentionF
 import { summaryHtml, summaryCsv } from '../public/js/report/summary-html.js';
 import { DEMO_SYSTEMS } from '../public/js/demo.js';
 import { THRESHOLDS, level, aspForecast } from '../public/js/util.js';
+import { titleOf } from '../public/js/rules.js';
 import { ASP_FORECAST_LINES } from '../public/js/thresholds.js';
 import { trendStep, longSeries } from '../public/js/trend.js';
 
@@ -40,7 +41,12 @@ const PROM = {
 const MAX_POINTS = 10000; // Prometheus refuses more than 11,000 points per series
 
 /** @param {{ engine: any, live: boolean, prometheusUrl?: string | null, version?: string, log: import('./log.js').Logger, fetchImpl?: (url: string, init?: object) => Promise<any> }} o */
-export function createReports({ engine, live, prometheusUrl, version, log, fetchImpl = fetch }) {
+/**
+ * alertHistory: what fired and when (server/incidents.js records()) and the alerts firing now, for
+ * the summary. environment: LOOKOUT_ENVIRONMENT, or null when nobody said what this IBM i is.
+ * @param {any} o
+ */
+export function createReports({ engine, live, prometheusUrl, version, log, fetchImpl = fetch, alertHistory = () => ({ firing: [] }), environment = null }) {
   const prom = prometheusUrl?.replace(/\/$/, '');
 
   async function fromPrometheus(from, to, stepMs, keys = Object.keys(PROM)) {
@@ -110,14 +116,16 @@ export function createReports({ engine, live, prometheusUrl, version, log, fetch
   }
 
   // ---------- executive summary (the glanceable digest) ----------
-  // A live digest for the one partition Lookout for i is watching, from its recorded samples. HA,
-  // backup and change history need their own integrations, so those sections are left empty and
-  // flagged (live: true), exactly as the dashboard flags them.
+  // A live digest for the one partition Lookout for i is watching, from its recorded samples and the
+  // alert history. Lookout for i does not read HA, backups or PTF levels yet, so those are null
+  // ("not measured"), never a made-up 0 or "Not replicated". Alerts firing now set the verdict.
   async function liveDigest({ type, tz, incidents }) {
     const rt = reportType(type);
     const { from, to } = periodRange(rt.period, { tz });
     const { samples: list } = await samples({ from, to, stepMs: 15 * MIN, tz });
-    const sys = engine.snapshot()?.system || { id: 'IBM i', env: 'PROD', release: '' };
+    const sys = engine.snapshot()?.system || {};
+    const history = alertHistory();
+    const firing = (history.firing || []).map((a) => ({ severity: a.severity, title: titleOf(a.name), summary: a.summary }));
     const intervals = list.map((s) => ({ ...s, n: 1, cpuPeak: s.cpu }));
     const stat = summarizeRows(intervals);
     const cpuLevel = level(stat.cpu ?? 0, THRESHOLDS.cpu);
@@ -127,22 +135,22 @@ export function createReports({ engine, live, prometheusUrl, version, log, fetch
     const fc = aspForecast(daily, ASP_FORECAST_LINES);
     const warnTh = fc?.thresholds?.[THRESHOLDS.asp[0]];
     const daysToWarn = warnTh?.reached ? 0 : warnTh?.days;
-    const status = systemStatus({ cpuLevel, aspLevel, daysToWarn });
+    const status = systemStatus({ cpuLevel, aspLevel, daysToWarn, firing });
+    const inPeriod = (incidents || []).filter((i) => i.createdAt <= to && (i.resolvedAt == null || i.resolvedAt >= from));
     const row = {
-      id: sys.id || 'IBM i', env: sys.env || 'PROD', status,
+      id: sys.name || 'IBM i', env: environment || sys.environment || null, status, firing,
       cpu: { now: round(list.at(-1)?.cpu), avg: round(stat.cpu), peak: round(stat.cpuPeak), level: cpuLevel },
       asp: { now: round(stat.aspLast ?? stat.asp, 2), avg: round(stat.asp, 2), level: aspLevel, daysToWarn: daysToWarn == null || daysToWarn === Infinity ? null : Math.round(daysToWarn), slope: round(fc?.slope ?? 0, 3), r2: round(fc?.r2 ?? 0, 2) },
       jobs: { active: Math.round(stat.active ?? 0), peak: Math.round(stat.activePeak ?? 0) },
       avail: { target: 99.9, downMin: null, upPct: null, budgetUsed: 0, met: true },
-      alerts: { cpu: 0, msgw: round(stat.msgw) || 0, total: round(stat.msgw) || 0 },
-      ha: { enabled: false, health: null, product: 'MIMIX', role: null },
-      bkp: { product: 'BRMS', lastStatus: null, lastControl: null, missed: false, coverage: 0, coverageOf: 0 },
-      maint: { os: sys.release || '', ptfBehind: 0, lastEvent: null },
+      alerts: { cpu: inPeriod.filter((i) => /CPU/i.test(i.title || '')).length, msgw: round(stat.msgw) || 0, total: inPeriod.length },
+      ha: null, bkp: null,
+      maint: { os: sys.release || '', ptfBehind: null, lastEvent: null },
     };
     const attention = attentionFor([row]);
     const inc = incidents
       ? incidentsFromStore(incidents, { from, to })
-      : { source: 'alerts', opened: row.alerts.total, resolved: 0, open: attention.filter((a) => a.sev === 'critical').length, mttaMin: null, mttrMin: null, openList: [] };
+      : { source: 'alerts', opened: firing.length, resolved: 0, open: firing.length, mttaMin: null, mttrMin: null, openList: [] };
     const verdict = verdictFor([row]);
     return {
       generatedAt: Date.now(), tz, live: true, type: rt.key, typeLabel: rt.label, audience: rt.audience, sections: rt.sections,

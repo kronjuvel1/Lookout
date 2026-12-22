@@ -51,7 +51,7 @@ function opsSys() {
   const cfg = S.provider?.systems?.find?.((x) => x.id === id);
   if (cfg) return cfg;
   const s = S.data?.system || {};
-  return { id: s.name || 'SYSTEM', env: s.env || 'PROD', release: s.release || 'V7R5M0' };
+  return { id: s.name || 'SYSTEM', env: s.environment || s.env || null, release: s.release || 'V7R5M0' };
 }
 // History, HA and backup pages run on simulated data whenever the rest of the app does
 // (the browser demo, or a server with no IBM i configured), so the demo has no dead ends.
@@ -70,20 +70,26 @@ async function renderAudit() {
     try { const r = await fetch('api/audit', { cache: 'no-store' }); if (!r.ok) throw new Error(); entries = (await r.json()).entries; }
     catch { host.innerHTML = opsNotice('Audit log', 'Records sign-ins, incident changes and exports on the server, in memory and in LOOKOUT_AUDIT_FILE when set. Shown here when signed in as an administrator.'); return; }
   }
+  // What each recorded action means, in words. Unknown ones show as recorded.
+  const ACTION = { 'auth.login': 'Signed in', 'auth.login_failed': 'Sign-in refused', 'auth.logout': 'Signed out', 'server.start': 'Lookout for i started',
+    'incidents.update': 'Changed incidents', 'report.run': 'Ran a scheduled report', 'report.schedule': 'Saved a report schedule',
+    'report.schedule_delete': 'Deleted a report schedule', 'report.scheduled': 'Scheduled report sent',
+    'notify.test': 'Sent a test alert email' };
+  const said = (e) => ACTION[e.action] || e.action;
   const catOf = (e) => e.cat || (e.action.includes('failed') ? 'warn' : e.action.includes('login') || e.action.includes('update') ? 'ok' : 'info');
   // Search and a kind filter: sign-ins (failed ones first to look at), incident changes, exports, the rest.
   const KIND = (e) => (e.action.startsWith('auth.') ? 'auth' : e.action.startsWith('incidents.') ? 'incidents' : e.action.startsWith('report.') ? 'reports' : 'other');
   const F = (S.auditF ??= { q: '', k: 'all' });
   const q = F.q.trim().toLowerCase();
   const all = entries;
-  entries = all.filter((e) => (F.k === 'all' || (F.k === 'failed' ? /failed/.test(e.action) : KIND(e) === F.k)) && (!q || `${e.user || ''} ${e.action} ${e.detail || ''} ${e.client || ''}`.toLowerCase().includes(q)));
+  entries = all.filter((e) => (F.k === 'all' || (F.k === 'failed' ? /failed/.test(e.action) : KIND(e) === F.k)) && (!q || `${e.user || ''} ${e.action} ${said(e)} ${e.detail || ''} ${e.client || ''}`.toLowerCase().includes(q)));
   const n = (k) => all.filter((e) => (k === 'failed' ? /failed/.test(e.action) : KIND(e) === k)).length;
   const had = document.activeElement?.id === 'au-q';
   host.innerHTML = `<div class="bar-row"><label class="search">${icon('search', 16)}<span class="sr">Search the audit log</span><input id="au-q" type="search" placeholder="Search user, action, detail or address" autocomplete="off" value="${esc(F.q)}"><kbd class="key-hint" aria-hidden="true">/</kbd></label>${segmented('au-k', [['all', `All ${all.length}`], ['auth', `Sign-ins ${n('auth')}`], ['failed', `Failed ${n('failed')}`], ['incidents', `Incidents ${n('incidents')}`], ['reports', `Reports ${n('reports')}`]], F.k, 'Kind')}</div>
     <section class="card"><div class="card-head"><h2>Recent activity</h2><p>${entries.length === all.length ? `${all.length} entries` : `${entries.length} of ${all.length} entries`}</p></div>
     ${entries.length ? '' : empty('info', 'Nothing matches', 'Clear the search or choose another kind.')}
     <div class="scroll"><table class="stack"><thead><tr><th>When</th><th>User</th><th>Action</th><th>Detail</th><th>From</th></tr></thead><tbody>
-    ${entries.map((e) => `<tr class="${/failed/.test(e.action) ? 'au-fail' : ''}"><td>${esc(dayTime(e.t))}</td><td class="mono">${esc(e.user || '—')}${e.role ? ` <span class="role-tag ${esc(e.role)}">${esc(e.role)}</span>` : ''}</td><td><span class="audit-dot ${catOf(e)}"></span>${esc(e.action)}</td><td>${esc(e.detail || '')}</td><td class="mono">${esc(e.client || '—')}</td></tr>`).join('')}
+    ${entries.map((e) => `<tr class="${/failed/.test(e.action) ? 'au-fail' : ''}"><td>${esc(dayTime(e.t))}</td><td class="mono">${esc(e.user || '—')}${e.role ? ` <span class="role-tag ${esc(e.role)}">${esc(e.role)}</span>` : ''}</td><td title="${esc(e.action)}"><span class="audit-dot ${catOf(e)}"></span>${esc(said(e))}</td><td>${esc(e.detail || '')}</td><td class="mono">${esc(e.client || '—')}</td></tr>`).join('')}
     </tbody></table></div></section>`;
   const inp = $('#au-q');
   inp.addEventListener('input', () => { F.q = inp.value; renderAudit(); });
