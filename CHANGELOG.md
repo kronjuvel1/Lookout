@@ -6,6 +6,7 @@
 - The live server keeps the last 24 hours of readings in `LOOKOUT_HISTORY_FILE`, one line per reading, and reads them back when it starts. Before, the Trends page and reports started empty every time the server process started. Both compose files keep the file on a new `lookout-data` volume; the office deployment also keeps incidents, the audit log and scheduled reports there.
 - With `PROMETHEUS_URL` set (both compose files, the Helm chart), a restarted server also fills in the day before its first kept reading from Prometheus, so an upgrade to this version already shows the last day.
 - Charts break their line where readings stop, for example while the server was not running, instead of drawing straight across the gap.
+- The Trends page says why readings are missing: the Lookout server was not running, or it ran but could not read the IBM i (with the number of failed reads). `/api/history` returns these as `gaps`.
 
 ### Header
 - On a live IBM i the Live badge showed a tall green bar instead of a dot: the badge and its dot picked up the styles of the refresh menu, which shared the class name `live`. The refresh menu's class is now `refresh`.

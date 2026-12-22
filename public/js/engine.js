@@ -151,6 +151,25 @@ export function createEngine({ source, now = () => Date.now(), version = 'dev', 
     };
   }
 
+  // Stretches with no readings, and why: 'off' when no collection ran at all (the server was not
+  // running), 'unreachable' when collections ran and failed (the IBM i could not be read).
+  // A gap is a step more than three times the usual one, and at least a minute.
+  function gaps(start, end) {
+    const pts = history.filter((p) => p.t >= start);
+    const ts = [start, ...pts.map((p) => p.t), end];
+    const steps = pts.slice(1).map((p, i) => p.t - pts[i].t).sort((a, b) => a - b);
+    const limit = Math.max(MIN, 3 * (steps[Math.floor(steps.length / 2)] || 0));
+    const out = [];
+    for (let i = 1; i < ts.length; i++) {
+      const from = ts[i - 1], to = ts[i];
+      if (to - from <= limit) continue;
+      const tried = runs.filter((r) => r.t > from && r.t < to);
+      const failed = tried.filter((r) => !r.ok).length;
+      out.push({ from, to, why: failed ? 'unreachable' : 'off', failed });
+    }
+    return out;
+  }
+
   // Averages (or maxima) per time bucket, for charts.
   function series(rangeMs, buckets = 120) {
     const end = now(), start = end - rangeMs, step = rangeMs / buckets;
@@ -169,6 +188,7 @@ export function createEngine({ source, now = () => Date.now(), version = 'dev', 
     }
     return {
       range: rangeMs,
+      gaps: gaps(start, end),
       points: b.filter((x) => x.n).map((x) => ({ t: x.t, cpu: x.cpu / x.n, cpuMax: x.cpuMax, asp: x.asp / x.n, active: Math.round(x.active / x.n), msgw: x.msgw, replies: x.replies })),
       collector: r.filter((x) => x.n).map((x) => ({ t: x.t, worstMs: x.worst, fails: x.fails, slow: x.slow, n: x.n })),
     };

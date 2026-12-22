@@ -75,3 +75,21 @@ test('a chart line breaks where readings stop for a while', () => {
   assert.equal(segments(at(0, 1, 3, 4, 5)).length, 1, 'one empty bucket is not a gap');
   assert.deepEqual(segments(at(0, 1, 2, 50, 51, 52)).map((s) => s.length), [3, 3]);
 });
+
+test('history says why readings are missing: server off, or the IBM i could not be read', async () => {
+  const clock = { t: Date.UTC(2026, 11, 22, 8) };
+  let fail = false;
+  const demo = createDemo();
+  const engine = createEngine({ now: () => clock.t, source: async () => { if (fail) throw new Error('no route'); return demo.source(); } });
+  const step = async (n) => { for (let i = 0; i < n; i++) { await engine.collect().catch(() => {}); clock.t += 30e3; } };
+  await step(20);
+  fail = true; await step(40); // 20 minutes of failed reads
+  fail = false; await step(20);
+  const before = engine.samples(0, Infinity);
+  const later = createEngine({ now: () => clock.t + 2 * HOUR, source: demo.source });
+  later.restore({ points: before, runs: [] }); // a restart two hours later, no runs kept
+  const g = engine.series(HOUR).gaps;
+  assert.deepEqual(g.map((x) => x.why), ['off', 'unreachable'], 'before the first reading, then the failed reads');
+  assert.equal(g[1].failed, 40);
+  assert.equal(later.series(6 * HOUR).gaps.at(-1).why, 'off');
+});
