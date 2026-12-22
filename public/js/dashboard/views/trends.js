@@ -99,7 +99,7 @@ export const views = {
 };
 
 
-export function renderCapacity(d) {
+function renderCapacity(d) {
   const CAP = ASP_FORECAST_LINES;
   const s = d.status;
   const h = S.capHistory;
@@ -136,7 +136,7 @@ export function renderCapacity(d) {
 }
 
 // The same fit and the same "steady" line as Capacity planning, so the two pages never disagree.
-export function forecast(asp) {
+function forecast(asp) {
   if (S.range === '1h') return 'Choose 6 or 24 hours to see a forecast.';
   if (asp.length < 10) return '';
   const crit = THRESHOLDS.asp[1];

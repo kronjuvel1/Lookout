@@ -25,11 +25,11 @@ export const views = {
 };
 
 
-export function fleetTile(ic, c, label, big, sub) {
+function fleetTile(ic, c, label, big, sub) {
   return `<div class="fl-tile" style="--c:${c}"><span class="fl-h">${icon(ic, 15)}${esc(label)}</span><b>${esc(String(big))}</b><span class="fl-sub">${esc(sub)}</span></div>`;
 }
 
-export function systemCard(sys) {
+function systemCard(sys) {
   const s = sys.snapshot; if (!s) return '';
   const hs = systemHealth(sys), st = s.status;
   const msgw = s.jobs.filter((j) => j.status === 'MSGW').length;
@@ -46,7 +46,7 @@ export function systemCard(sys) {
   </button>`;
 }
 
-export function compareTable(fleet) {
+function compareTable(fleet) {
   return `<div class="scroll"><table class="stack"><thead><tr><th>System</th><th>Env</th><th class="num">CPU</th><th class="num">System ASP</th><th class="num">Active jobs</th><th class="num">MSGW</th><th class="num">Firing</th></tr></thead><tbody>${fleet.map((sys) => {
     const s = sys.snapshot; if (!s) return '';
     const st = s.status, msgw = s.jobs.filter((j) => j.status === 'MSGW').length, f = s.alerts.firing.length, hs = systemHealth(sys);
@@ -54,7 +54,7 @@ export function compareTable(fleet) {
   }).join('')}</tbody></table></div>`;
 }
 
-export function renderFleet() {
+function renderFleet() {
   const fleet = S.fleet || [];
   if (!fleet.length) { $('#fl-groups').innerHTML = empty('info', 'No systems', 'No partitions are configured.'); return; }
   // With one partition, fleet totals and a one-row comparison only repeat the card, so show the card alone.

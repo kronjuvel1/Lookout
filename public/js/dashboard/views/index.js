@@ -5,7 +5,9 @@ import { views as overview } from './overview.js';
 import { views as alerts } from './alerts.js';
 import { views as trends } from './trends.js';
 import { views as work } from './work.js';
-import { views as reports } from './reports.js';
+import { views as summary } from './summary.js';
+import { views as scheduled } from './scheduled.js';
+import { views as exportData } from './export.js';
 import { views as ops } from './ops.js';
 import { views as health } from './health.js';
 
@@ -15,7 +17,9 @@ export const VIEWS = {
   ...alerts,
   ...trends,
   ...work,
-  ...reports,
+  ...summary,
+  ...scheduled,
+  ...exportData,
   ...ops,
   ...health,
 };

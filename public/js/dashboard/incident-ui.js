@@ -5,11 +5,11 @@ import { render } from '../app.js';
 import { empty, resourceOf } from './shared.js';
 import { S } from './state.js';
 
-export const incActor = () => (S.me && S.me.user) || 'operator';
+const incActor = () => (S.me && S.me.user) || 'operator';
 // Read-only viewers can't take incident actions; demo (no sign-in) acts as an admin.
-export const canAct = () => !(S.me && S.me.role === 'viewer');
+const canAct = () => !(S.me && S.me.role === 'viewer');
 export const SEV_GLYPH = { critical: 'critical', warning: 'warning', informational: 'info' };
-export const sevWord = (s) => ({ critical: 'Critical', warning: 'Warning', informational: 'Informational' }[s] || s);
+const sevWord = (s) => ({ critical: 'Critical', warning: 'Warning', informational: 'Informational' }[s] || s);
 
 export function makeIncidentStore() {
   if (S.provider?.kind === 'live') {
@@ -20,12 +20,12 @@ export function makeIncidentStore() {
   return createIncidentStore({ backend: 'local', actor: incActor, storageKey: `lookout:incidents:${S.provider?.activeSystem || 'demo'}` });
 }
 
-export const incStatusBadge = (i) => i.silenced ? badge('pending', 'Silenced')
+const incStatusBadge = (i) => i.silenced ? badge('pending', 'Silenced')
   : i.status === 'resolved' ? badge('resolved', 'Resolved')
     : i.status === 'acknowledged' ? badge('info', 'Acknowledged')
       : badge(SEV_GLYPH[i.severity] || 'warning', 'Firing');
 
-export function incidentMeta(i) {
+function incidentMeta(i) {
   const bits = [];
   if (i.ack) bits.push(['Acknowledged', `${i.ack.by}, ${ago(i.ack.at)}`]);
   if (i.assignee) bits.push(['Assigned to', i.assignee]);
@@ -34,12 +34,12 @@ export function incidentMeta(i) {
   return bits.map(([k, v]) => `<li><span>${esc(k)}</span><span>${esc(v)}</span></li>`).join('');
 }
 
-export function incidentNotes(i) {
+function incidentNotes(i) {
   if (!i.notes || !i.notes.length) return '';
   return `<div class="inc-notes"><h3>Notes</h3><ul>${i.notes.slice().reverse().map((n) => `<li><p>${esc(n.text)}</p><span>${esc(n.by)} · ${esc(ago(n.at))}</span></li>`).join('')}</ul></div>`;
 }
 
-export function incidentActions(i) {
+function incidentActions(i) {
   if (i.kind === 'message' || !canAct()) return '';
   const btn = (action, label, extra = '') => `<button type="button" class="inc-btn" data-inc="${esc(i.key)}" data-action="${action}" ${extra}>${esc(label)}</button>`;
   const live = i.status !== 'resolved';
@@ -54,7 +54,7 @@ export function incidentActions(i) {
   return `<div class="inc-actions">${out.join('')}</div>`;
 }
 
-export function incidentCard(i) {
+function incidentCard(i) {
   const open = S.openIncidents.has(i.key);
   const g = i.status === 'resolved' ? 'resolved' : SEV_GLYPH[i.severity] || 'warning';
   const when = i.status === 'resolved' ? `resolved ${ago(i.resolution?.at || i.endsAt || i.firstSeen)}` : `for ${span(Date.now() - (i.startedFiring || i.firstSeen))}`;

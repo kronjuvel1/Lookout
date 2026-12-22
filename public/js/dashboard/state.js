@@ -3,7 +3,7 @@ import { titleOf } from '../rules.js';
 
 export const store = (() => { try { return window.localStorage; } catch { return null; } })();
 export const remember = (k, v) => { try { store?.setItem(`lookout:${k}`, JSON.stringify(v)); } catch {} };
-export const recall = (k, d) => { try { const v = store?.getItem(`lookout:${k}`); return v == null ? d : JSON.parse(v); } catch { return d; } };
+const recall = (k, d) => { try { const v = store?.getItem(`lookout:${k}`); return v == null ? d : JSON.parse(v); } catch { return d; } };
 
 export const S = {
   view: 'overview', mounted: null, data: null, provider: null, error: null,
@@ -39,7 +39,7 @@ export const NAV_ICON = { systems: 'systems', overview: 'overview', alerts: 'ale
 
 export const alertTitle = (a) => titleOf(a.name);
 // The view where an alert is investigated, opened at the right filter.
-export const jobName = (id) => String(id || '').split('/').pop();
+const jobName = (id) => String(id || '').split('/').pop();
 export function alertTarget(a) {
   const n = a.name || '';
   if (n === 'IBMiInquiryWaiting') return { href: '#messages', label: 'Open QSYSOPR' };

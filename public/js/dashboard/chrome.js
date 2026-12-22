@@ -58,7 +58,7 @@ export function renderNav(d) {
   });
 }
 // Add, update or remove the count badge inside a nav row without touching anything else in it.
-export function setCount(parent, n, sev, label, before) {
+function setCount(parent, n, sev, label, before) {
   let el = parent.querySelector(':scope > .count');
   if (!n) { el?.remove(); return; }
   if (!el) { el = document.createElement('span'); parent.insertBefore(el, before); }
@@ -69,8 +69,8 @@ export function setCount(parent, n, sev, label, before) {
 }
 
 // Sidebar groups fold open and closed. Which ones are closed is kept in this browser.
-export const NAV_LS = 'lookout:nav-closed';
-export const navClosed = new Set((() => { try { return JSON.parse(store?.getItem(NAV_LS)) || []; } catch { return []; } })());
+const NAV_LS = 'lookout:nav-closed';
+const navClosed = new Set((() => { try { return JSON.parse(store?.getItem(NAV_LS)) || []; } catch { return []; } })());
 $('#nav').addEventListener('click', (e) => {
   const head = e.target.closest('.nav-head');
   if (!head) return;
@@ -84,7 +84,7 @@ $('#nav').addEventListener('click', (e) => {
 // On a live IBM i the server reads the system every COLLECT_INTERVAL_MS (15 s by default), so a
 // faster screen refresh would mostly show the same reading again: those choices are hidden there.
 // The browser demo simulates a new reading on every refresh, so it keeps every choice.
-export function syncRefreshChoices(d) {
+function syncRefreshChoices(d) {
   const sel = $('#interval');
   const floor = d.source === 'live' ? d.integrations?.intervalMs || 15000 : 0;
   if (sel.dataset.floor === String(floor)) return;
@@ -142,6 +142,6 @@ export function labelStacks() {
 }
 // Some tables are filled after an await (capacity, reports), after render() has labelled the page, so label
 // again whenever the view's content changes.
-export let stackRaf = 0;
+let stackRaf = 0;
 new MutationObserver(() => { cancelAnimationFrame(stackRaf); stackRaf = requestAnimationFrame(labelStacks); })
   .observe(document.getElementById('content') || document.body, { childList: true, subtree: true });

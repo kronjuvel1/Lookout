@@ -12,7 +12,7 @@ import { makeIncidentStore, onIncidentAction } from './dashboard/incident-ui.js'
 import { buildFleet } from './dashboard/shared.js';
 import { NAV, S, TAB_GROUPS, remember, tabGroup } from './dashboard/state.js';
 import { VIEWS } from './dashboard/views/index.js';
-import { reportModules } from './dashboard/views/reports.js';
+import { reportModules } from './dashboard/views/export.js';
 
 let INSPECTOR = null;
 

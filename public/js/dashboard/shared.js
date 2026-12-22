@@ -8,14 +8,14 @@ import { JOB_TYPES, jobId } from '../ibmi.js';
 
 // Job status as IBM i prints it, coloured only when it needs a person: MSGW red, LCKW amber, RUN with a
 // small green dot, every wait state plain with its meaning on hover.
-export const JOB_STATUS_HELP = { RUN: 'Running', MSGW: 'Waiting for a reply to a message', LCKW: 'Waiting for a lock', DEQW: 'Waiting on a data queue', TIMW: 'Waiting on a timer', DSPW: 'Waiting at a display', SIGW: 'Waiting on a signal', EVTW: 'Waiting on an event', SELW: 'Waiting on a socket select', ICFW: 'Waiting on ICF I/O', HLD: 'Held', MTXW: 'Waiting on a mutex', JVAW: 'Waiting on Java', THDW: 'Waiting on a thread', CNDW: 'Waiting on a condition', DLYW: 'Delayed (DLYJOB)', PSRW: 'Prestart job waiting for a request' };
-export const jobStatus = (st) => st === 'MSGW' ? badge('critical', 'MSGW') : st === 'LCKW' ? badge('warning', 'LCKW')
+const JOB_STATUS_HELP = { RUN: 'Running', MSGW: 'Waiting for a reply to a message', LCKW: 'Waiting for a lock', DEQW: 'Waiting on a data queue', TIMW: 'Waiting on a timer', DSPW: 'Waiting at a display', SIGW: 'Waiting on a signal', EVTW: 'Waiting on an event', SELW: 'Waiting on a socket select', ICFW: 'Waiting on ICF I/O', HLD: 'Held', MTXW: 'Waiting on a mutex', JVAW: 'Waiting on Java', THDW: 'Waiting on a thread', CNDW: 'Waiting on a condition', DLYW: 'Delayed (DLYJOB)', PSRW: 'Prestart job waiting for a request' };
+const jobStatus = (st) => st === 'MSGW' ? badge('critical', 'MSGW') : st === 'LCKW' ? badge('warning', 'LCKW')
   : `<span class="jst${st === 'RUN' ? ' run' : ''}" title="${esc(JOB_STATUS_HELP[st] || st)}">${esc(st)}</span>`;
 export const meter = (v, cls = '', big = false) => `<div class="meter ${cls} ${big ? 'lg' : ''}" role="img" aria-label="${esc(pct(v))}"><i style="width:${Math.max(0, Math.min(100, v)).toFixed(1)}%"></i></div>`;
 export const segmented = (id, opts, cur, label) => `<div class="segmented" role="group" aria-label="${esc(label)}" id="${id}">${opts.map(([k, l]) => `<button type="button" data-k="${esc(k)}" aria-pressed="${k === cur}">${esc(l)}</button>`).join('')}</div>`;
 export const empty = (state, title, text) => `<div class="empty">${glyph(state, 30)}<b>${esc(title)}</b><span>${esc(text)}</span></div>`;
 export const levelColor = (l) => ({ ok: 'var(--blue)', warning: 'var(--orange)', critical: 'var(--red)' }[l]);
-export const alertState = (a) => (a.state === 'firing' ? a.severity : a.state);
+const alertState = (a) => (a.state === 'firing' ? a.severity : a.state);
 export { jobId };
 // What an alert or incident is about, from its labels, in IBM i terms: a job, a queue, a subsystem, a message.
 export const resourceOf = (l = {}) => l.job || l.queue || l.subsystem || l.jobq || l.disk || l.msgid || l.message_id || null;

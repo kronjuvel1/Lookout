@@ -46,7 +46,7 @@ export const views = {
 
 
 // ---------- IBM i infrastructure modules (history, HA/MIMIX, backup) ----------
-export function opsSys() {
+function opsSys() {
   const id = S.provider?.activeSystem;
   const cfg = S.provider?.systems?.find?.((x) => x.id === id);
   if (cfg) return cfg;
@@ -55,13 +55,13 @@ export function opsSys() {
 }
 // History, HA and backup pages run on simulated data whenever the rest of the app does
 // (the browser demo, or a server with no IBM i configured), so the demo has no dead ends.
-export const simulatedOps = () => S.provider?.kind === 'demo' || (S.data && S.data.source !== 'live');
+const simulatedOps = () => S.provider?.kind === 'demo' || (S.data && S.data.source !== 'live');
 
-export function opsNotice(title, body) {
+function opsNotice(title, body) {
   return `<section class="card ops-notice">${icon('info', 22)}<div><h2>${esc(title)}</h2><p>${esc(body)}</p></div><span class="ops-tag">Needs live integration</span></section>`;
 }
 
-export async function renderAudit() {
+async function renderAudit() {
   const host = $('#audit'); if (!host) return;
   let entries;
   if (S.provider?.kind === 'demo') { entries = demoAudit(); }
@@ -91,7 +91,7 @@ export async function renderAudit() {
   $('#au-k').addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (b) { F.k = b.dataset.k; renderAudit(); } });
 }
 
-export async function renderUsers() {
+async function renderUsers() {
   const host = $('#users'); if (!host) return;
   let list;
   if (S.provider?.kind === 'demo') { list = demoUsers(); }
@@ -108,7 +108,7 @@ export async function renderUsers() {
   </section>`;
 }
 
-export function renderHistory() {
+function renderHistory() {
   const host = $('#hist'); if (!host) return;
   if (!simulatedOps()) { host.innerHTML = opsNotice('System history', 'Reads QHST (QSYS2.HISTORY_LOG_INFO) for IPL and subsystem events, and QSYS2.PTF_INFO / GROUP_PTF_INFO for fix levels. Not yet collected on this server.'); return; }
   const h = systemHistory(opsSys());
@@ -135,7 +135,7 @@ export function renderHistory() {
   $('#hist-seg').innerHTML = segmented('hist-seg', [['all', `All ${h.events.length}`], ['IPL', 'IPL'], ['PTF', 'PTF'], ['Subsystem', 'Subsystem'], ['Save', 'Save']], f, 'Filter events');
 }
 
-export function renderHa() {
+function renderHa() {
   const host = $('#ha'); if (!host) return;
   if (!simulatedOps()) { host.innerHTML = opsNotice('HA / MIMIX', 'Reads replication status from MIMIX — data group status, lag and backlog. Requires MIMIX on the partition and the integration enabled.'); return; }
   const ha = haStatus(opsSys());
@@ -157,7 +157,7 @@ export function renderHa() {
   </div>`;
 }
 
-export function renderBackup() {
+function renderBackup() {
   const host = $('#bk'); if (!host) return;
   if (!simulatedOps()) { host.innerHTML = opsNotice('Backups', 'Reads save history and coverage from BRMS — control groups and the save history log. Requires BRMS or a backup integration on the partition.'); return; }
   const b = backupStatus(opsSys());
