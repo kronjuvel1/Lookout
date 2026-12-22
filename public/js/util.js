@@ -6,9 +6,11 @@ export const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&a
 const n0f = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
 const n1f = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const n2f = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-export const n0 = (v) => n0f.format(v ?? 0);
-export const n1 = (v) => n1f.format(v ?? 0);
-export const pct = (v) => `${n1f.format(v ?? 0)}%`;
+// A figure Lookout for i has no reading for is shown as a dash, never as 0.
+export const NO_DATA = '\u2013';
+export const n0 = (v) => (v == null ? NO_DATA : n0f.format(v));
+export const n1 = (v) => (v == null ? NO_DATA : n1f.format(v));
+export const pct = (v) => (v == null ? NO_DATA : `${n1f.format(v)}%`);
 export const pct2 = (ratio) => `${n2f.format((ratio ?? 0) * 100)}%`;
 export const mb = (v) => (v >= 1024 ? `${n1f.format(v / 1024)} GB` : `${n0f.format(v)} MB`);
 export const gb = (v) => (v >= 1024 ? `${n1f.format(v / 1024)} TB` : `${n0f.format(v)} GB`);
