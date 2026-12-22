@@ -9,7 +9,9 @@
 
 {$LOOKOUT_HOSTNAME:lookout.local} {
 	tls {$LOOKOUT_TLS:internal}
-	encode zstd gzip
+	# Not the live stream: compressing it would hold readings back until a buffer fills.
+	@compress not path /api/live
+	encode @compress zstd gzip
 
 	header {
 		Strict-Transport-Security "max-age=31536000"

@@ -8,6 +8,7 @@ lookout_ibmi_host: ""
 lookout_ibmi_user: ""
 lookout_ibmi_password: ""
 lookout_collect_interval_ms: 15000
+lookout_live_interval_ms: 2000          # live readings while a dashboard is open; 0 = off
 lookout_users: ""
 lookout_session_secret: ""
 lookout_grafana_admin_password: ""

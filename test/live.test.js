@@ -11,7 +11,10 @@ import { hashPassword } from '../server/auth.js';
 const quiet = { info() {}, warn() {} };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** A reader that counts its calls; each one takes `ms` of real time. */
+/**
+ * A reader that counts its calls; each one takes `ms` of real time.
+ * @param {{ ms?: number, fail?: (n: number) => boolean, cpuMs?: (n: number) => number | null }} [o]
+ */
 function fakeReader({ ms = 0, fail = () => false, cpuMs = () => null } = {}) {
   const r = { calls: 0, measured: 0, closes: 0 };
   r.read = async ({ measureCost }) => {

@@ -183,7 +183,30 @@ describe('live header', () => {
       assert.deepEqual([pill.w, pill.h], [8, 8], 'the dot is a dot, not a bar');
       assert.equal(pill.pad, '8px');
       const shown = await page.$$eval('#interval option', (os) => os.filter((o) => !o.hidden).map((o) => o.textContent));
-      assert.deepEqual(shown, ['Every 30 s', 'Every 1 min']);
+      assert.deepEqual(shown, ['Live', 'Every 30 s', 'Every 1 min']);
+      assert.equal(await page.$eval('#interval', (e) => /** @type {HTMLSelectElement} */ (e).value), '0', 'Live is the default');
+    } finally { await ctx.close(); }
+  });
+
+  test('Live: fast readings reach the Overview without polling, and the stream closes when paused', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await ctx.newPage();
+    try {
+      let snapshots = 0;
+      page.on('request', (r) => { if (r.url().endsWith('/api/snapshot')) snapshots++; });
+      await page.goto(`${site.base}/app#overview`);
+      await page.waitForSelector('.kpi.cpu .kpi-val');
+      const read = () => page.$eval('#updated', (e) => e.textContent);
+      await page.waitForFunction(() => /** @type {any} */ (document.querySelector('#hl-live, #updated'))?.getAttribute('aria-live') === 'off');
+      const a = await read();
+      await page.waitForFunction((before) => document.querySelector('#updated')?.textContent !== before, a, { timeout: 4000 });
+      const m = async () => (await (await fetch(`${site.base}/metrics`)).text()).match(/^lookout_live_viewers (\d+)$/m)?.[1];
+      assert.equal(await m(), '1');
+      // The server collects every 500 ms here; each collection is announced, not polled for.
+      assert.ok(snapshots >= 1);
+      await page.click('#pause');
+      await page.waitForTimeout(300);
+      assert.equal(await m(), '0', 'a paused page closes its stream, so the fast lane stops');
     } finally { await ctx.close(); }
   });
 });

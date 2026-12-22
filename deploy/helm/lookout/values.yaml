@@ -22,6 +22,8 @@ ibmi:
   existingSecret: ""
   collectIntervalMs: 15000
   queryTimeoutMs: 10000
+  # Live readings while a dashboard is open (ms, at least 1000; 0 = off). See the README.
+  liveIntervalMs: 2000
 
 # Sign-in. A Secret with keys LOOKOUT_USERS and SESSION_SECRET.
 auth:
