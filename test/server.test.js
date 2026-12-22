@@ -28,6 +28,8 @@ describe('server, demo mode, no sign-in', () => {
     assert.ok(Array.isArray(body.jobs));
     assert.equal(body.integrations.alertmanager.configured, false);
     assert.equal(body.integrations.reports.source, 'demo');
+    // The dashboard's fingerprint, so an open page notices an upgrade (server/build.js).
+    assert.match(body.build, /^[0-9a-f]{12}$/);
     assert.equal(body.integrations.intervalMs, 500);
   });
 

@@ -1,4 +1,7 @@
 ---
+# The unit's stop is "docker compose down" and its start "up -d --build", so a restart recreates
+# every container: Caddy, Prometheus, Alertmanager and Grafana start again with the new files
+# under ops/ (they read them only at start), not just Lookout for i.
 - name: Restart lookout
   ansible.builtin.systemd_service:
     name: lookout

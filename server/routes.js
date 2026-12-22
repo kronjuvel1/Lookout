@@ -14,6 +14,7 @@ const SESSION_COOKIE = 'lookout_session';
  * @param {ReturnType<import('./config.js').readConfig>} ctx.config
  * @param {string} ctx.root the public/ folder
  * @param {string} ctx.version
+ * @param {string} [ctx.build] fingerprint of the dashboard's files (build.js)
  * @param {ReturnType<import('./access.js').createAccess>} ctx.access
  * @param {any} ctx.engine
  * @param {any} ctx.reports
@@ -24,7 +25,7 @@ const SESSION_COOKIE = 'lookout_session';
  * @param {ReturnType<import('./live.js').createFastLane>} ctx.lane
  * @param {any} ctx.log
  */
-export function createHandler({ config, root, version, access, engine, reports, incidents, audit, schedules, alertmanager, lane, log }) {
+export function createHandler({ config, root, version, build = '', access, engine, reports, incidents, audit, schedules, alertmanager, lane, log }) {
   const { auth, users, roleOf, canChange } = access;
   const { send, json, headers } = responders(contentSecurityPolicy(root));
   const { clientOf, sessionCookie, sameOrigin } = requestInfo({ trustProxy: config.trustProxy, cookieSecure: config.cookieSecure, cookieName: SESSION_COOKIE });
@@ -36,6 +37,7 @@ export function createHandler({ config, root, version, access, engine, reports, 
     const am = alertmanager.state();
     if (am.configured && am.ok) s.alerts = { ...s.alerts, source: 'alertmanager', firing: am.alerts };
     s.source = config.live ? 'live' : 'demo';
+    s.build = build;
     s.integrations = {
       prometheus: { lastScrape },
       alertmanager: { configured: am.configured, ok: am.ok, error: am.error },
@@ -154,7 +156,7 @@ export function createHandler({ config, root, version, access, engine, reports, 
       lastScrape = Date.now();
       return send(res, 200, renderMetrics(engine, { live: lane.state() }), 'text/plain; version=0.0.4; charset=utf-8');
     },
-    '/healthz': (req, res) => json(res, 200, { status: 'ok', version }),
+    '/healthz': (req, res) => json(res, 200, { status: 'ok', version, build }),
     '/readyz': (req, res) => {
       const h = engine.health();
       const fresh = h.lastSuccess && Date.now() - h.lastSuccess < config.intervalMs * 3;

@@ -31,10 +31,12 @@ import { createAuditLog } from './audit.js';
 import { createScheduleStore, runDue } from './schedules.js';
 import { createHistoryStore } from './history-store.js';
 import { HOUR } from '../public/js/time.js';
+import { buildId } from './build.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(here, '..', 'public');
 const { version } = JSON.parse(await readFile(join(here, '..', 'package.json'), 'utf8'));
+const build = await buildId(ROOT);
 const config = readConfig(process.env);
 
 // ---------- sign-in ----------
@@ -74,7 +76,7 @@ const audit = createAuditLog({ file: config.auditFile, log });
 audit.record({ action: 'server.start', detail: `Lookout for i ${version} started` });
 const schedules = createScheduleStore({ file: config.schedulesFile, log });
 const alertmanager = createAlertmanager({ url: config.alertmanagerUrl, log });
-const app = createHandler({ config, root: ROOT, version, access, engine, reports, incidents, audit, schedules, alertmanager, lane, log });
+const app = createHandler({ config, root: ROOT, version, build, access, engine, reports, incidents, audit, schedules, alertmanager, lane, log });
 
 // Generate any due scheduled reports. Cheap to scan each cycle; isDue gates by cadence so a
 // report is produced only when it comes due. Writing to disk needs LOOKOUT_REPORT_DIR; email or
