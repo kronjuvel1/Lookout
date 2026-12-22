@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Live statistics
+- With **Live** chosen in the header menu (now the default with a Lookout server), CPU, jobs in the system, the system ASP and temporary storage update about every 2 seconds (`LIVE_INTERVAL_MS`, 1 s at the fastest), pushed from the server instead of polled. Each full collection also appears as soon as the server has it.
+- The live readings use one light query on a second connection, so they never disturb the regular collection's CPU interval. They run only while a Live page is open and in front, slow themselves down to keep their database job under 10% busy, and stop when nobody is watching. Collector health shows their measured CPU cost on the IBM i; `/metrics` adds `lookout_live_*` series.
+- Alerts, history, reports and the `ibmi_*` metrics still come from the full collection, unchanged.
+
 ### CPU and other figures over time are real again
 - CPU read 0.0% on every collection. The queries passed `RESET_STATISTICS => 'YES'`, and IBM i resets *before* it gathers the data, so each reading covered no time at all. The same hit CPU per job, interactive CPU and response time, disk busy % and memory pool page faults, everywhere they are used: the dashboard, history, alerts, reports and the Prometheus metrics.
 - Now each of the four services is read with `'NO'` and its baseline is reset straight after, so every reading covers the time since the previous collection, at any `COLLECT_INTERVAL_MS` (tested down to 2 s).

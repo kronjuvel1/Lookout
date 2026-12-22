@@ -11,7 +11,12 @@ const labels = (l = {}) => {
 // Keep per-job series bounded: only the busiest jobs get their own CPU series.
 const TOP_JOBS = 20;
 
-export function renderMetrics(engine, { system = 'ibmi' } = {}) {
+/**
+ * @param {any} engine
+ * @param {{ system?: string, live?: ReturnType<ReturnType<typeof import('./live.js').createFastLane>['state']> }} [o]
+ *   live: the fast lane's state. Its readings are not exported: the ibmi_* series stay one per collection.
+ */
+export function renderMetrics(engine, { system = 'ibmi', live } = {}) {
   const out = [];
   const family = (name, type, help, samples) => {
     out.push(`# HELP ${name} ${help}`, `# TYPE ${name} ${type}`);
@@ -93,6 +98,12 @@ export function renderMetrics(engine, { system = 'ibmi' } = {}) {
     counts[k] = (counts[k] || 0) + 1;
   }
   family('lookout_alerts', 'gauge', 'Alerts from Lookout for i\'s built-in rules, by name, severity and state.', Object.entries(counts).map(([k, n]) => { const [alertname, severity, state] = k.split('|'); return [{ alertname, severity, state }, n]; }));
+  if (live?.enabled) {
+    family('lookout_live_viewers', 'gauge', 'Dashboards with the live stream open. Live readings run only while this is above 0.', [[{}, live.viewers]]);
+    family('lookout_live_readings_total', 'counter', 'Live readings (the fast lane), by result.', [[{ result: 'success' }, live.reads], [{ result: 'error' }, live.errors]]);
+    if (live.avgMs != null) family('lookout_live_reading_seconds', 'gauge', 'Average time of the last 20 live readings.', [[{}, +(live.avgMs / 1000).toFixed(6)]]);
+    if (live.cost) family('lookout_live_ibmi_cpu_share', 'gauge', 'Share of the partition\'s CPU used by the live readings\' own database job, measured on the IBM i.', [[{}, live.cost.partitionShare]]);
+  }
   family('lookout_build_info', 'gauge', 'Lookout for i version and runtime.', [[{ version: st.version, node: process.version }, 1]]);
   family('process_start_time_seconds', 'gauge', 'Start time of the process, Unix seconds.', [[{}, Math.floor(st.startedAt / 1000)]]);
   family('process_resident_memory_bytes', 'gauge', 'Resident memory size in bytes.', [[{}, process.memoryUsage().rss]]);

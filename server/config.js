@@ -28,6 +28,9 @@ export function readConfig(env) {
     host: env.BIND || '127.0.0.1',
     intervalMs: Number(env.COLLECT_INTERVAL_MS || 15000),
     queryTimeoutMs: Number(env.QUERY_TIMEOUT_MS || 10000),
+    // Live readings (server/live.js): CPU, jobs and the system ASP, read this often (ms, at least 1000)
+    // while a dashboard is open, on a connection of their own. 0 turns them off.
+    liveIntervalMs: env.LIVE_INTERVAL_MS === undefined || env.LIVE_INTERVAL_MS === '' ? 2000 : Math.max(0, Number(env.LIVE_INTERVAL_MS) || 0),
     connectionString,
     ibmiHost: env.IBMI_HOST || null,
     live: Boolean(connectionString) && env.DEMO !== '1',

@@ -36,7 +36,7 @@ export function contentSecurityPolicy(root, pages = ['app.html', 'login.html', '
 // Deny powerful browser features the dashboard never uses.
 const PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), accelerometer=(), gyroscope=(), magnetometer=(), browsing-topics=()';
 
-/** send(res, status, body, type, extraHeaders) and json(res, status, value), with the security headers on every answer. */
+/** send(res, status, body, type, extraHeaders), json(res, status, value) and headers(type), with the security headers on every answer. */
 export function responders(csp) {
   const security = {
     'x-content-type-options': 'nosniff',
@@ -52,7 +52,9 @@ export function responders(csp) {
     res.end(body);
   };
   const json = (res, code, obj) => send(res, code, JSON.stringify(obj), 'application/json');
-  return { send, json };
+  /** The headers send() would use, for an answer that is written in parts (the live stream). */
+  const headers = (type, extra = {}) => ({ 'content-type': type, 'cache-control': 'no-store', ...security, ...extra });
+  return { send, json, headers };
 }
 
 /** Read a JSON request body of at most `limit` bytes. Rejects with 'too large' or 'bad json'. */

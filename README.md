@@ -163,7 +163,11 @@ It does not need `*ALLOBJ` and should not have it. A query the profile is not au
 
 One connection (one `QZDASOINIT` job in `QUSRWRK`) runs eight read-only queries one after another, then waits `COLLECT_INTERVAL_MS`. After each of the four that report figures over time (CPU, jobs, disks, memory pools) it runs a short statement that starts the next interval, so every reading covers the time since the one before. The number of people watching the dashboard does not change this. The heaviest query is usually `ACTIVE_JOB_INFO`, which grows with the number of active jobs; a large, uncleared `QSYSOPR` also costs more. Measure it on your system before you commit to a number: the CPU of that `QZDASOINIT` job in `WRKACTJOB`, and the query timings on Collector health. Raising `COLLECT_INTERVAL_MS` from 15 to 60 seconds cuts the load to about a quarter, and alerts arrive later.
 
-**Collection versus screen refresh.** The server reads the IBM i every `COLLECT_INTERVAL_MS`. The menu in the dashboard header only sets how often your screen asks the server for its latest reading, so on a live system it offers nothing faster than the collection interval, and the header shows when the IBM i was last read. The browser demo simulates a new reading on every refresh, so it offers 2 and 5 seconds too.
+**Live readings.** While at least one dashboard is open with **Live** chosen in the header menu (the default), the server also reads CPU, jobs in the system, the system ASP and temporary storage every `LIVE_INTERVAL_MS` (2 s by default, 1 s at the fastest) and pushes each reading to the open pages. They come from one light query (`SYSTEM_STATUS`, about 50 ms on an idle system) plus its reset, on a second connection: IBM i keeps the statistics baseline per connection, so the live readings and the regular collection never shorten each other's interval. They stop as soon as the last such page closes, is paused or goes to a background tab, and the second connection closes a minute later, so a system nobody is watching carries no extra load. If readings get slower, they space themselves out so their database job is busy at most 10% of the time, and back off after a failure. Collector health shows, measured on the IBM i, how much CPU their own `QZDASOINIT` job used. Alerts, history, reports and the `ibmi_*` metrics still come from the full collection every `COLLECT_INTERVAL_MS`; the live readings only make the figures on screen current. Set `LIVE_INTERVAL_MS=0` to turn them off.
+
+**Collection versus screen refresh.** The server reads the IBM i every `COLLECT_INTERVAL_MS`. With **Live**, the page fetches each collection as soon as the server has it (the server announces it on `/api/live`), with the live readings in between. The timed choices in the menu only set how often your screen asks the server for its latest reading, so on a live system they offer nothing faster than the collection interval, and the header shows when the IBM i was last read. The browser demo has no server, so it has no Live choice; it simulates a new reading on every refresh and offers 2 and 5 seconds too.
+
+Behind your own reverse proxy, don't buffer or compress `/api/live` (a server-sent event stream). The office Caddy setup leaves it uncompressed, and Lookout for i sends `X-Accel-Buffering: no` for nginx.
 
 ## Office deployment
 
@@ -295,6 +299,7 @@ To try it without a server: `npm run sample-report` writes a week of demo data a
 | `IBMI_HOST`, `IBMI_USER`, `IBMI_PASSWORD` | | IBM i connection. Leave out for demo data |
 | `IBMI_CONNECTION_STRING` | | Full ODBC connection string, instead of the three above |
 | `COLLECT_INTERVAL_MS` | `15000` | How often the server reads the IBM i. The dashboard's refresh menu doesn't change it |
+| `LIVE_INTERVAL_MS` | `2000` | Live readings of CPU, jobs and the system ASP while a dashboard is open with Live chosen, on a second connection (at least `1000`; `0` turns them off). See [What it costs the IBM i](#what-it-costs-the-ibm-i) |
 | `QUERY_TIMEOUT_MS` | `10000` | How long Lookout for i waits, on the clock, for a connection and for each query. If a query hasn't returned by then, Lookout for i stops waiting, sets that connection aside, closes it once the query ends, and doesn't connect again until it has, so a slow IBM i never piles up queries. It is not passed to the ODBC driver: there it would be the query time limit (SQL_ATTR_QUERY_TIMEOUT), which IBM i checks against the optimizer's *estimate* before a query runs, refusing it with SQL0666, and which overrides the system's own `QQRYTIMLMT` |
 | `PORT`, `BIND` | `8080`, `127.0.0.1` | Where the server listens |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
@@ -326,6 +331,7 @@ To try it without a server: `npm run sample-report` writes a week of demo data a
 | `/healthz` | Liveness: the process is up |
 | `/readyz` | Readiness: 200 when the last successful collection is less than three intervals old, 503 otherwise |
 | `/api/snapshot` | Current state, alerts and health as JSON |
+| `/api/live` | Server-sent events for an open dashboard: `collected` when a collection finishes, `reading` for each live reading. Live readings run only while a stream is open |
 | `/api/history?range=1h\|6h\|24h` | Bucketed history for charts |
 | `/api/incidents` | Incident state as JSON (GET); POST the full state to save it. Lookout for i's own workflow data — never touches the IBM i |
 | `/api/audit` | Recent audit entries as JSON (administrators only) |

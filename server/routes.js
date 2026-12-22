@@ -21,11 +21,12 @@ const SESSION_COOKIE = 'lookout_session';
  * @param {any} ctx.audit
  * @param {any} ctx.schedules
  * @param {{ state: () => any }} ctx.alertmanager
+ * @param {ReturnType<import('./live.js').createFastLane>} ctx.lane
  * @param {any} ctx.log
  */
-export function createHandler({ config, root, version, access, engine, reports, incidents, audit, schedules, alertmanager, log }) {
+export function createHandler({ config, root, version, access, engine, reports, incidents, audit, schedules, alertmanager, lane, log }) {
   const { auth, users, roleOf, canChange } = access;
-  const { send, json } = responders(contentSecurityPolicy(root));
+  const { send, json, headers } = responders(contentSecurityPolicy(root));
   const { clientOf, sessionCookie, sameOrigin } = requestInfo({ trustProxy: config.trustProxy, cookieSecure: config.cookieSecure, cookieName: SESSION_COOKIE });
   let lastScrape = null;
 
@@ -41,9 +42,35 @@ export function createHandler({ config, root, version, access, engine, reports, 
       grafana: { url: config.grafanaUrl },
       reports: { source: reports.source() },
       intervalMs: config.intervalMs,
+      live: lane.state(),
     };
     return s;
   }
+
+  // ---------- live stream ----------
+  // GET /api/live is a server-sent event stream. It tells an open dashboard when a collection has
+  // finished (so the page fetches it then, instead of polling) and carries the fast lane's readings.
+  // The fast lane runs only while at least one stream is open.
+  const streams = new Set();
+  const HEARTBEAT_MS = 20000;
+  function liveStream(req, res) {
+    res.writeHead(200, headers('text/event-stream; charset=utf-8', { 'x-accel-buffering': 'no', connection: 'keep-alive' }));
+    res.flushHeaders?.();
+    const write = (event, data) => { if (!res.writableEnded) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); };
+    res.write('retry: 5000\n\n');
+    const stop = lane.watch(write);
+    write('hello', { intervalMs: config.intervalMs, lane: lane.state(), full: lane.enabled && !stop });
+    const s = { write };
+    streams.add(s);
+    const beat = setInterval(() => { if (!res.writableEnded) res.write(': still here\n\n'); }, HEARTBEAT_MS);
+    const end = () => { clearInterval(beat); streams.delete(s); stop?.(); };
+    req.on('close', end);
+    res.on('error', end);
+    s.end = () => { end(); res.end(); };
+  }
+  /** A collection finished: open dashboards fetch the new snapshot. */
+  const collected = () => { const t = Date.now(); for (const s of streams) s.write('collected', { t }); };
+  const closeStreams = () => { for (const s of [...streams]) s.end(); };
 
   // Generate a schedule's report now, for "Run now" and for the timer.
   const renderSchedule = async (s) => { const d = await reports.digest({ type: s.type, env: s.env }); return reports.render(d, s.format === 'pdf' ? 'html' : s.format); };
@@ -125,7 +152,7 @@ export function createHandler({ config, root, version, access, engine, reports, 
     '/metrics': (req, res) => {
       if (config.metricsDenyProxied && (req.headers['x-forwarded-for'] || req.headers.forwarded)) return send(res, 404, 'Not found', 'text/plain');
       lastScrape = Date.now();
-      return send(res, 200, renderMetrics(engine), 'text/plain; version=0.0.4; charset=utf-8');
+      return send(res, 200, renderMetrics(engine, { live: lane.state() }), 'text/plain; version=0.0.4; charset=utf-8');
     },
     '/healthz': (req, res) => json(res, 200, { status: 'ok', version }),
     '/readyz': (req, res) => {
@@ -143,6 +170,7 @@ export function createHandler({ config, root, version, access, engine, reports, 
     '/api/report/data': (req, res, url) => reports.handle(req, url, res, send),
     '/api/report/summary': (req, res, url) => reports.summaryHandle(req, url, res, send, null),
     '/api/schedules': (req, res, url, user) => schedulesRoute(req, res, url, user),
+    '/api/live': (req, res) => liveStream(req, res),
     '/api/history': async (req, res, url) => {
       const asked = url.searchParams.get('range');
       // 7, 14 and 30 days come from Prometheus; Lookout for i itself keeps 24 hours.
@@ -204,5 +232,5 @@ export function createHandler({ config, root, version, access, engine, reports, 
     return serveStatic(root, path, res, send);
   }
 
-  return { handle, send, renderSchedule };
+  return { handle, send, renderSchedule, collected, closeStreams };
 }
