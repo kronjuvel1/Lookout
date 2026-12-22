@@ -1,0 +1,147 @@
+// The frame around every page: sidebar navigation with counts, the account box, the data-source pill.
+import { $, $$, clock, esc, icon, span } from '../util.js';
+import { tick } from '../app.js';
+import { ENV_NAMES, envOf, systemHealth } from './shared.js';
+import { NAV, NAV_ICON, S, navKey, store } from './state.js';
+
+export function renderAccount() {
+  const el = $('#account');
+  const me = S.me;
+  if (!me?.auth || !me.user) { el.hidden = true; return; }
+  el.hidden = false;
+  const roleLabel = me.role === 'viewer' ? 'Read-only viewer' : me.role === 'admin' ? 'Administrator' : 'Signed in';
+  el.innerHTML = `<span class="avatar" aria-hidden="true">${esc(me.user.slice(0, 1).toUpperCase())}</span><div class="grow"><p class="who">${esc(me.user)}</p><p class="role">${esc(roleLabel)}</p></div><button type="button" class="signout" id="signout">Sign out</button>`;
+  $('#signout').addEventListener('click', async () => {
+    try { await fetch('auth/logout', { method: 'POST' }); } catch {}
+    location.href = '/login';
+  });
+}
+
+export function renderNav(d) {
+  // One badge per thing to triage, never the same events twice: Alerts carries what is firing here; Systems
+  // counts only the other partitions that need a look. Blocker counts live on the Overview, not in the rail.
+  const here = S.provider?.activeSystem ?? d?.system.name;
+  const others = S.fleet.filter((x) => x.id !== here && x.name !== here && systemHealth(x).state !== 'ok');
+  const counts = d ? {
+    alerts: [d.alerts.firing.length, d.alerts.firing.some((a) => a.severity === 'critical') ? 'critical' : 'warning', 'firing'],
+    systems: [others.length, others.some((x) => systemHealth(x).state === 'critical') ? 'critical' : 'warning', 'other partitions need a look'],
+  } : {};
+  const nav = $('#nav');
+  // The links are built once; after that only their state changes, in place. Rebuilding on every refresh
+  // or fold would restart the fold animation, drop keyboard focus and make the sidebar jump.
+  if (!nav.querySelector('.nav-group')) {
+    nav.innerHTML = NAV.map(([g, items], gi) => `<div class="nav-group" id="nav-g${gi}" data-group="${esc(g)}">
+      <button class="nav-head" type="button" aria-controls="nav-g${gi}" data-group="${esc(g)}"><span>${g}</span>${icon('chevron', 14)}</button>
+      ${items.map(([k, l]) => `<a href="#${k}" data-k="${k}">${icon(NAV_ICON[k], 18)}<span class="label">${l}</span></a>`).join('')}</div>`).join('');
+  }
+  const cur = navKey(S.view);
+  NAV.forEach(([g, items], gi) => {
+    const group = $(`#nav-g${gi}`), head = $('.nav-head', group);
+    const closed = navClosed.has(g);
+    group.classList.toggle('closed', closed);
+    head.setAttribute('aria-expanded', String(!closed));
+    // A folded group says how many of its folded-away pages need a look, at the worst severity among them.
+    // The page you are on stays visible with its own count, so it is left out here.
+    const folded = items.filter(([k]) => k !== cur);
+    const n = closed ? folded.reduce((t, [k]) => t + ((counts[k] || [0])[0]), 0) : 0;
+    const sev = folded.some(([k]) => counts[k]?.[0] && counts[k][1] === 'critical') ? 'critical' : 'warning';
+    setCount(head, n, sev, `${n} need a look`, $('.ic', head));
+    for (const a of $$('a', group)) {
+      const k = a.dataset.k;
+      if (k === cur) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+      // The icon rail shows every page whatever is folded, so nothing in it may be inert.
+      const hide = closed && k !== cur && !document.documentElement.classList.contains('sb-collapsed');
+      a.toggleAttribute('inert', hide);
+      const [c, s2, what] = counts[k] || [0];
+      setCount(a, c, s2, `${c} ${what}`, null);
+    }
+  });
+}
+// Add, update or remove the count badge inside a nav row without touching anything else in it.
+export function setCount(parent, n, sev, label, before) {
+  let el = parent.querySelector(':scope > .count');
+  if (!n) { el?.remove(); return; }
+  if (!el) { el = document.createElement('span'); parent.insertBefore(el, before); }
+  const cls = `count ${sev}`;
+  if (el.className !== cls) el.className = cls;
+  if (el.textContent !== String(n)) el.textContent = String(n);
+  if (el.getAttribute('aria-label') !== label) el.setAttribute('aria-label', label);
+}
+
+// Sidebar groups fold open and closed. Which ones are closed is kept in this browser.
+export const NAV_LS = 'lookout:nav-closed';
+export const navClosed = new Set((() => { try { return JSON.parse(store?.getItem(NAV_LS)) || []; } catch { return []; } })());
+$('#nav').addEventListener('click', (e) => {
+  const head = e.target.closest('.nav-head');
+  if (!head) return;
+  const g = head.dataset.group;
+  if (navClosed.has(g)) navClosed.delete(g); else navClosed.add(g);
+  try { store?.setItem(NAV_LS, JSON.stringify([...navClosed])); } catch {}
+  renderNav(S.data); // in place: the fold animates and focus stays on the heading
+});
+
+// The menu only changes how often this screen asks the Lookout server for its latest reading.
+// On a live IBM i the server reads the system every COLLECT_INTERVAL_MS (15 s by default), so a
+// faster screen refresh would mostly show the same reading again: those choices are hidden there.
+// The browser demo simulates a new reading on every refresh, so it keeps every choice.
+export function syncRefreshChoices(d) {
+  const sel = $('#interval');
+  const floor = d.source === 'live' ? d.integrations?.intervalMs || 15000 : 0;
+  if (sel.dataset.floor === String(floor)) return;
+  sel.dataset.floor = String(floor);
+  sel.querySelector('option[data-server]')?.remove();
+  if (floor && ![...sel.options].some((o) => +o.value === floor)) {
+    const o = new Option(`Every ${span(floor)}`, String(floor));
+    o.dataset.server = '1';
+    sel.add(o, [...sel.options].find((x) => +x.value > floor) || null);
+  }
+  for (const o of sel.options) o.hidden = o.disabled = +o.value < floor;
+  if (S.interval < floor) { S.interval = floor; clearTimeout(S.timer); if (!S.paused) S.timer = setTimeout(tick, S.interval); }
+  sel.value = String(S.interval);
+  sel.title = floor ? `How often this screen updates. The Lookout server reads the IBM i every ${span(floor)}.` : 'How often this screen updates. Demo data is simulated on every update.';
+}
+
+export function renderChrome(d) {
+  renderNav(d);
+  syncRefreshChoices(d);
+  $('#brand-sys').textContent = `${d.system.name}, ${d.system.release}`;
+  const [dot, label, text] = S.error || d.stale ? ['down', 'Offline', `Connection lost. Showing data from ${clock(d.timestamp)}.`]
+    : d.source === 'live' ? ['live', 'Live', `The Lookout server reads the IBM i every ${span(d.integrations?.intervalMs || 15000)}. This screen asks it for the latest reading every ${span(S.interval)}.`]
+      : d.integrations?.simulated ? ['demo', 'Demo', d.scenarioNote || 'Simulated in your browser. Run Lookout for i with your IBM i details for live data.']
+        : ['demo', 'Demo', 'The Lookout for i server has no IBM i details yet. Add them to .env to see live data.'];
+  const pill = $('#source-pill');
+  pill.className = `source-pill ${dot}`;
+  pill.innerHTML = `<span class="dot ${dot}"></span>${esc(label)}`;
+  pill.setAttribute('aria-label', `Data source: ${label}. Show details`);
+  pill.title = text;
+  $('#source-pop').innerHTML = `<p class="pop-title"><span class="dot ${dot}"></span>${esc(label === 'Demo' ? 'Demo data' : label)}</p><p>${esc(text)}</p>`;
+  // d.timestamp is when the reading was taken, which on a live system is the IBM i read, not the screen refresh.
+  $('#updated').textContent = S.paused ? `Paused at ${clock(d.timestamp)}` : d.source === 'live' ? `Read at ${clock(d.timestamp)}` : `Updated ${clock(d.timestamp)}`;
+  $('#crumb-sys').textContent = d.system.name;
+  // Which environment this partition is in, on every page. Only shown when it is known: the demo fleet and
+  // multi-system setups say it; a single live system with no environment configured shows none.
+  const env = envOf(d);
+  const envEl = $('#crumb-env');
+  envEl.hidden = !env;
+  if (env) { envEl.textContent = env; envEl.className = `env-tag env-${env.toLowerCase()}`; envEl.title = ENV_NAMES[env] || env; }
+  $('#toolbar').classList.toggle('is-paused', S.paused);
+  const live = $('#live');
+  live.classList.toggle('paused', S.paused);
+  live.classList.toggle('down', !!(S.error || d.stale));
+  live.title = $('#updated').textContent;
+  const firing = d.alerts.firing.length;
+  document.title = firing ? `(${firing}) ${d.system.name} – Lookout for i` : `${d.system.name} – Lookout for i`;
+}
+
+export function labelStacks() {
+  for (const t of $$('table.stack')) {
+    if (!t.tHead || !t.tBodies[0]) continue;
+    const heads = [...t.tHead.rows[0].cells].map((c) => c.textContent.replace(/[↑↓]/g, '').trim());
+    for (const r of t.tBodies[0].rows) [...r.cells].forEach((c, i) => { c.dataset.l = heads[i] || ''; });
+  }
+}
+// Some tables are filled after an await (capacity, reports), after render() has labelled the page, so label
+// again whenever the view's content changes.
+export let stackRaf = 0;
+new MutationObserver(() => { cancelAnimationFrame(stackRaf); stackRaf = requestAnimationFrame(labelStacks); })
+  .observe(document.getElementById('content') || document.body, { childList: true, subtree: true });

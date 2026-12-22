@@ -11,7 +11,7 @@
     "start": "node server/server.js",
     "live": "node --env-file=.env server/server.js",
     "test": "node --test test/*.test.js",
-    "check": "for f in server/*.js public/js/*.js public/js/report/*.js test/*.js scripts/*.js; do node --check \"$f\" || exit 1; done",
+    "check": "for f in server/*.js public/js/*.js public/js/dashboard/*.js public/js/dashboard/views/*.js public/js/report/*.js test/*.js test/helpers/*.js scripts/*.js; do node --check \"$f\" || exit 1; done",
     "check-ibmi": "node --env-file=.env scripts/check-ibmi.js",
     "add-user": "node scripts/add-user.js",
     "sample-report": "node scripts/sample-report.js"
