@@ -12,6 +12,7 @@ import { summaryHtml, summaryCsv } from '../public/js/report/summary-html.js';
 import { DEMO_SYSTEMS } from '../public/js/demo.js';
 import { THRESHOLDS, level, aspForecast } from '../public/js/util.js';
 import { ASP_FORECAST_LINES } from '../public/js/thresholds.js';
+import { trendStep, longSeries } from '../public/js/trend.js';
 
 const SERVER_TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
@@ -32,7 +33,9 @@ const PROM = {
   diskHigh: (s) => `max(avg_over_time(ibmi_disk_busy_percent[${s}]))`,
   mchFaults: (s) => `max(avg_over_time(ibmi_memory_pool_faults_per_second{pool_id="1"}[${s}]))`,
   userFaults: (s) => `sum(avg_over_time(ibmi_memory_pool_faults_per_second{pool_id!="1"}[${s}]))`,
-  n: (s) => `max(count_over_time(ibmi_cpu_utilization_percent[${s}]))`,
+  // Readings in the window. The system ASP is exported on every successful collection; CPU is not
+  // (the first reading after a reconnect has none), so it would undercount.
+  n: (s) => `max(count_over_time(ibmi_system_asp_used_percent[${s}]))`,
 };
 const MAX_POINTS = 10000; // Prometheus refuses more than 11,000 points per series
 
@@ -40,13 +43,13 @@ const MAX_POINTS = 10000; // Prometheus refuses more than 11,000 points per seri
 export function createReports({ engine, live, prometheusUrl, version, log, fetchImpl = fetch }) {
   const prom = prometheusUrl?.replace(/\/$/, '');
 
-  async function fromPrometheus(from, to, stepMs) {
+  async function fromPrometheus(from, to, stepMs, keys = Object.keys(PROM)) {
     const step = Math.round(stepMs / 1000);
     const byT = new Map();
     // Prometheus timestamps mark the END of each window; our rows are labelled by their start.
     for (let start = from + stepMs; start <= to; start += MAX_POINTS * stepMs) {
       const end = Math.min(to, start + (MAX_POINTS - 1) * stepMs);
-      await Promise.all(Object.entries(PROM).map(async ([key, q]) => {
+      await Promise.all(Object.entries(PROM).filter(([key]) => keys.includes(key)).map(async ([key, q]) => {
         const url = `${prom}/api/v1/query_range?${new URLSearchParams({ query: q(`${step}s`), start: String(start / 1000), end: String(end / 1000), step: String(step) })}`;
         const res = await fetchImpl(url, { signal: AbortSignal.timeout(20000), headers: { accept: 'application/json' } });
         const body = await res.json().catch(() => ({}));
@@ -183,5 +186,16 @@ export function createReports({ engine, live, prometheusUrl, version, log, fetch
   /** Readings from Prometheus to fill the engine's history after a restart, or [] without Prometheus. */
   const recent = (from, to, stepMs) => (live && prom ? fromPrometheus(from, to, stepMs) : Promise.resolve([]));
 
-  return { handle, summaryHandle, digest, render, samples, recent, source: () => (!live ? 'demo' : prom ? 'prometheus' : 'memory') };
+  /**
+   * Trends past the 24 hours kept in memory (7, 14 or 30 days), from Prometheus. Null when there
+   * is no Prometheus to ask.
+   */
+  async function trend(rangeMs, now = Date.now()) {
+    if (!live || !prom) return null;
+    const stepMs = trendStep(rangeMs), to = Math.floor(now / stepMs) * stepMs, from = to - rangeMs;
+    const rows = await fromPrometheus(from, to, stepMs, ['cpu', 'cpuMax', 'asp', 'active', 'msgw', 'replies', 'n']);
+    return longSeries(rows, { from, to, stepMs, source: 'prometheus' });
+  }
+
+  return { handle, summaryHandle, digest, render, samples, recent, trend, source: () => (!live ? 'demo' : prom ? 'prometheus' : 'memory') };
 }

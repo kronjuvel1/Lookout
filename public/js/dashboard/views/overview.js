@@ -1,7 +1,8 @@
 // Overview: the one page that says whether the IBM i is all right.
 import { $, THRESHOLDS, ago, aspForecast, esc, gb, glyph, icon, level, n0, n1, pct, span } from '../../util.js';
 import { sparkline } from '../../charts.js';
-import { ENV_NAMES, alertRow, empty, envOf, groupBlocked, jobId, levelColor, meter } from '../shared.js';
+import { ENV_NAMES, alertRow, empty, envOf, failedPart, groupBlocked, jobId, levelColor, meter } from '../shared.js';
+import { PART_LABELS } from '../../ibmi.js';
 import { S } from '../state.js';
 
 export const views = {
@@ -60,7 +61,7 @@ export const views = {
       $('#ov-health').innerHTML = `
         <a class="kpi cpu ${cpuL}" href="#trends">
           <span class="kpi-label">CPU${cpuL !== 'ok' ? glyph(cpuL, 14) : ''}<span class="kpi-aside">last ${esc(span(hist.length ? hist.at(-1).t - hist[0].t : 0))}</span></span>
-          <span class="kpi-row"><b class="kpi-val">${esc(n1(st.cpuPct))}<small>%</small></b><span class="kpi-cap">avg ${esc(pct(avg))} · peak ${esc(pct(peak))}</span></span>
+          <span class="kpi-row"><b class="kpi-val">${esc(n1(st.cpuPct))}${st.cpuPct == null ? '' : '<small>%</small>'}</b><span class="kpi-cap">${st.cpuPct == null && !vs.length ? 'measuring the first interval' : `avg ${esc(pct(vs.length ? avg : null))} · peak ${esc(pct(vs.length ? peak : null))}`}</span></span>
           <span class="cpu-trace" role="img" aria-label="CPU over the last 10 minutes: average ${esc(pct(avg))}, peak ${esc(pct(peak))}, alert at ${THRESHOLDS.cpu[1]}%">${sparkline(hist, cpuL === 'ok' ? 'var(--chart-1)' : levelColor(cpuL), { min: 0, max: 100 })}<span class="trace-th" style="top:${thTop.toFixed(1)}%"><span>${THRESHOLDS.cpu[1]}%</span></span></span>
           <span class="kpi-cap">${esc(sys.cpus)} processors · alert at ${THRESHOLDS.cpu[1]}%</span>
         </a>
@@ -84,13 +85,15 @@ export const views = {
       const msgwJobs = d.jobs.filter((j) => j.status === 'MSGW');
       const waiting = d.messages.filter((m) => m.needsReply).sort((a, b) => a.time - b.time);
       const held = d.jobQueues.filter((q) => q.status === 'HELD' && q.waiting > 0);
+      // A part whose query failed has no count (a dash), not 0: "Nothing to answer" would be a guess.
+      const unread = (part) => (failedPart(d, part) ? `No data: ${PART_LABELS[part]} could not be read. See Collector health.` : null);
       const blockers = [
-        { cat: 'replies', n: waiting.length, label: 'Replies waiting', lvl: 'critical', ctx: waiting.length ? `Oldest ${waiting[0].id}, ${ago(waiting[0].time).replace(/ ago$/, '')}` : 'Nothing to answer' },
-        { cat: 'msgw', n: msgwJobs.length, label: 'Jobs in MSGW', lvl: 'warning', ctx: msgwJobs.length ? msgwJobs.slice(0, 2).map((j) => j.name).join(', ') + (msgwJobs.length > 2 ? ` +${msgwJobs.length - 2}` : '') : 'None stopped' },
-        { cat: 'queues', n: held.length, label: 'Held job queues', lvl: 'warning', ctx: held.length ? `${held[0].name}, ${n0(held[0].waiting)} waiting` : 'All released' },
+        { cat: 'replies', n: unread('messages') ? null : waiting.length, label: 'Replies waiting', lvl: 'critical', ctx: unread('messages') || (waiting.length ? `Oldest ${waiting[0].id}, ${ago(waiting[0].time).replace(/ ago$/, '')}` : 'Nothing to answer') },
+        { cat: 'msgw', n: unread('jobs') ? null : msgwJobs.length, label: 'Jobs in MSGW', lvl: 'warning', ctx: unread('jobs') || (msgwJobs.length ? msgwJobs.slice(0, 2).map((j) => j.name).join(', ') + (msgwJobs.length > 2 ? ` +${msgwJobs.length - 2}` : '') : 'None stopped') },
+        { cat: 'queues', n: unread('jobQueues') ? null : held.length, label: 'Held job queues', lvl: 'warning', ctx: unread('jobQueues') || (held.length ? `${held[0].name}, ${n0(held[0].waiting)} waiting` : 'All released') },
       ];
       // Shown as filters on the Needs attention list: the same items, counted, one tap to see only them.
-      $('#ov-blockers').innerHTML = `<span class="bc-label">Blocked on a person</span>` + blockers.map((b) => `<button type="button" class="bchip ${b.n ? b.lvl : 'ok'}" data-ov-cat="${b.cat}" aria-pressed="${F.cat === b.cat}" title="${esc(b.ctx)}" ${b.n ? '' : 'disabled'}><b>${esc(n0(b.n))}</b>${esc(b.label)}</button>`).join('');
+      $('#ov-blockers').innerHTML = `<span class="bc-label">Blocked on a person</span>` + blockers.map((b) => `<button type="button" class="bchip ${b.n ? b.lvl : b.n == null ? 'nodata' : 'ok'}" data-ov-cat="${b.cat}" aria-pressed="${F.cat === b.cat}" title="${esc(b.ctx)}" ${b.n ? '' : 'disabled'}><b>${esc(n0(b.n))}</b>${esc(b.label)}</button>`).join('');
 
       // ---- Feed: severity tabs and the blocker filter.
       const CAT = { replies: ['IBMiInquiryWaiting'], msgw: ['IBMiJobInMSGW'], queues: ['IBMiJobQueueHeld'] };
@@ -121,7 +124,7 @@ export const views = {
       const groups = new Map();
       for (const j of d.jobs) {
         const g = groups.get(j.name) || { name: j.name, jobs: [], cpu: 0 };
-        g.jobs.push(j); g.cpu += j.cpuPct; groups.set(j.name, g);
+        g.jobs.push(j); if (j.cpuPct != null) g.cpu += j.cpuPct; else g.unread = (g.unread || 0) + 1; groups.set(j.name, g);
       }
       const top = [...groups.values()].sort((a, b) => b.cpu - a.cpu).slice(0, 5);
       const max = Math.max(1, top[0]?.cpu || 0);
@@ -133,7 +136,7 @@ export const views = {
         const insp = many ? '' : ` data-insp="job:${esc(jobId(j))}"`;
         return `<li><a href="#jobs?q=${encodeURIComponent(g.name)}"${insp} title="${many ? `Show the ${g.jobs.length} ${esc(g.name)} jobs` : 'Open this job'}"><span class="rank">${top.indexOf(g) + 1}</span>
           <span class="who"><b class="mono">${esc(g.name)}${many ? ` <span class="times">×${g.jobs.length}</span>` : ''}${!many && (j.status === 'MSGW' || j.status === 'LCKW') ? ` <span class="tag ${j.status === 'MSGW' ? 'crit' : 'warn'} st">${esc(j.status)}</span>` : ''}</b><span>${esc(meta)}</span></span>
-          <span class="bar-cell">${meter((g.cpu / max) * 100)}<span class="num">${esc(pct(g.cpu))}</span></span></a></li>`;
+          <span class="bar-cell">${meter((g.cpu / max) * 100)}<span class="num">${esc(pct(g.unread === g.jobs.length ? null : g.cpu))}</span></span></a></li>`;
       }).join('');
 
     },

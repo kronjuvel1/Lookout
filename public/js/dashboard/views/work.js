@@ -1,7 +1,7 @@
 // Active jobs, Operator messages, Storage, and Subsystems and job queues.
 import { $, THRESHOLDS, ago, badge, esc, gb, glyph, icon, level, n0, pct } from '../../util.js';
 import { render } from '../../app.js';
-import { empty, jobInsights, jobTable, meter, segmented } from '../shared.js';
+import { empty, failedPart, jobInsights, jobTable, meter, noData, segmented } from '../shared.js';
 import { JOB_STATUS_FILTERS, S, TYPE_FILTERS, remember } from '../state.js';
 
 export const views = {
@@ -37,11 +37,13 @@ export const views = {
       });
       const { key, dir } = S.sort;
       // Jobs stopped on a message need a person, so they stay on top whatever the sort.
-      jobs.sort((a, b) => (Number(b.status === 'MSGW') - Number(a.status === 'MSGW')) || (typeof a[key] === 'number' ? a[key] - b[key] : String(a[key]).localeCompare(String(b[key]))) * dir);
+      // A figure with no reading (null) sorts as the lowest.
+      const isNum = (v) => typeof v === 'number' || v == null;
+      jobs.sort((a, b) => (Number(b.status === 'MSGW') - Number(a.status === 'MSGW')) || (isNum(a[key]) && isNum(b[key]) ? (a[key] ?? -1) - (b[key] ?? -1) : String(a[key]).localeCompare(String(b[key]))) * dir);
       $('#job-insights').innerHTML = jobInsights(d.jobs);
       const filtered = q || S.jobSbs || S.type !== 'all';
       $('#job-results').innerHTML = filtered ? `Showing ${n0(jobs.length)} of ${n0(d.jobs.length)} <button type="button" class="linklike" data-job-clear>Clear filters</button>` : '';
-      $('#job-table').innerHTML = jobTable(jobs);
+      $('#job-table').innerHTML = failedPart(d, 'jobs') ? noData(d, 'jobs') : jobTable(jobs);
     },
   },
 
@@ -67,6 +69,12 @@ export const views = {
       const qn = d.messages[0]?.queue || 'QSYS/QSYSOPR';
       $('#msg-w-n').innerHTML = `<span class="mono">${esc(qn)}</span>${w.length ? ` · ${w.length} ${w.length === 1 ? 'message' : 'messages'}` : ''}`;
       $('#msg-r-n').innerHTML = `<span class="mono">${esc(qn)}</span> · ${r.length} ${r.length === 1 ? 'message' : 'messages'}`;
+      if (failedPart(d, 'messages')) {
+        // A refused query is not an empty queue: say so, rather than "No replies needed".
+        $('#msg-w-n').innerHTML = `<span class="mono">${esc(qn)}</span>`; $('#msg-r-n').innerHTML = $('#msg-w-n').innerHTML;
+        $('#msg-w').innerHTML = noData(d, 'messages'); $('#msg-r').innerHTML = '';
+        return;
+      }
       $('#msg-w').innerHTML = w.length ? w.map(row).join('') : empty('ok', 'No replies needed', 'No job is waiting on the operator.');
       $('#msg-r').innerHTML = r.length ? r.map(row).join('') : empty('info', 'The queue is empty', 'New messages in QSYSOPR show up here.');
     },
@@ -122,11 +130,13 @@ export const views = {
         const qline = qs.length ? `<p class="sub rel">Queues ${qs.map((q) => `<span class="mono${q.status === 'HELD' ? ' held' : ''}">${esc(q.library)}/${esc(q.name)}${q.status === 'HELD' ? ' (held)' : ''}</span>`).join(', ')}</p>` : '';
         return `<div data-insp="sbs:${esc(s.library)}/${esc(s.name)}"><div class="grow"><p class="title mono">${esc(s.library)}/${esc(s.name)}</p><p class="sub">${s.status === 'ACTIVE' ? `${s.active} active ${s.active === 1 ? 'job' : 'jobs'}${s.max ? `, maximum ${s.max}` : ''}` : 'Not started'}</p>${qline}</div>${s.status === 'ACTIVE' ? badge('ok', 'Active') : badge('pending', 'Inactive')}</div>`;
       }).join('')}</div>` : empty('info', 'None in this filter', 'Choose All to see every subsystem.');
+      if (failedPart(d, 'subsystems')) { $('#wk-s').innerHTML = noData(d, 'subsystems'); $('#wk-s-f').innerHTML = ''; $('#wk-s-n').textContent = ''; }
       const jq = d.jobQueues.filter((q) => F.q === 'all' || (F.q === 'held' ? q.status === 'HELD' : q.waiting > 0));
       $('#wk-q').innerHTML = jq.length ? `<div class="list">${jq.map((q) => {
         const srv = q.subsystem ? `, served by <span class="mono">${esc(q.subsystem)}</span>${sbsState.get(q.subsystem) && sbsState.get(q.subsystem) !== 'ACTIVE' ? ' <span class="warn-text">(not started)</span>' : ''}` : ', not attached to a subsystem';
         return `<div data-insp="jobq:${esc(q.library)}/${esc(q.name)}"><div class="grow"><p class="title mono">${esc(q.library)}/${esc(q.name)}</p><p class="sub">${esc(n0(q.waiting))} waiting${srv}</p></div>${q.status === 'HELD' ? badge(q.waiting ? 'warning' : 'pending', 'Held') : badge('ok', 'Released')}</div>`;
       }).join('')}</div>` : empty('ok', 'None in this filter', F.q === 'held' ? 'No job queue is held.' : 'No jobs are waiting in any queue.');
+      if (failedPart(d, 'jobQueues')) { $('#wk-q').innerHTML = noData(d, 'jobQueues'); $('#wk-q-f').innerHTML = ''; }
     },
   },
 };

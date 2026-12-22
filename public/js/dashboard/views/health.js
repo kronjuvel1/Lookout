@@ -12,7 +12,7 @@ export const views = {
     mount(el) {
       el.innerHTML = `<div class="grid">
         <section class="card s6" id="hl-avail"></section><section class="card s6" id="hl-speed"></section>
-        <section class="card s12"><div class="card-head"><h2>Collection time</h2>${segmented('hl-range', Object.entries(RANGE_LABEL), S.range, 'Time range')}</div><div class="chart short" id="hl-chart"></div>
+        <section class="card s12"><div class="card-head"><h2>Collection time</h2>${segmented('hl-range', Object.entries(RANGE_LABEL), RANGE_LABEL[S.range] ? S.range : '24h', 'Time range')}</div><div class="chart short" id="hl-chart"></div>
           <div class="legend"><span><i style="background:var(--blue)"></i>Slowest collection in each interval</span><span><i style="background:var(--red)"></i>Failed collection</span></div></section>
         <section class="card s4"><div class="card-head"><h2>Query time</h2><p>Last collection</p></div><div id="hl-q"></div></section>
         <section class="card s4"><div class="card-head"><h2>Service</h2></div><ul class="list kv" id="hl-svc"></ul></section>

@@ -54,3 +54,5 @@ export const TYPE_FILTERS = [['all', 'All'], ['BCH', 'Batch'], ['INT', 'Interact
 export const JOB_STATUS_FILTERS = new Set(['MSGW', 'LCKW']);
 export const LONG_RUNNING_MS = 2 * 60 * 60 * 1000; // a batch job active over two hours is worth a look
 export const RANGE_LABEL = { '1h': '1 hour', '6h': '6 hours', '24h': '24 hours' };
+// Trends also offers the longer ranges Prometheus keeps (public/js/trend.js).
+export const TREND_RANGE_LABEL = { ...RANGE_LABEL, '7d': '7 days', '14d': '14 days', '30d': '30 days' };

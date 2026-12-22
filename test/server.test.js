@@ -39,6 +39,14 @@ describe('server, demo mode, no sign-in', () => {
     assert.deepEqual(Object.keys(a.body).sort(), Object.keys(b.body).sort());
   });
 
+  test('longer trend ranges say they need Prometheus when it is not set', async () => {
+    const r = await srv.json('/api/history?range=14d');
+    assert.equal(r.status, 200);
+    assert.equal(r.body.source, 'none');
+    assert.deepEqual(r.body.points, []);
+    assert.match(r.body.unavailable, /PROMETHEUS_URL/);
+  });
+
   test('/metrics is Prometheus text and the scrape is recorded', async () => {
     const r = await srv.request('/metrics');
     assert.equal(r.status, 200);

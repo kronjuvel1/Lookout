@@ -57,6 +57,7 @@ export function simulatedIbmi({ clock, cpu, estimates = {}, qqrytimlmt = null, q
     { name: '123458/QUSER/STUCK', share: 0, type: 'BCH', status: 'MSGW' },
   ];
 
+  /** @returns {any[]} */
   function rows(kind, from, to) {
     const secs = Math.floor((to - from) / 1000);
     // The IBM i works the average out over the exact interval, then reports it rounded.
@@ -93,7 +94,7 @@ export function simulatedIbmi({ clock, cpu, estimates = {}, qqrytimlmt = null, q
       log.connects++;
       const baseline = {}, args = {}, mine = generation;
       return {
-        /** @param {string} sql @param {{ timeout?: number }} [opts] */
+        /** @param {string} sql @param {{ timeout?: number }} [opts] @returns {Promise<any[]>} */
         async query(sql, opts = {}) {
           if (mine !== generation) throw err('08S01', 'Communication link failure.');
           const kind = kindOf(sql);
