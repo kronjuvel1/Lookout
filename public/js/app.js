@@ -15,6 +15,7 @@ import { NAV, RANGE_LABEL, S, TAB_GROUPS, remember, tabGroup } from './dashboard
 import { VIEWS } from './dashboard/views/index.js';
 import { overlay, streaming, syncStream } from './dashboard/live.js';
 import { reportModules } from './dashboard/views/export.js';
+import { checkBuild } from './dashboard/update.js';
 
 let INSPECTOR = null;
 
@@ -144,6 +145,7 @@ export async function tick() {
     S.incStore ??= makeIncidentStore();
     await S.incStore.load();
     S.data = overlay(await S.provider.snapshot());
+    S.updateReady = checkBuild(S.data?.build);
     S.fleet = buildFleet();
     S.incidents = S.incStore.sync(S.data);
     S.incById = new Map(S.incidents.map((i) => [i.key, i]));
@@ -195,11 +197,12 @@ export function render() {
   const d = S.data;
   const msg = S.error || (d?.stale ? `Lookout for i can’t reach ${d.system.name}. ${d.health.lastError?.message || ''}` : '');
   const partial = d && !msg ? Object.keys(d.health?.queryErrors || {}).filter((k) => k !== 'system') : [];
-  banner.hidden = !msg && !partial.length && !S.notice;
-  banner.classList.toggle('info', !msg && (partial.length > 0 || Boolean(S.notice)));
+  banner.hidden = !msg && !partial.length && !S.notice && !S.updateReady;
+  banner.classList.toggle('info', !msg && (partial.length > 0 || Boolean(S.notice) || Boolean(S.updateReady)));
   // Two different retries: the server tries the IBM i again on its own interval; this screen tries the server again on its refresh.
   const retry = S.error ? `This screen tries again every ${span(pollMs())}.` : `Lookout for i tries again every ${span(d?.integrations?.intervalMs || S.interval)}.`;
   if (msg) banner.innerHTML = `${glyph('critical')}<span>${esc(msg)} ${esc(retry)}</span>`;
+  else if (S.updateReady) banner.innerHTML = `${glyph('info')}<span>A new version of Lookout for i is installed. This page will switch to it when you finish typing. <button type="button" class="linklike" data-reload>Reload now</button></span>`;
   else if (S.notice) banner.innerHTML = `${glyph('warning')}<span>${esc(S.notice)}</span>`;
   else if (partial.length) banner.innerHTML = `${glyph('info')}<span>${esc(partialText(d.health.queryErrors, partial))} <a href="#health">Collector health</a> has the full messages.</span>`;
   if (!d) return;
@@ -318,6 +321,7 @@ function toggleSidebar() {
   reportModules();
 
   document.addEventListener('click', onIncidentAction);
+  $('#banner').addEventListener('click', (e) => { if (e.target.closest('[data-reload]')) location.reload(); });
   document.addEventListener('keydown', onIncidentAction);
   window.addEventListener('hashchange', route);
   window.addEventListener('scroll', () => $('#toolbar').classList.toggle('scrolled', window.scrollY > 40), { passive: true });

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Updates take effect everywhere
+- **`scripts/update-office.sh`** updates the office deployment: it pulls, rebuilds Lookout for i, and restarts Caddy, Prometheus, Alertmanager or Grafana when their configuration under `ops/` changed (`--all` restarts them anyway). Before, `git pull` and `docker compose up -d` left Prometheus on the old alert rules, so fixed alerts kept firing and new ones never appeared. The Ansible role already restarts the whole stack on a new version; its handler now says why that matters.
+- **Open dashboards pick up a new version by themselves.** Every snapshot carries a fingerprint of the dashboard's files; when it changes after an upgrade, the page reloads. If someone is typing in a search, note or form, it waits, says a new version is installed, and offers to reload.
+
 ### Fixes from the first run on a real IBM i
 - **No more false "Subsystem down" for QBATCH and QINTER** on systems where QBASE is the controlling subsystem. Lookout reads `QCTLSBSD` (and treats an active QSYS/QBASE the same way); with QBASE in control, QBATCH and QINTER are not expected to run. QBATCH is also not expected while another active subsystem serves the QGPL/QBATCH job queue. `/metrics` adds `ibmi_subsystem_required`, and the Prometheus rule uses it. Subsystems and queues shows the controlling subsystem.
 - **Install-media subsystems are no longer listed.** QINMEDIA holds never-started copies of the IBM subsystem descriptions, which showed up as ten extra inactive subsystems.

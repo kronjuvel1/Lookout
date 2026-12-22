@@ -69,7 +69,7 @@ jobs:
         run: |
           pip install --quiet yamllint==1.37.1
           yamllint deploy/argocd deploy/environments ansible .github/workflows
-          shellcheck deploy/scripts/*.sh deploy/lite/*.sh
+          shellcheck deploy/scripts/*.sh deploy/lite/*.sh scripts/*.sh
 
   terraform:
     name: Terraform

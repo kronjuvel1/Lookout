@@ -6,7 +6,7 @@ export const remember = (k, v) => { try { store?.setItem(`lookout:${k}`, JSON.st
 const recall = (k, d) => { try { const v = store?.getItem(`lookout:${k}`); return v == null ? d : JSON.parse(v); } catch { return d; } };
 
 export const S = {
-  view: 'overview', mounted: null, data: null, provider: null, error: null,
+  view: 'overview', mounted: null, data: null, provider: null, error: null, updateReady: false,
   // interval: how often this screen updates, in ms; 0 is "Live" (the server pushes readings, dashboard/live.js).
   paused: false, interval: recall('refresh', 0), timer: null, streamUp: false, lane: null,
   range: recall('range', '6h'), hoverSync: recall('hover-sync', 'one'), history: null, historyKey: '', historyAt: 0,

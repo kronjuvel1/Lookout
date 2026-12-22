@@ -210,3 +210,30 @@ describe('live header', () => {
     } finally { await ctx.close(); }
   });
 });
+
+describe('after an upgrade', () => {
+  let srv;
+  before(async () => { srv = await startServer(); });
+  after(() => srv.stop());
+
+  test('an open page waits while someone types in the search, then reloads to the new version', async () => {
+    const { page, errors, close } = await open(srv.base, '/app#jobs');
+    try {
+      await page.waitForSelector('#job-q');
+      // From now on the server reports another build, as it would after an upgrade.
+      await page.route('**/api/snapshot', async (route) => {
+        const res = await route.fetch(); const body = await res.json();
+        await route.fulfill({ response: res, json: { ...body, build: 'upgraded0000' } });
+      });
+      await page.fill('#job-q', 'QZDA');
+      await page.waitForSelector('#banner [data-reload]', { timeout: 10000 });
+      assert.match(await page.textContent('#banner'), /new version/);
+      assert.equal(await page.inputValue('#job-q'), 'QZDA', 'what was typed is still there');
+      // Once the search is cleared and left, the next refresh reloads the page.
+      const reloaded = page.waitForEvent('load', { timeout: 15000 });
+      await page.fill('#job-q', ''); await page.locator('#title').click();
+      await reloaded;
+      assert.deepEqual(errors, []);
+    } finally { await page.unrouteAll({ behavior: 'ignoreErrors' }); await close(); }
+  });
+});

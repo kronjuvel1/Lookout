@@ -189,6 +189,8 @@ docker compose -f compose.office.yml run --rm lookout node scripts/add-user.js r
 docker compose -f compose.office.yml up -d --build
 ```
 
+**Updating.** Run `scripts/update-office.sh` in the Lookout folder. It pulls the latest version, rebuilds Lookout for i, and restarts Caddy, Prometheus, Alertmanager or Grafana when their files under `ops/` changed: they read those files only when they start, so `git pull` and `docker compose up -d` alone leave them on the old alert rules or proxy settings. `--all` restarts all four anyway. Open dashboards switch to the new version by themselves; one where someone is typing waits and says so. With Ansible, the playbook does the same (it restarts the whole stack when the version changes).
+
 Ask IT to point `LOOKOUT_HOSTNAME` at the server in DNS. With `LOOKOUT_TLS=internal` (the default), Caddy issues its own certificate. Install its root on office PCs so browsers trust it:
 
 ```bash
@@ -502,6 +504,7 @@ docs/              cloud walkthrough, ADRs, cost, security controls, game day
 | Connection refused / timeout | The IBM i host servers (ports 449, 8476 and 8471) are unreachable. Check the host name, that the partition is up, and any firewall between Lookout for i and the IBM i. Start the host servers on the IBM i with `STRHOSTSVR *ALL` if they are down (the ODBC driver needs the sign-on server as well as the database server). |
 | Signed in but most panels are empty | The monitor profile lacks `*JOBCTL` (job queues and job details hidden) or `*USE` on `QSYSOPR`. Run `npm run check-ibmi` to see exactly which queries are refused; Collector health shows the same. |
 | `SQL0666 - SQL query exceeds specified limit or threshold` in milliseconds | Not authority. The IBM i refused the query before running it, because a limit set on the IBM i is under the optimizer's estimate for it: the `QQRYTIMLMT` system value, `CHGQRYA QRYTIMLMT` or `QRYSTGLMT` for the job, a `QAQQINI` options file used by the `QZDASOINIT` jobs, or a Query Supervisor threshold. Lookout for i sets no limit itself (earlier versions passed `QUERY_TIMEOUT_MS` to the driver, which could cause this on its own). Check `QQRYTIMLMT` with `SELECT CURRENT_CHARACTER_VALUE, CURRENT_NUMERIC_VALUE FROM QSYS2.SYSTEM_VALUE_INFO WHERE SYSTEM_VALUE_NAME = 'QQRYTIMLMT'`; the `QZDASOINIT` joblog names the limit. |
+| New alert rules or Caddy settings have no effect after an update | Prometheus, Alertmanager and Caddy read their files only at start. Update with `scripts/update-office.sh`, or restart them: `docker compose -f compose.office.yml restart prometheus alertmanager caddy`. |
 | CPU reads 0.0% all the time | Fixed. Earlier versions of Lookout for i asked the IBM i to reset its statistics on every read, and IBM i resets before it measures, so every reading covered no time. Readings from before the upgrade (CPU, job CPU, disk busy, page faults, interactive response) stay wrong in history and in Prometheus. |
 | `SQL0204 … in QSYS2 type *FILE not found` | A service is missing on your release. Apply the current Db2 PTF group, or accept that panel staying empty on an older release. |
 | The *Running for* column is empty on a live system | `ACTIVE_JOB_INFO` with `DETAILED_INFO => 'WORK'` failed, so Lookout for i fell back to the general columns. Collector health shows why; apply the current Db2 PTF group. |
