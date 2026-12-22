@@ -8,6 +8,11 @@ function write(level, msg, fields = {}) {
   (level === 'error' ? process.stderr : process.stdout).write(`${JSON.stringify(line)}\n`);
 }
 
+/**
+ * The logger shape every server part accepts. Parts take any object with these methods (tests pass stubs).
+ * @typedef {{ debug?: (msg: string, fields?: object) => void, info?: (msg: string, fields?: object) => void, warn?: (msg: string, fields?: object) => void, error?: (msg: string, fields?: object) => void }} Logger
+ */
+
 export const log = {
   debug: (msg, f) => write('debug', msg, f),
   info: (msg, f) => write('info', msg, f),

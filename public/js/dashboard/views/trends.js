@@ -61,7 +61,7 @@ export const views = {
       const asp = pick('asp');
       const lo = Math.max(0, Math.floor(Math.min(...asp.map((p) => p.v)) - 0.5)), hi = Math.min(100, Math.ceil(Math.max(...asp.map((p) => p.v)) + 0.5));
       S.charts.asp.update({ from, to, yMin: lo, yMax: hi, series: [{ name: 'Used', color: 'var(--chart-1)', values: asp, fill: true }],
-        thresholds: [[THRESHOLDS.asp[0], 'var(--orange)'], [THRESHOLDS.asp[1], 'var(--red)']].filter(([v]) => v >= lo && v <= hi).map(([v, color]) => ({ v, color, label: `${v}%` })) });
+        thresholds: /** @type {[number, string][]} */ ([[THRESHOLDS.asp[0], 'var(--orange)'], [THRESHOLDS.asp[1], 'var(--red)']]).filter(([v]) => v >= lo && v <= hi).map(([v, color]) => ({ v, color, label: `${v}%` })) });
       $('#tr-asp-note').textContent = `Now ${pct(asp.at(-1).v)}`;
       $('#tr-forecast').textContent = forecast(asp);
 

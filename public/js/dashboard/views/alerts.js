@@ -1,5 +1,5 @@
 // Alerts and Incidents.
-import { $, icon, span } from '../../util.js';
+import { $, icon } from '../../util.js';
 import { render } from '../../app.js';
 import { renderIncidentList } from '../incident-ui.js';
 import { alertRow, empty, segmented } from '../shared.js';

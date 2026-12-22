@@ -16,7 +16,6 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const gsap = window.gsap;
 const motion = Boolean(!reduce && gsap && window.ScrollTrigger);
 if (motion) gsap.registerPlugin(window.ScrollTrigger);
-const ST = window.ScrollTrigger;
 const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const TAU = Math.PI * 2;
 
@@ -234,11 +233,11 @@ if (motion) {
   gsap.to(bar, { scaleX: 1, ease: 'none', scrollTrigger: { start: 0, end: 'max', scrub: 0.3 } });
 }
 
-const fmtTime = (t) => new Date(t).toLocaleTimeString([], { timeZone: TZ, hour: 'numeric', minute: '2-digit' });
 const hhmm = (t) => new Date(t).toLocaleTimeString('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
 function dayData() {
   // Yesterday, or the latest day in the past week when a job stopped on a message.
   const yesterday = periodRange('yesterday', { tz: TZ });
+  /** @type {{ from: number, to: number, rows: any[], back: number, slope?: number }} */
   let pick = null;
   for (let back = 0; back < 7 && !pick; back++) {
     const from = yesterday.from - back * DAY, to = yesterday.to - back * DAY;

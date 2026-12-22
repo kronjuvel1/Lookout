@@ -8,6 +8,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 
 const CAP = 1000;
 
+/** @param {{ file?: string | null, log?: import('./log.js').Logger }} [o] */
 export function createAuditLog({ file = null, log = console } = {}) {
   let entries = [];
   if (file) {

@@ -36,6 +36,7 @@ const PROM = {
 };
 const MAX_POINTS = 10000; // Prometheus refuses more than 11,000 points per series
 
+/** @param {{ engine: any, live: boolean, prometheusUrl?: string | null, version?: string, log: import('./log.js').Logger, fetchImpl?: (url: string, init?: object) => Promise<any> }} o */
 export function createReports({ engine, live, prometheusUrl, version, log, fetchImpl = fetch }) {
   const prom = prometheusUrl?.replace(/\/$/, '');
 
@@ -46,7 +47,7 @@ export function createReports({ engine, live, prometheusUrl, version, log, fetch
     for (let start = from + stepMs; start <= to; start += MAX_POINTS * stepMs) {
       const end = Math.min(to, start + (MAX_POINTS - 1) * stepMs);
       await Promise.all(Object.entries(PROM).map(async ([key, q]) => {
-        const url = `${prom}/api/v1/query_range?${new URLSearchParams({ query: q(`${step}s`), start: start / 1000, end: end / 1000, step })}`;
+        const url = `${prom}/api/v1/query_range?${new URLSearchParams({ query: q(`${step}s`), start: String(start / 1000), end: String(end / 1000), step: String(step) })}`;
         const res = await fetchImpl(url, { signal: AbortSignal.timeout(20000), headers: { accept: 'application/json' } });
         const body = await res.json().catch(() => ({}));
         if (!res.ok || body.status !== 'success') throw new Error(`Prometheus: ${body.error || `HTTP ${res.status}`}`);
@@ -141,7 +142,6 @@ export function createReports({ engine, live, prometheusUrl, version, log, fetch
     if (cpuLevel !== 'ok') attention.push({ sev: cpuLevel, system: row.id, what: cpuLevel === 'critical' ? 'CPU sustained over threshold' : 'CPU running high', detail: `${row.cpu.avg}% average, peaked ${row.cpu.peak}%` });
     if (aspLevel !== 'ok') attention.push({ sev: aspLevel, system: row.id, what: aspLevel === 'critical' ? 'System ASP critical' : 'System ASP over warning line', detail: `${row.asp.now}% used` });
     if (row.asp.daysToWarn != null && row.asp.daysToWarn <= 14) attention.push({ sev: 'warning', system: row.id, what: 'ASP approaching the warning line', detail: `~${row.asp.daysToWarn} days to ${THRESHOLDS.asp[0]}%` });
-    const ids = new Set([row.id]);
     let inc = { source: 'alerts', opened: row.alerts.total, resolved: 0, open: attention.filter((a) => a.sev === 'critical').length, mttaMin: null, mttrMin: null, openList: [] };
     if (incidents) {
       const opened = incidents.filter((i) => i.createdAt >= from && i.createdAt <= to);

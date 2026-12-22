@@ -15,6 +15,13 @@ export const DURATION_BUCKETS = [0.1, 0.25, 0.5, 1, 2, 5, 10]; // seconds, for t
 
 const perf = () => (globalThis.performance ? performance.now() : Date.now());
 
+/**
+ * @param {object} o
+ * @param {() => Promise<any>} [o.source] returns { snapshot, timings, queryErrors, queryFallbacks }
+ * @param {() => number} [o.now]
+ * @param {string} [o.version]
+ * @param {number} [o.historyMs]
+ */
 export function createEngine({ source, now = () => Date.now(), version = 'dev', historyMs = 24 * HOUR } = {}) {
   const startedAt = now();
   const history = []; // { t, cpu, asp, active, msgw, replies }

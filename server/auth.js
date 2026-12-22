@@ -4,6 +4,7 @@
 import { scrypt as scryptCb, randomBytes, timingSafeEqual, createHmac } from 'node:crypto';
 import { promisify } from 'node:util';
 
+/** @type {(password: string, salt: Buffer, keylen: number, options: object) => Promise<Buffer>} */
 const scrypt = promisify(scryptCb);
 const KEYLEN = 32;
 const PARAMS = { N: 16384, r: 8, p: 1 };

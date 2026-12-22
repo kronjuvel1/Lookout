@@ -2,6 +2,7 @@
 // firing alerts instead of Lookout for i's own rule results.
 import { withTimeout } from './collector.js';
 
+/** @param {{ url: string | null, log: import('./log.js').Logger, fetchImpl?: (url: string) => Promise<any> }} o */
 export function createAlertmanager({ url, log, fetchImpl = fetch }) {
   let state = { configured: Boolean(url), ok: null, error: null, alerts: [] };
 

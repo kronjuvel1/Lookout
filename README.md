@@ -391,6 +391,8 @@ The dashboard evaluates these rules itself, so alerts work without Prometheus. T
 
 Alertmanager inhibits every other IBM i alert while `IBMiDown` fires, because their data is stale.
 
+**Changing a limit.** The limits live in `public/js/thresholds.js`; the dashboard, the rules, the reports and the landing page all read them from there. Prometheus and Grafana can't read JavaScript, so change the same number in `ops/prometheus/rules/lookout.rules.yml` and `ops/grafana/dashboards/lookout-ibmi.json` (and their copies in `deploy/helm/lookout/files/`). `npm test` fails until all of them agree.
+
 ### IBMiDown
 Check that the IBM i is reachable from the Lookout for i host (ping, ports 449, 8476 and 8471, or 9476 and 9471 with TLS), and that the host servers are up (`NETSTAT *CNN`, `STRHOSTSVR *ALL`). Check that the monitor profile is enabled and its password has not expired. Read the Lookout for i log for the ODBC error.
 
@@ -415,14 +417,27 @@ Ask the team why the queue was held: it is often held on purpose for a backup or
 ### IBMiSubsystemDown
 Check QSYSOPR and the history log (`DSPLOG`) for the reason it ended, then start it with `STRSBS SBSD(library/name)`.
 
+## Working on Lookout
+
+Lookout runs with Node.js alone; the development tools are dev dependencies.
+
+```bash
+npm install                      # ESLint, TypeScript and Playwright (the optional odbc package too, if it builds)
+npm run check                    # ESLint and type checking
+npm test                         # unit tests and the server end to end
+npx playwright install chromium  # once
+npm run test:browser             # every dashboard page in a real browser
+```
+
 ## CI/CD
 
 `.github/workflows/ci.yml` runs on every push and pull request:
 
-1. **Lint and test:** syntax check and `node --test`.
-2. **Validate monitoring config:** `promtool check rules` and `check config`, `amtool check-config`, `promtool check metrics` against a running server, the Grafana JSON and `docker compose config`.
-3. **Build container image:** multi-stage build with layer caching. Pushes `ghcr.io/kronjuvel1/lookout:latest` and `:sha-…` from `main`.
-4. **Deploy demo:** deploys `public/` to Vercel from `main` when the `VERCEL_TOKEN` secret is set.
+1. **Lint and test:** ESLint, TypeScript type checking of the JavaScript (`npm run check`) and the unit and server tests (`npm test`).
+2. **Dashboard in a browser:** every dashboard page in Chromium, served by Lookout and as the static demo, plus the main controls (`npm run test:browser`).
+3. **Validate monitoring config:** `promtool check rules` and `check config`, `amtool check-config`, `promtool check metrics` against a running server, the Grafana JSON and `docker compose config`.
+4. **Build container image:** multi-stage build with layer caching. Pushes `ghcr.io/kronjuvel1/lookout:latest` and `:sha-…` from `main`.
+5. **Deploy demo:** deploys `public/` to Vercel from `main` when the `VERCEL_TOKEN` secret is set.
 
 ## Project layout
 
@@ -433,11 +448,20 @@ public/            web pages, no build step
   js/engine.js     collector engine: history, alert rules, SLOs (shared with the server)
   js/rules.js      alert rules and runbooks
   js/demo.js       demo data and a day of back-filled history
-  js/app.js        dashboard views;  js/landing.js  landing page;  js/theme.js  appearance
+  js/thresholds.js alert limits, in one place
+  js/app.js        dashboard entry: data loading, routing, redraws, sidebar
+  js/dashboard/    state.js (page state and page map), chrome.js (sidebar and header), shared.js and model.js
+                   (shared pieces and conclusions), incident-ui.js, views/ (one file per sidebar section)
+  js/landing.js    landing page;  js/theme.js  appearance
   js/report/       series.js (intervals, days, time zones), xlsx.js (workbook writer), build.js (export layout), summary.js (executive digest), summary-html.js (print-ready report and CSV)
   img/             logo, icons, social preview image
 server/
-  server.js        HTTP server, collection loop, probes, Alertmanager client
+  server.js        wires the parts together; the collection loop and shutdown
+  config.js        settings from the environment
+  access.js        sign-in and roles (auth.js: password hashes, session cookies)
+  collector.js     the live IBM i data source over ODBC: fallbacks, time limits, reconnects
+  alertmanager.js  optional Alertmanager client
+  routes.js        the request handler; http.js has security headers, static files and helpers
   queries.js       IBM i SQL and row mapping
   metrics.js       Prometheus exposition
   report.js        /api/report and /api/report/summary: history and the executive digest
@@ -445,7 +469,8 @@ server/
   log.js           structured JSON logging
 ops/               Prometheus, Alertmanager and Grafana configuration
 scripts/           add-user, check-ibmi, sample-report, validate-report.py
-test/              unit tests
+test/              unit and server tests; test/browser/ drives the dashboard in Chromium
+types/            type-checking help for npm run typecheck (not shipped)
 deploy/
   helm/lookout/    Helm chart (files/ holds copies of the rules and dashboard; CI checks they match)
   argocd/          Argo CD app of apps

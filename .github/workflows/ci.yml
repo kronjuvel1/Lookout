@@ -23,8 +23,25 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm run check
+      # Dev tools only (ESLint, TypeScript, Playwright); the optional odbc package is for live mode.
+      - run: npm ci --omit=optional --no-audit --no-fund
+      - name: Lint
+        run: npm run lint
+      - name: Type check
+        run: npm run typecheck
       - run: npm test
+
+  browser:
+    name: Dashboard in a browser
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --omit=optional --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:browser
 
   validate-ops:
     name: Validate monitoring config
@@ -57,7 +74,7 @@ jobs:
 
   image:
     name: Build container image
-    needs: [test, validate-ops]
+    needs: [test, browser, validate-ops]
     runs-on: ubuntu-latest
     permissions:
       contents: read

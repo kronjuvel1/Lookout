@@ -30,6 +30,7 @@ const LABELS = { auto: 'Automatic', light: 'Light', dark: 'Dark' };
  * Turn a button into the appearance menu. The button gets the current icon; the menu
  * opens below it, with arrow-key navigation, Escape to close and focus returned.
  */
+/** @param {HTMLElement} button @param {{ onChange?: (theme: string) => void }} [o] */
 export function themeMenu(button, { onChange } = {}) {
   let current = read();
   const wrap = button.parentElement;
@@ -50,6 +51,7 @@ export function themeMenu(button, { onChange } = {}) {
     button.title = `Appearance: ${LABELS[current]}`;
     for (const b of menu.querySelectorAll('button')) b.setAttribute('aria-checked', String(b.dataset.theme === current));
   };
+  /** @returns {Element[]} */
   const items = () => [...menu.querySelectorAll('button')];
   const open = () => { menu.hidden = false; button.setAttribute('aria-expanded', 'true'); (items().find((b) => b.dataset.theme === current) || items()[0]).focus(); };
   const close = (focus = true) => { if (menu.hidden) return; menu.hidden = true; button.setAttribute('aria-expanded', 'false'); if (focus) button.focus(); };
@@ -66,7 +68,7 @@ export function themeMenu(button, { onChange } = {}) {
     else if (e.key === 'Escape') { e.preventDefault(); close(); }
     else if (e.key === 'Tab') close(false);
   });
-  document.addEventListener('pointerdown', (e) => { if (!wrap.contains(e.target)) close(false); });
+  document.addEventListener('pointerdown', (e) => { if (!wrap.contains(/** @type {Node} */ (e.target))) close(false); });
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyTheme(current));
   sync();
   applyTheme(current);

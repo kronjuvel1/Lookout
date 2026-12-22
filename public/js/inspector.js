@@ -76,7 +76,7 @@ function job(d, key) {
 function subsystem(d, key) {
   const s = d.subsystems.find((x) => `${x.library}/${x.name}` === key);
   if (!s) return null;
-  const jobs = d.jobs.filter((j) => j.subsystem === s.name).sort((a, b) => (b.status === 'MSGW') - (a.status === 'MSGW') || b.cpuPct - a.cpuPct).slice(0, 8);
+  const jobs = d.jobs.filter((j) => j.subsystem === s.name).sort((a, b) => Number(b.status === 'MSGW') - Number(a.status === 'MSGW') || b.cpuPct - a.cpuPct).slice(0, 8);
   const queues = d.jobQueues.filter((q) => q.subsystem === s.name);
   return {
     kind: 'Subsystem', title: s.name,

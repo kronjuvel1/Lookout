@@ -104,6 +104,7 @@ export const PERIODS = [
  * Whole calendar days for a preset, in tz. 'Last 7 days' is today and the six days before.
  * For custom, pass fromDate and toDate as 'YYYY-MM-DD' (inclusive). The end never passes now.
  */
+/** @param {string} key @param {{ tz?: string, now?: number, fromDate?: string, toDate?: string }} [o] */
 export function periodRange(key, { tz, now = Date.now(), fromDate, toDate } = {}) {
   const today = wall(now, tz);
   const ymd = (s) => { const [y, mo, d] = String(s).split('-').map(Number); return { y, mo, d }; };
@@ -149,6 +150,7 @@ export function intervals(samples, { from, to, stepMs, tz }) {
   const start = alignDown(from, stepMs, tz);
   const count = Math.max(1, Math.ceil((to - start) / stepMs));
   if (count > LIMITS.maxRows) throw new RangeError(`That is ${count} rows; choose a longer interval or a shorter period (limit ${LIMITS.maxRows}).`);
+  /** @type {{ t: number, n: number, _s: Record<string, number>, _m: Record<string, number>, _w?: Record<string, number> }[]} */
   const rows = Array.from({ length: count }, (_, i) => ({ t: start + i * stepMs, n: 0, _s: {}, _m: {} }));
   for (const s of samples) {
     if (s.t < start || s.t >= start + count * stepMs) continue;

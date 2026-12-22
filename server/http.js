@@ -14,7 +14,7 @@ export const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascr
 // from the inline <script> blocks in the pages themselves, so editing one never breaks the page.
 export function contentSecurityPolicy(root, pages = ['app.html', 'login.html', 'index.html']) {
   const hashes = pages.flatMap((f) => {
-    let html = '';
+    let html;
     try { html = readFileSync(join(root, f), 'utf8'); } catch { return []; }
     return [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`);
   });

@@ -1,7 +1,8 @@
 // Small pieces several pages use: status badges, meters, job and alert rows, fleet health.
-import { $, ago, badge, clock, cpuTime, dayTime, esc, glyph, hm, icon, mb, n0, n1, pct, span } from '../util.js';
+import { ago, badge, cpuTime, dayTime, esc, glyph, hm, icon, mb, n0, n1, pct, span } from '../util.js';
 import { RUNBOOKS } from '../rules.js';
 import { incidentInline } from './incident-ui.js';
+export { overall, systemHealth, groupBlocked } from './model.js';
 import { JOB_TYPES, LONG_RUNNING_MS, S, alertTarget, alertTitle } from './state.js';
 
 // Job status as IBM i prints it, coloured only when it needs a person: MSGW red, LCKW amber, RUN with a
@@ -28,27 +29,6 @@ export function buildFleet() {
   if (S.provider?.fleet) return S.provider.fleet();
   if (S.data) { const sys = S.data.system; return [{ id: sys.name, name: sys.name, env: sys.environment || 'PROD', release: sys.release, model: sys.model, snapshot: S.data }]; }
   return [];
-}
-
-// Health of one fleet member, from its snapshot.
-export function systemHealth(sys) {
-  const s = sys.snapshot;
-  if (!s) return { state: 'pending', connected: false };
-  if (s.stale) return { state: 'critical', connected: false };
-  const o = overall(s);
-  return { state: o.state, connected: true };
-}
-
-export function overall(d) {
-  const f = d.alerts.firing;
-  const crit = f.filter((a) => a.severity === 'critical'), warn = f.filter((a) => a.severity !== 'critical');
-  if (d.stale) return { state: 'critical', title: `Lookout for i can’t reach ${d.system.name}`, text: `Showing the last good data from ${clock(d.timestamp)}. ${d.health.lastError?.message || ''}` };
-  if (!f.length) return { state: 'ok', title: `${d.system.name} is healthy`, text: 'No alerts are firing. Lookout for i checks every rule on each collection.' };
-  const parts = [];
-  if (crit.length) parts.push(`${crit.length} critical ${crit.length === 1 ? 'alert' : 'alerts'}`);
-  if (warn.length) parts.push(`${warn.length} ${warn.length === 1 ? 'warning' : 'warnings'}`);
-  const first = crit[0] || warn[0];
-  return { state: crit.length ? 'critical' : 'warning', title: `${parts.join(' and ')} on ${d.system.name}`, text: first.summary };
 }
 
 export function jobInsights(jobs) {
@@ -94,21 +74,6 @@ export function jobTable(jobs, compact = false) {
     return `<tr class="${j.status === 'MSGW' ? 'msgw' : j.status === 'LCKW' ? 'lckw' : ''}" data-insp="job:${esc(`${j.number}/${j.user}/${j.name}`)}">${cols.map(([k, , num, extra = '']) => `<td class="${num ? 'num' : ''} ${extra}">${cell[k]}</td>`).join('')}</tr>`;
   }).join('');
   return `<div class="scroll"><table class="${compact ? '' : 'stack'}"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
-}
-
-// Pairs each IBMiJobInMSGW alert with the inquiry its job is waiting on, if that inquiry is in the list.
-export function groupBlocked(list) {
-  const inq = new Map(list.filter((a) => a.name === 'IBMiInquiryWaiting' && a.labels?.job).map((a) => [a.labels.job, a]));
-  const out = [];
-  for (const a of list) {
-    const host = a.name === 'IBMiJobInMSGW' && inq.get(a.labels?.job);
-    if (host) continue;
-    if (a.name === 'IBMiInquiryWaiting') {
-      const m = list.find((x) => x.name === 'IBMiJobInMSGW' && x.labels?.job === a.labels?.job);
-      out.push(m ? { ...a, _blocks: m } : a);
-    } else out.push(a);
-  }
-  return out;
 }
 
 export function alertRow(a, compact = false) {

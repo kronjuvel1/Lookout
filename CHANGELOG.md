@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+Code structure. No change to what the dashboard, the API or the metrics do.
+
+### Smaller files
+- The dashboard's `app.js` (almost 2,000 lines) is split into one file per sidebar section under `public/js/dashboard/views/`, with the sidebar, shared pieces, incident cards and page state beside them. `app.js` keeps data loading, routing and redraws (about 300 lines). Every page was rendered before and after the move with a fixed clock and fixed random numbers, at desktop and phone sizes, and the HTML is identical.
+- `server.js` is split into settings (`config.js`), sign-in and roles (`access.js`), the live IBM i collector (`collector.js`), the Alertmanager client (`alertmanager.js`) and the request handler (`routes.js`, `http.js`). `server.js` only wires them together and runs the collection loop.
+
+### Alert limits in one place
+- `public/js/thresholds.js` holds every alert limit (CPU 85%, system ASP 80% and 90%, disk units 85% full and 60% busy, the 95% forecast line). The rules, dashboard, reports, demo data and landing page read from it. A test fails if the Prometheus rules or the Grafana dashboard disagree with it.
+- The ASP warning rule's expression shown on an alert now matches the real Prometheus rule.
+
+### Checks
+- `npm run check` runs ESLint and TypeScript type checking of the JavaScript (no build step, no type annotations required). It replaces the syntax-only check, and found a dashboard bug introduced by the split before it shipped, plus some unused code, which is removed.
+- New tests: the server end to end (probes, API, metrics, security headers, static files, sign-in, roles, settings), the live collector against a stand-in ODBC driver (fallbacks, optional queries, time limits, reconnecting), settings, roles, the Alertmanager client, the dashboard's conclusions, and every dashboard page in Chromium with its main controls. 61 tests before, 111 now, plus 45 browser tests.
+
 ## 2026-12-22
 
 IBM i review of the live collector. Checked against IBM's documentation for 7.3 to 7.5 and against a simulated ODBC driver; not yet run on a real IBM i.

@@ -1,5 +1,5 @@
 // Systems: every partition, grouped by environment.
-import { $, ago, badge, esc, glyph, icon, n0, pct, span } from '../../util.js';
+import { $, ago, badge, esc, glyph, icon, n0, pct } from '../../util.js';
 import { render, switchSystem } from '../../app.js';
 import { empty, envTag, segmented, systemHealth } from '../shared.js';
 import { S } from '../state.js';

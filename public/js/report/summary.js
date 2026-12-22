@@ -62,7 +62,7 @@ function availability(sys, periodMs, now) {
   const r = rng(`${sys.id}:avail:${Math.floor(now / DAY)}:${Math.round(periodMs / HOUR)}`);
   const target = 99.9;
   const budgetMin = (periodMs / MIN) * (1 - target / 100); // minutes allowed below target
-  let downMin = 0;
+  let downMin;
   if (sys.scenario === 'incident') downMin = 3 + r() * 9;      // the partition with the open incident
   else if (sys.env === 'PROD') downMin = r() < 0.4 ? r() * 4 : 0;
   else if (sys.env === 'DR') downMin = 0;
@@ -94,6 +94,7 @@ function alertCounts(samples) {
  *   opts.incidents  optional incident records { createdAt, resolvedAt?, system?, severity? }
  *   opts.live    true on a live server (marks HA/backup/change sections as needing integration)
  */
+/** @param {{ type?: string, systems?: any[], now?: number, tz?: string, incidents?: any, live?: boolean }} [o] */
 export function buildSummary({ type = 'weekly', systems, now = Date.now(), tz = 'UTC', incidents = null, live = false } = {}) {
   const rt = reportType(type);
   const { from, to } = periodRange(rt.period, { tz, now });

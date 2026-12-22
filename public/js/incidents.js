@@ -54,6 +54,7 @@ function apiBackend(get, post) {
   };
 }
 
+/** @param {{ backend?: 'local' | 'api', get?: () => Promise<any>, post?: (state: any) => Promise<any>, storageKey?: string, actor?: () => string }} [o] */
 export function createIncidentStore({ backend = 'local', get, post, storageKey, actor = () => 'operator' } = {}) {
   const io = backend === 'api' ? apiBackend(get, post) : localBackend(storageKey);
   let overlay = {};       // key -> { ack, assignee, notes[], resolution, silencedUntil }

@@ -90,6 +90,11 @@ const MIN = 60e3, HOUR = 60 * MIN;
 const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
 const QUERY_SHARE = { system: 0.12, release: 0.03, jobs: 0.42, messages: 0.16, disks: 0.06, pools: 0.02, subsystems: 0.1, jobQueues: 0.09 };
 
+/**
+ * @param {string} [scenarioKey]
+ * @param {object | null} [system]
+ * @returns {{ source: () => Promise<any>, backfill: () => { points?: any[], runs?: any[], alerts?: any[], resolved?: any[] } }}
+ */
 export function createDemo(scenarioKey = 'incident', system = null) {
   const sc = SCENARIOS[scenarioKey] || SCENARIOS.incident;
   const sys = { ...SYSTEM, ...(system || {}) };
@@ -99,6 +104,7 @@ export function createDemo(scenarioKey = 'incident', system = null) {
   // Job numbers step the same way every load, so a job keeps its number between visits (and in screenshots).
   const nextNumber = () => String(jobNumber += 1 + ((jobNumber * 7) % 23)).padStart(6, '0');
 
+  /** @type {any[]} */
   const jobs = [];
   for (const t of JOB_TEMPLATES) {
     for (let i = 0; i < t.count; i++) {

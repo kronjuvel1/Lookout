@@ -23,7 +23,6 @@ const MARK = {
 // The Lookout for i mark, inline so the file stands alone.
 const LOGO = '<svg class="logo" viewBox="0 0 512 512" aria-hidden="true"><defs><mask id="lb"><g fill="#fff"><rect y="117" width="512" height="22"/><rect y="149" width="512" height="22"/><rect y="181" width="512" height="22"/><rect y="213" width="512" height="22"/><rect y="245" width="512" height="22"/><rect y="277" width="512" height="22"/><rect y="309" width="512" height="22"/><rect y="341" width="512" height="22"/><rect y="373" width="512" height="22"/></g><circle cx="294" cy="218" r="26" fill="#000"/></mask></defs><g mask="url(#lb)" fill="currentColor"><path d="M32 256 Q256 8 480 256 Q256 504 32 256 Z" fill="none" stroke="currentColor" stroke-width="34" stroke-linejoin="round"/><circle cx="256" cy="256" r="94"/></g></svg>';
 
-const has = (d, s) => d.sections.includes(s);
 const cls = (cond, c = 'warn') => (cond ? ` class="${c}"` : '');
 
 function tiles(d) {

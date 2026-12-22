@@ -1,5 +1,5 @@
 // Reports: the executive summary, scheduled reports and the history export.
-import { $, $$, THRESHOLDS, ago, badge, esc, glyph, icon, n0, n1, pct, span } from '../../util.js';
+import { $, $$, THRESHOLDS, ago, esc, glyph, icon, n0, n1, pct } from '../../util.js';
 import { ALERT_LIMITS } from '../../thresholds.js';
 import { lineChart } from '../../charts.js';
 import { dateRangePicker } from '../../daterange.js';
@@ -31,12 +31,12 @@ export const views = {
       </div>`;
       el.addEventListener('click', async (e) => {
         const t = e.target.closest('#sm-type [data-k]');
-        if (t) { S.summary.type = t.dataset.k; remember('summary.type', S.summary.type); $$('#sm-type button').forEach((b) => b.setAttribute('aria-pressed', String(b === t))); loadSummary(true); return; }
+        if (t) { S.summary.type = t.dataset.k; remember('summary.type', S.summary.type); $$('#sm-type button').forEach((b) => b.setAttribute('aria-pressed', String(b === t))); loadSummary(); return; }
         if (e.target.closest('#sm-print')) return downloadSummary('pdf');
         if (e.target.closest('#sm-csv')) return downloadSummary('csv');
       });
-      el.addEventListener('change', (e) => { if (e.target.id === 'sm-env') { S.summary.env = e.target.value; remember('summary.env', S.summary.env); loadSummary(true); } });
-      loadSummary(true);
+      el.addEventListener('change', (e) => { if (e.target.id === 'sm-env') { S.summary.env = e.target.value; remember('summary.env', S.summary.env); loadSummary(); } });
+      loadSummary();
     },
     update() {},
   },
@@ -382,8 +382,6 @@ export function reportSummary() {
   if (!c.rows) { $('#rp-summary').textContent = ''; $('#rp-sheets').innerHTML = ''; return; }
   const n = c.days.length, rows = c.rows.length;
   $('#rp-summary').innerHTML = `<b>${n} ${n === 1 ? 'day' : 'days'}</b>, ${n0(rows)} rows${R.format === 'xlsx' ? ', 4 sheets' : ''}`;
-  const first = c.days[0], last = c.days.at(-1);
-  const dname = (d) => fmtIn(d.rows[0].t, R.tz, { weekday: 'short', day: 'numeric', month: 'short' });
   const items = R.format === 'xlsx' ? [
     ['overview', 'var(--blue)', 'Summary', 'Per day: CPU average, Wavg and peak; machine pool share under 10 faults a second and user pool max; disk high utilization average, Wavg and peak'],
     ['calendar', 'var(--gray)', 'CPU, Memory and Disk', `One sheet each, every ${REPORT.INTERVALS.find((i) => i.ms === R.interval * 60e3)?.label || ''} interval by date: CPU total and interactive, machine and user pool faults, disk utilization, each with response time and one chart`],

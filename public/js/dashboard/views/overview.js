@@ -1,8 +1,7 @@
 // Overview: the one page that says whether the IBM i is all right.
 import { $, THRESHOLDS, ago, aspForecast, esc, gb, glyph, icon, level, n0, n1, pct, span } from '../../util.js';
 import { sparkline } from '../../charts.js';
-import { tick } from '../../app.js';
-import { ENV_NAMES, alertRow, empty, envOf, groupBlocked, jobId, levelColor, meter, segmented } from '../shared.js';
+import { ENV_NAMES, alertRow, empty, envOf, groupBlocked, jobId, levelColor, meter } from '../shared.js';
 import { S } from '../state.js';
 
 export const views = {
@@ -32,7 +31,7 @@ export const views = {
         if (b.dataset.ovSev) S.ovFilter.sev = b.dataset.ovSev;
         if (b.dataset.ovCat) S.ovFilter.cat = S.ovFilter.cat === b.dataset.ovCat ? null : b.dataset.ovCat;
         if (b.dataset.ovClear != null) S.ovFilter = { sev: 'all', cat: null };
-        VIEWS.overview.update(S.data);
+        views.overview.update(S.data);
         if (b.dataset.ovCat) $('#ov-h-feed')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       });
     },

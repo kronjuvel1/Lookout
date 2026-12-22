@@ -1,5 +1,5 @@
 // History, high availability, backups, the audit log and users.
-import { $, ago, badge, dayTime, esc, hm, icon, n0, span } from '../../util.js';
+import { $, ago, badge, dayTime, esc, hm, icon, n0 } from '../../util.js';
 import { backupStatus, demoAudit, demoUsers, haStatus, systemHistory } from '../../demo-ops.js';
 import { empty, segmented } from '../shared.js';
 import { S } from '../state.js';

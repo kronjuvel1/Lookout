@@ -6,7 +6,7 @@ import { createDemo } from '../public/js/demo.js';
 // A controllable clock and source so rules can be tested step by step.
 function harness(initial) {
   let t = Date.UTC(2026, 0, 1);
-  let snap = structuredClone(initial);
+  const snap = structuredClone(initial);
   let fail = false;
   const engine = createEngine({
     now: () => t,

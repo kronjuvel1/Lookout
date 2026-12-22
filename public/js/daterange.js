@@ -9,7 +9,7 @@ const pad = (n) => String(n).padStart(2, '0');
 const toKey = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
 const fromKey = (k) => { const [y, m, d] = k.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)); };
 const addDays = (k, n) => { const d = fromKey(k); d.setUTCDate(d.getUTCDate() + n); return toKey(d); };
-const daysBetween = (a, b) => Math.round((fromKey(b) - fromKey(a)) / 864e5);
+const daysBetween = (a, b) => Math.round((fromKey(b).getTime() - fromKey(a).getTime()) / 864e5);
 const monthStart = (k) => `${k.slice(0, 7)}-01`;
 const addMonths = (k, n) => { const d = fromKey(monthStart(k)); d.setUTCMonth(d.getUTCMonth() + n); return toKey(d); };
 const fmt = (k, o) => fromKey(k).toLocaleDateString([], { timeZone: 'UTC', ...o });
@@ -192,7 +192,7 @@ export function dateRangePicker(button, opts) {
     focusDay = next; show(next); paint();
     pop.querySelector(`[data-day="${next}"]`)?.focus();
   });
-  document.addEventListener('pointerdown', (e) => { if (!pop.hidden && !pop.contains(e.target) && !button.contains(e.target)) close(false); });
+  document.addEventListener('pointerdown', (e) => { const t = /** @type {Node} */ (e.target); if (!pop.hidden && !pop.contains(t) && !button.contains(t)) close(false); });
 
   paintButton();
   return {

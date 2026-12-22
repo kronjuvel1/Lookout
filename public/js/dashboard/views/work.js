@@ -1,9 +1,8 @@
 // Active jobs, Operator messages, Storage, and Subsystems and job queues.
-import { $, THRESHOLDS, ago, badge, esc, gb, glyph, icon, level, n0, pct, span } from '../../util.js';
+import { $, THRESHOLDS, ago, badge, esc, gb, glyph, icon, level, n0, pct } from '../../util.js';
 import { render } from '../../app.js';
 import { empty, jobInsights, jobTable, meter, segmented } from '../shared.js';
 import { JOB_STATUS_FILTERS, S, TYPE_FILTERS, remember } from '../state.js';
-import { forecast } from './trends.js';
 
 export const views = {
   jobs: {
@@ -38,7 +37,7 @@ export const views = {
       });
       const { key, dir } = S.sort;
       // Jobs stopped on a message need a person, so they stay on top whatever the sort.
-      jobs.sort((a, b) => ((b.status === 'MSGW') - (a.status === 'MSGW')) || (typeof a[key] === 'number' ? a[key] - b[key] : String(a[key]).localeCompare(String(b[key]))) * dir);
+      jobs.sort((a, b) => (Number(b.status === 'MSGW') - Number(a.status === 'MSGW')) || (typeof a[key] === 'number' ? a[key] - b[key] : String(a[key]).localeCompare(String(b[key]))) * dir);
       $('#job-insights').innerHTML = jobInsights(d.jobs);
       const filtered = q || S.jobSbs || S.type !== 'all';
       $('#job-results').innerHTML = filtered ? `Showing ${n0(jobs.length)} of ${n0(d.jobs.length)} <button type="button" class="linklike" data-job-clear>Clear filters</button>` : '';

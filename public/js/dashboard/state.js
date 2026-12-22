@@ -1,5 +1,4 @@
 // Dashboard state: what is on screen, what this browser remembers, and the page map.
-import { $ } from '../util.js';
 
 export const store = (() => { try { return window.localStorage; } catch { return null; } })();
 export const remember = (k, v) => { try { store?.setItem(`lookout:${k}`, JSON.stringify(v)); } catch {} };
@@ -20,6 +19,7 @@ export const S = {
   schedules: null,
 };
 
+/** Sidebar groups: [group name, [[page, label], ...]]. @type {[string, [string, string][]][]} */
 export const NAV = [
   ['Monitor', [['systems', 'Systems'], ['overview', 'Overview'], ['alerts', 'Alerts'], ['incidents', 'Incidents'], ['trends', 'Trends'], ['summary', 'Reports']]],
   ['IBM i', [['jobs', 'Active jobs'], ['messages', 'Operator messages'], ['work', 'Subsystems and queues'], ['capacity', 'Storage and capacity']]],

@@ -81,6 +81,7 @@ test('a query the IBM i ends itself (HYT00) is a timeout: no fallback is tried',
 });
 
 test('a query that never answers is abandoned; no new connection until it ends', { timeout: 10000 }, async () => {
+  /** @type {(rows: any) => void} */
   let finish;
   const hang = new Promise((r) => { finish = r; });
   const odbc = fakeOdbc({ 'SELECT status': () => hang });

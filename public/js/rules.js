@@ -10,6 +10,10 @@ const jobId = (j) => `${j.number}/${j.user}/${j.name}`;
 
 export const CRITICAL_SUBSYSTEMS = ['QBATCH', 'QINTER', 'QUSRWRK', 'QSYSWRK', 'QSERVER'];
 
+/**
+ * @typedef {{ up?: boolean, s?: any }} RuleInput
+ * @type {{ name: string, severity: string, forMs: number, when?: string, needs?: string, expr: string, match: (input: RuleInput) => any[] }[]}
+ */
 export const RULES = [
   {
     name: 'IBMiDown', severity: 'critical', forMs: 30e3, when: 'down',

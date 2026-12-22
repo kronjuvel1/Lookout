@@ -156,8 +156,8 @@ export const QUERIES = {
 const num = (v) => (v == null ? 0 : Number(v));
 const str = (v) => (v == null ? '' : String(v).trim());
 // Binary columns arrive as bytes; show them as hex, as the IBM i does.
-const hex = (v) => (v instanceof ArrayBuffer || ArrayBuffer.isView(v)
-  ? Buffer.from(v instanceof ArrayBuffer ? v : v.buffer, v.byteOffset || 0, v.byteLength).toString('hex').toUpperCase()
+const hex = (v) => (v instanceof ArrayBuffer ? Buffer.from(v).toString('hex').toUpperCase()
+  : ArrayBuffer.isView(v) ? Buffer.from(v.buffer, v.byteOffset, v.byteLength).toString('hex').toUpperCase()
   : str(v));
 // A timestamp from an older query, read as the server's local time. Only used when the
 // IBM i did not send its own "seconds ago" column.

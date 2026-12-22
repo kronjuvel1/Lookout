@@ -9,7 +9,7 @@ import { createInspector } from './inspector.js';
 import { createPalette } from './palette.js';
 import { labelStacks, renderAccount, renderChrome, renderNav } from './dashboard/chrome.js';
 import { makeIncidentStore, onIncidentAction } from './dashboard/incident-ui.js';
-import { buildFleet, empty } from './dashboard/shared.js';
+import { buildFleet } from './dashboard/shared.js';
 import { NAV, S, TAB_GROUPS, remember, tabGroup } from './dashboard/state.js';
 import { VIEWS } from './dashboard/views/index.js';
 import { reportModules } from './dashboard/views/reports.js';
@@ -18,7 +18,7 @@ let INSPECTOR = null;
 
 // ---------- data providers ----------
 async function makeProvider() {
-  let res = null;
+  let res;
   try { res = await fetch('api/snapshot', { cache: 'no-store', headers: { accept: 'application/json' } }); } catch { res = null; }
   const isJson = res && (res.headers.get('content-type') || '').includes('application/json');
   // A 404 means no Lookout for i server here (static hosting), even if the host answers in JSON.

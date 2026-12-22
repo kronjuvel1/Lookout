@@ -101,7 +101,7 @@ export function createLiveSource({ odbc, connectionString, queryTimeoutMs, log, 
         const c = conn; conn = null;
         try { await c?.close(); } catch {}
       }
-      throw new Error(e.odbcErrors?.[0]?.message || e.message);
+      throw new Error(e.odbcErrors?.[0]?.message || e.message, { cause: e });
     }
   }
 

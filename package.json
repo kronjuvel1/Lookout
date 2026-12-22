@@ -11,12 +11,23 @@
     "start": "node server/server.js",
     "live": "node --env-file=.env server/server.js",
     "test": "node --test test/*.test.js",
-    "check": "for f in server/*.js public/js/*.js public/js/dashboard/*.js public/js/dashboard/views/*.js public/js/report/*.js test/*.js test/helpers/*.js scripts/*.js; do node --check \"$f\" || exit 1; done",
+    "test:browser": "node --test test/browser/*.test.js",
+    "check": "npm run lint && npm run typecheck",
+    "lint": "eslint .",
+    "typecheck": "tsc -p .",
     "check-ibmi": "node --env-file=.env scripts/check-ibmi.js",
     "add-user": "node scripts/add-user.js",
     "sample-report": "node scripts/sample-report.js"
   },
   "optionalDependencies": {
     "odbc": "^2.4.9"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.8",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "playwright": "^1.66.1",
+    "typescript": "~5.9.3"
   }
 }
