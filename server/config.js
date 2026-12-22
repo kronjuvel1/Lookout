@@ -3,17 +3,26 @@ const on = (v) => v === '1' || v === 'true';
 const trimSlash = (v) => v?.replace(/\/$/, '') || null;
 
 /**
- * Read Lookout for i's settings from an environment object.
- * @param {Record<string, string | undefined>} env usually process.env
+ * The ODBC connection string: IBMI_CONNECTION_STRING as given, or one built from IBMI_HOST,
+ * IBMI_USER and IBMI_PASSWORD. Null when neither is set. Also used by scripts/check-ibmi.js.
+ * @param {Record<string, string | undefined>} env
  */
-export function readConfig(env) {
-  const connectionString = env.IBMI_CONNECTION_STRING || (env.IBMI_HOST
+export function connectionStringFrom(env) {
+  return env.IBMI_CONNECTION_STRING || (env.IBMI_HOST
     ? [
         'DRIVER=IBM i Access ODBC Driver', `SYSTEM=${env.IBMI_HOST}`,
         `UID=${env.IBMI_USER || ''}`, `PWD=${env.IBMI_PASSWORD || ''}`,
         'NAM=1', 'CCSID=1208', 'TRANSLATE=1',
       ].join(';')
     : null);
+}
+
+/**
+ * Read Lookout for i's settings from an environment object.
+ * @param {Record<string, string | undefined>} env usually process.env
+ */
+export function readConfig(env) {
+  const connectionString = connectionStringFrom(env);
   return {
     port: Number(env.PORT || 8080),
     host: env.BIND || '127.0.0.1',

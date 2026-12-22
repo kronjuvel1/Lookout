@@ -444,11 +444,12 @@ npm run test:browser             # every dashboard page in a real browser
 ```
 public/            web pages, no build step
   index.html       landing page;  app.html  dashboard;  login.html  sign-in
-  css/             base.css (design tokens, shared), app.css, landing.css
+  css/             base.css (reset and shared defaults), tokens.css (design tokens), app.css (dashboard layout),
+                   lookout.css (dashboard and sign-in look, loaded last), landing.css
   js/engine.js     collector engine: history, alert rules, SLOs (shared with the server)
   js/rules.js      alert rules and runbooks
   js/demo.js       demo data and a day of back-filled history
-  js/thresholds.js alert limits, in one place
+  js/thresholds.js alert limits, in one place;  js/time.js  MIN, HOUR, DAY;  js/ibmi.js  job ids and job types
   js/app.js        dashboard entry: data loading, routing, redraws, sidebar
   js/dashboard/    state.js (page state and page map), chrome.js (sidebar and header), shared.js and model.js
                    (shared pieces and conclusions), incident-ui.js, views/ (one file per sidebar section)

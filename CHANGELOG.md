@@ -12,6 +12,12 @@ Code structure. No change to what the dashboard, the API or the metrics do.
 - `public/js/thresholds.js` holds every alert limit (CPU 85%, system ASP 80% and 90%, disk units 85% full and 60% busy, the 95% forecast line). The rules, dashboard, reports, demo data and landing page read from it. A test fails if the Prometheus rules or the Grafana dashboard disagree with it.
 - The ASP warning rule's expression shown on an alert now matches the real Prometheus rule.
 
+### One definition each
+- Names that were defined twice now live in one file: alert titles (`rules.js`), IBM i job types and job ids (`ibmi.js`), minute, hour and day (`time.js`), HTML escaping, the seeded random numbers and rounding. The live executive digest and the demo one share the code that decides the status, what needs attention and the verdict, so they can no longer disagree.
+- The Reports page code is split into the executive summary, scheduled reports and data export, one file each. Dashboard names used only inside their own file are no longer exported.
+- `scripts/check-ibmi.js` builds the ODBC connection string with the same code as the server.
+- Stylesheets: `app.css` and `base.css` no longer carry declarations that `lookout.css` and `tokens.css` always override (about 580 declarations). Every element's computed style on every page, in both themes, at desktop and phone sizes, is the same before and after.
+
 ### Checks
 - `npm run check` runs ESLint and TypeScript type checking of the JavaScript (no build step, no type annotations required). It replaces the syntax-only check, and found a dashboard bug introduced by the split before it shipped, plus some unused code, which is removed.
 - New tests: the server end to end (probes, API, metrics, security headers, static files, sign-in, roles, settings), the live collector against a stand-in ODBC driver (fallbacks, optional queries, time limits, reconnecting), settings, roles, the Alertmanager client, the dashboard's conclusions, and every dashboard page in Chromium with its main controls. 61 tests before, 111 now, plus 45 browser tests.
