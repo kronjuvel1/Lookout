@@ -120,20 +120,22 @@ export const views = {
       const held = d.jobQueues.filter((q) => q.status === 'HELD').length, wait = d.jobQueues.filter((q) => q.waiting > 0).length;
       $('#wk-s-f').innerHTML = segmented('wk-s-seg', [['all', `All ${d.subsystems.length}`], ['active', `Active ${act}`], ['inactive', `Inactive ${ina}`]], F.s, 'Subsystem status');
       $('#wk-q-f').innerHTML = segmented('wk-q-seg', [['all', `All ${d.jobQueues.length}`], ['held', `Held ${held}`], ['waiting', `Jobs waiting ${wait}`]], F.q, 'Job queue status');
-      $('#wk-s-n').textContent = `${act} of ${d.subsystems.length} active. Each subsystem lists the job queues it serves.`;
+      const ctl = d.system?.controllingSubsystem;
+      $('#wk-s-n').textContent = `${act} of ${d.subsystems.length} active.${ctl ? ` Controlling subsystem ${ctl} (QCTLSBSD).` : ''} Each subsystem lists the job queues it serves.`;
       const sbs = d.subsystems.filter((s) => F.s === 'all' || (F.s === 'active') === (s.status === 'ACTIVE'));
-      const sbsState = new Map(d.subsystems.map((s) => [s.name, s.status]));
+      // The IBM i names a queue's subsystem only while that subsystem is active and serves it.
+      const servedBy = (q, s) => q.subsystem === s.name && (!q.subsystemLibrary || q.subsystemLibrary === s.library);
       // A subsystem with the queues it takes work from, and any of them held: the relationship an operator
       // otherwise reads off WRKSBSD and WRKJOBQ separately.
       $('#wk-s').innerHTML = sbs.length ? `<div class="list">${sbs.map((s) => {
-        const qs = d.jobQueues.filter((q) => q.subsystem === s.name);
+        const qs = s.status === 'ACTIVE' ? d.jobQueues.filter((q) => servedBy(q, s)) : [];
         const qline = qs.length ? `<p class="sub rel">Queues ${qs.map((q) => `<span class="mono${q.status === 'HELD' ? ' held' : ''}">${esc(q.library)}/${esc(q.name)}${q.status === 'HELD' ? ' (held)' : ''}</span>`).join(', ')}</p>` : '';
         return `<div data-insp="sbs:${esc(s.library)}/${esc(s.name)}"><div class="grow"><p class="title mono">${esc(s.library)}/${esc(s.name)}</p><p class="sub">${s.status === 'ACTIVE' ? `${s.active} active ${s.active === 1 ? 'job' : 'jobs'}${s.max ? `, maximum ${s.max}` : ''}` : 'Not started'}</p>${qline}</div>${s.status === 'ACTIVE' ? badge('ok', 'Active') : badge('pending', 'Inactive')}</div>`;
       }).join('')}</div>` : empty('info', 'None in this filter', 'Choose All to see every subsystem.');
       if (failedPart(d, 'subsystems')) { $('#wk-s').innerHTML = noData(d, 'subsystems'); $('#wk-s-f').innerHTML = ''; $('#wk-s-n').textContent = ''; }
       const jq = d.jobQueues.filter((q) => F.q === 'all' || (F.q === 'held' ? q.status === 'HELD' : q.waiting > 0));
       $('#wk-q').innerHTML = jq.length ? `<div class="list">${jq.map((q) => {
-        const srv = q.subsystem ? `, served by <span class="mono">${esc(q.subsystem)}</span>${sbsState.get(q.subsystem) && sbsState.get(q.subsystem) !== 'ACTIVE' ? ' <span class="warn-text">(not started)</span>' : ''}` : ', not attached to a subsystem';
+        const srv = q.subsystem ? `, served by <span class="mono">${q.subsystemLibrary ? `${esc(q.subsystemLibrary)}/` : ''}${esc(q.subsystem)}</span>` : ', <span class="warn-text">no active subsystem serves it</span>';
         return `<div data-insp="jobq:${esc(q.library)}/${esc(q.name)}"><div class="grow"><p class="title mono">${esc(q.library)}/${esc(q.name)}</p><p class="sub">${esc(n0(q.waiting))} waiting${srv}</p></div>${q.status === 'HELD' ? badge(q.waiting ? 'warning' : 'pending', 'Held') : badge('ok', 'Released')}</div>`;
       }).join('')}</div>` : empty('ok', 'None in this filter', F.q === 'held' ? 'No job queue is held.' : 'No jobs are waiting in any queue.');
       if (failedPart(d, 'jobQueues')) { $('#wk-q').innerHTML = noData(d, 'jobQueues'); $('#wk-q-f').innerHTML = ''; }

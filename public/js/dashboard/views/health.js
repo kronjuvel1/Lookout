@@ -93,7 +93,8 @@ function liveCard(lane) {
     ['Database job busy', lane.busyShare != null ? `${share(lane.busyShare)} of the time (at most 10%)` : 'No readings yet'],
     ['IBM i CPU used', lane.cost ? `${ms(lane.cost.cpuMs)} in the last ${span(lane.cost.overMs)}: ${share(lane.cost.partitionShare)} of the partition, measured on the IBM i` : 'Measured every 30 s while it runs'],
     ['Readings', `${n0(lane.reads)} since the server started${lane.errors ? `, ${n0(lane.errors)} failed` : ''}`],
-    ...(lane.lastError ? [['Last error', `${ago(lane.lastError.t)}: ${lane.lastError.message}`]] : []),
+    ...(lane.lastError ? [['Last error', `${ago(lane.lastError.t)}: ${lane.lastError.message}`]]
+      : lane.lastFailure ? [['Last failed reading', `${ago(lane.lastFailure.t)}: ${lane.lastFailure.message}. Readings worked again after it.`]] : []),
   ];
   $('#hl-live').innerHTML = rows.map(([k, v]) => `<li><span>${esc(k)}</span><span>${esc(v)}</span></li>`).join('');
 }

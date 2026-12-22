@@ -3,12 +3,55 @@
 // Each rule returns zero or more matches; a match that holds for `forMs` starts firing.
 
 import { ALERT_LIMITS as L } from './thresholds.js';
-import { MIN } from './time.js';
+import { MIN, HOUR } from './time.js';
 import { jobId } from './ibmi.js';
 
 const one = (cond, m) => (cond ? [{ id: '', ...m }] : []);
 
 export const CRITICAL_SUBSYSTEMS = ['QBATCH', 'QINTER', 'QUSRWRK', 'QSYSWRK', 'QSERVER'];
+
+/**
+ * Which of CRITICAL_SUBSYSTEMS this system needs running now. QUSRWRK, QSYSWRK and QSERVER always.
+ * QBATCH and QINTER only when QCTL is the controlling subsystem: with QBASE as the controller
+ * (QCTLSBSD, or QSYS/QBASE simply active), QBASE runs batch and interactive work itself and the
+ * QBATCH and QINTER descriptions are never started. QBATCH is also not needed while another
+ * active subsystem serves the QGPL/QBATCH job queue.
+ * @param {any} s snapshot
+ * @returns {string[]}
+ */
+export function requiredSubsystems(s) {
+  const sbs = s.subsystems || [];
+  const ctl = s.system?.controllingSubsystem || '';
+  const qbase = /(^|\/)QBASE$/.test(ctl) || sbs.some((x) => x.name === 'QBASE' && x.library === 'QSYS' && x.status === 'ACTIVE');
+  const batchServed = (s.jobQueues || []).some((q) => q.library === 'QGPL' && q.name === 'QBATCH' && q.subsystem && q.subsystem !== 'QBATCH');
+  return CRITICAL_SUBSYSTEMS.filter((name) => {
+    if (name === 'QINTER') return !qbase;
+    if (name === 'QBATCH') return !qbase && !batchServed;
+    return true;
+  });
+}
+
+/** How long a severe operator message keeps its alert firing after it arrives. */
+export const SEVERE_MESSAGE_WINDOW_MS = 2 * HOUR;
+
+/**
+ * Severe QSYSOPR messages (severity ALERT_LIMITS.messageSeverity or more) that arrived in the last
+ * SEVERE_MESSAGE_WINDOW_MS, one entry per message ID. A message the IBM i repeats every hour, such
+ * as CPF9E7C "grace period expired", is one entry with a count, so it is one alert, not one an hour.
+ * @param {any} s snapshot
+ * @returns {{ id: string, count: number, latest: any }[]}
+ */
+export function severeMessages(s) {
+  const since = (s.timestamp || Date.now()) - SEVERE_MESSAGE_WINDOW_MS;
+  const byId = new Map();
+  for (const m of s.messages || []) {
+    if (m.severity < L.messageSeverity || m.time < since) continue;
+    const g = byId.get(m.id) || { id: m.id, count: 0, latest: m };
+    g.count++; if (m.time > g.latest.time) g.latest = m;
+    byId.set(m.id, g);
+  }
+  return [...byId.values()];
+}
 
 /**
  * @typedef {{ up?: boolean, s?: any }} RuleInput
@@ -25,6 +68,14 @@ export const RULES = [
     expr: 'ibmi_message_waiting_reply > 0',
     match: ({ s }) => s.messages.filter((m) => m.needsReply).map((m) => ({
       id: m.key, labels: { msgid: m.id, job: m.fromJob }, value: 1, summary: `${m.id}: ${m.text}`,
+    })),
+  },
+  {
+    name: 'IBMiSevereMessage', severity: 'warning', forMs: 0, needs: 'messages',
+    expr: 'ibmi_message_severe_recent > 0',
+    match: ({ s }) => severeMessages(s).map((g) => ({
+      id: g.id, labels: { msgid: g.id }, value: g.count,
+      summary: `${g.id} (severity ${g.latest.severity}): ${g.latest.text}${g.count > 1 ? ` Sent ${g.count} times in the last ${SEVERE_MESSAGE_WINDOW_MS / HOUR} hours.` : ''}`,
     })),
   },
   {
@@ -76,10 +127,10 @@ export const RULES = [
   },
   {
     name: 'IBMiSubsystemDown', severity: 'critical', forMs: 2 * MIN, needs: 'subsystems',
-    // A name can exist in several libraries (QINMEDIA keeps inactive copies from the install media),
-    // so a subsystem is down only when no description of that name is active.
-    expr: `max without (library) (ibmi_subsystem_active{subsystem=~"${CRITICAL_SUBSYSTEMS.join('|')}"}) == 0`,
-    match: ({ s }) => CRITICAL_SUBSYSTEMS.flatMap((name) => {
+    // A name can exist in several libraries, so a subsystem is down only when no description of that
+    // name is active. ibmi_subsystem_required says whether this system needs it (requiredSubsystems).
+    expr: `max without (library) (ibmi_subsystem_active{subsystem=~"${CRITICAL_SUBSYSTEMS.join('|')}"}) == 0 and on (system, subsystem) ibmi_subsystem_required == 1`,
+    match: ({ s }) => requiredSubsystems(s).flatMap((name) => {
       const all = s.subsystems.filter((x) => x.name === name);
       if (!all.length || all.some((x) => x.status === 'ACTIVE')) return [];
       const x = all.find((y) => y.library === 'QSYS') || all[0];
@@ -91,7 +142,7 @@ export const RULES = [
 // Plain-language names for alerts, ours and the Prometheus-only ones (SLO and scrape alerts).
 export const ALERT_TITLES = {
   IBMiDown: 'IBM i unreachable', LookoutNotScraped: 'Lookout for i not scraped', IBMiInquiryWaiting: 'Inquiry message waiting',
-  IBMiJobInMSGW: 'Job stopped on a message', IBMiHighCPU: 'High CPU', IBMiASPWarning: 'System ASP over threshold',
+  IBMiSevereMessage: 'Severe operator message', IBMiJobInMSGW: 'Job stopped on a message', IBMiHighCPU: 'High CPU', IBMiASPWarning: 'System ASP over threshold',
   IBMiASPCritical: 'System ASP critically full', IBMiASPFillingFast: 'System ASP filling fast', IBMiDiskUnitFull: 'Disk unit filling up',
   IBMiDiskUnitBusy: 'Disk unit busy', IBMiJobQueueHeld: 'Job queue held', IBMiSubsystemDown: 'Subsystem down',
   LookoutErrorBudgetFastBurn: 'Error budget burning fast', LookoutErrorBudgetSlowBurn: 'Error budget burning', LookoutSlowCollections: 'Slow collections',
@@ -103,6 +154,7 @@ export const titleOf = (name) => ALERT_TITLES[name] || name;
 export const RUNBOOKS = {
   IBMiDown: ['Check that the IBM i is up and reachable from the Lookout for i host (ping; ports 449, 8476 and 8471, or 9476 and 9471 with TLS).', 'Check that the host servers are running (STRHOSTSVR *ALL, and subsystem QUSRWRK for the database jobs).', 'Check the monitor user profile is enabled and its password has not expired.', 'Read the Lookout for i log for the ODBC error text.'],
   IBMiInquiryWaiting: ['Open the message with WRKMSG QSYSOPR, or in Navigator for i.', 'Read the second-level help (F1) before you answer.', 'If the reply is routine, consider a reply list entry (WRKRPYLE).'],
+  IBMiSevereMessage: ['Open the message with WRKMSG QSYSOPR (or DSPMSG QSYSOPR) and press F1 for its second-level help.', 'Licence messages (CPF9E7x, such as "grace period expired" or "usage limit exceeded") mean a product is used beyond its licence: check WRKLICINF and add the licence key (ADDLICKEY) or call IBM.', 'The alert ends two hours after the last such message.'],
   IBMiJobInMSGW: ['Find the job with WRKACTJOB and press 7 to see the message.', 'Answer the message, or end the job if it cannot recover.', 'Fix the cause in the program so the next run does not stop.'],
   IBMiHighCPU: ['Sort Active jobs by CPU and find the jobs at the top.', 'Check whether a batch window or a runaway query explains it.', 'Lower the job priority (CHGJOB RUNPTY) or hold the job if it is hurting users.'],
   IBMiASPWarning: ['Look at Storage and capacity to see how fast the ASP is filling.', 'Clean up old spooled files, save files, detached journal receivers and logs (GO CLEANUP sets the automatic cleanup).', 'Plan more disk if growth is steady.'],

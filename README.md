@@ -386,6 +386,7 @@ The dashboard evaluates these rules itself, so alerts work without Prometheus. T
 |---|---|---|---|
 | IBMiDown | critical | Lookout for i cannot read from IBM i | 30 s |
 | IBMiInquiryWaiting | critical | An inquiry message in QSYSOPR has no reply | 2 min |
+| IBMiSevereMessage | warning | A QSYSOPR message of severity 90 or more arrived in the last 2 hours (repeats of one message ID are one alert) | at once |
 | IBMiJobInMSGW | warning | A job is in message wait | 5 min |
 | IBMiHighCPU | warning | CPU above 85% | 10 min |
 | IBMiASPWarning | warning | System ASP above 80% | 15 min |
@@ -394,7 +395,7 @@ The dashboard evaluates these rules itself, so alerts work without Prometheus. T
 | IBMiDiskUnitFull | warning | A disk unit above 85% | 15 min |
 | IBMiDiskUnitBusy | warning | A disk unit above 60% busy | 15 min |
 | IBMiJobQueueHeld | warning | A held job queue has jobs waiting | 15 min |
-| IBMiSubsystemDown | critical | QBATCH, QINTER, QUSRWRK, QSYSWRK or QSERVER is not active | 2 min |
+| IBMiSubsystemDown | critical | QUSRWRK, QSYSWRK or QSERVER is not active, or QBATCH or QINTER when QCTL is the controlling subsystem | 2 min |
 
 Alertmanager inhibits every other IBM i alert while `IBMiDown` fires, because their data is stale.
 
@@ -405,6 +406,9 @@ Check that the IBM i is reachable from the Lookout for i host (ping, ports 449, 
 
 ### IBMiInquiryWaiting
 Open the message with `WRKMSG QSYSOPR` or in Navigator for i. Read the second-level help (F1) before you answer. If the reply is routine, consider a reply list entry (`WRKRPYLE`).
+
+### IBMiSevereMessage
+Open the message with `WRKMSG QSYSOPR` and read its second-level help (F1). Licence messages such as CPF9E7C (grace period expired) and CPF9E7F (usage limit exceeded) mean a product is used beyond its licence: check `WRKLICINF`, then add the licence key with `ADDLICKEY` or call IBM. The alert ends two hours after the last such message.
 
 ### IBMiJobInMSGW
 Find the job in `WRKACTJOB` and use option 7 to see the message. Answer it, or end the job if it cannot recover. Then fix the cause so the next run does not stop.
@@ -422,6 +426,8 @@ Act now. When free space falls below the `QSTGLOWLMT` system value the system ta
 Ask the team why the queue was held: it is often held on purpose for a backup or a change window. Release it with `RLSJOBQ` when it is safe.
 
 ### IBMiSubsystemDown
+Lookout reads the controlling subsystem from the `QCTLSBSD` system value. When it is QBASE (or QSYS/QBASE is active), QBASE runs batch and interactive work and QBATCH and QINTER are not expected, so they never raise this alert. Install-media copies in QINMEDIA are not listed.
+
 Check QSYSOPR and the history log (`DSPLOG`) for the reason it ended, then start it with `STRSBS SBSD(library/name)`.
 
 ## Working on Lookout

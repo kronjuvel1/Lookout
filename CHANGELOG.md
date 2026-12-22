@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Fixes from the first run on a real IBM i
+- **No more false "Subsystem down" for QBATCH and QINTER** on systems where QBASE is the controlling subsystem. Lookout reads `QCTLSBSD` (and treats an active QSYS/QBASE the same way); with QBASE in control, QBATCH and QINTER are not expected to run. QBATCH is also not expected while another active subsystem serves the QGPL/QBATCH job queue. `/metrics` adds `ibmi_subsystem_required`, and the Prometheus rule uses it. Subsystems and queues shows the controlling subsystem.
+- **Install-media subsystems are no longer listed.** QINMEDIA holds never-started copies of the IBM subsystem descriptions, which showed up as ten extra inactive subsystems.
+- **Job queues name the right subsystem**, with its library, instead of "served by QBASE (not started)": the IBM i only names a queue's subsystem while that subsystem is active. A queue no active subsystem serves says so.
+- **New alert, Severe operator message** (`IBMiSevereMessage`, warning): a QSYSOPR message of severity 90 or more in the last 2 hours, such as CPF9E7C "IBM i grace period expired". Repeats of one message ID are one alert. It ends 2 hours after the last copy.
+- **Repeated operator messages are one incident** per message ID, saying how many times it was sent, instead of one incident each (60 of 62 incidents on the office system were two hourly licence messages).
+- **Batch and interactive job counts were wrong.** `BATCH_RUNNING` is null unless `SYSTEM_STATUS` is asked for all details, so the Overview always said 0 batch, and `INTERACTIVE_JOBS_IN_SYSTEM` is a percentage of interactive capacity, not a count. Both are now counted from the active job list (job types BCH and INT), as on the Active jobs page.
+- **History from before the CPU fix loads as "no data"** instead of a flat 0% for CPU, disk busy, page faults, interactive CPU and response time. Prometheus keeps its old readings; they still show 0% in the 7 to 30 day trends.
+- **Unused shared memory pools** (`*SHRPOOL1` to `*SHRPOOL60` with size 0) are left out.
+- **Collector health says why a live reading failed**, even after readings work again.
+
 ### Live statistics
 - With **Live** chosen in the header menu (now the default with a Lookout server), CPU, jobs in the system, the system ASP and temporary storage update about every 2 seconds (`LIVE_INTERVAL_MS`, 1 s at the fastest), pushed from the server instead of polled. Each full collection also appears as soon as the server has it.
 - The live readings use one light query on a second connection, so they never disturb the regular collection's CPU interval. They run only while a Live page is open and in front, slow themselves down to keep their database job under 10% busy, and stop when nobody is watching. Collector health shows their measured CPU cost on the IBM i; `/metrics` adds `lookout_live_*` series.

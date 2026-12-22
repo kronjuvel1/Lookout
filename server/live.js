@@ -15,8 +15,8 @@
 // - Measured. Every 30 s it asks the IBM i how much CPU its own database job has used, so the
 //   dashboard can show what the live readings cost rather than an estimate.
 
-/** Fields of status a fast reading carries. The rest (interactive CPU, response time) need the job list. */
-export const LIVE_FIELDS = ['cpuPct', 'cpuSpanSec', 'totalJobs', 'activeJobs', 'interactiveJobs', 'batchRunning', 'activeThreads', 'aspUsedPct', 'aspTotalGB', 'tempStorageMB'];
+/** Fields of status a fast reading carries. The rest (batch and interactive job counts, interactive CPU, response time) need the job list. */
+export const LIVE_FIELDS = ['cpuPct', 'cpuSpanSec', 'totalJobs', 'activeJobs', 'activeThreads', 'aspUsedPct', 'aspTotalGB', 'tempStorageMB'];
 
 import { createLiveSource } from './collector.js';
 import { QUERIES, FALLBACKS, mapSnapshot, resetFor } from './queries.js';
@@ -42,7 +42,7 @@ export function createFastLane({ read, close = async () => {}, intervalMs, idleC
   const base = on ? Math.max(MIN_INTERVAL_MS, intervalMs) : 0;
   const viewers = new Set();
   let timer = null, idleTimer = null, running = false, gen = 0;
-  let failures = 0, lastError = null, lastReading = null;
+  let failures = 0, lastError = null, lastFailure = null, lastReading = null;
   const recent = []; // ms of the last 20 readings
   const stats = { reads: 0, errors: 0 };
   // The lane's own database job: CPU used, sampled every COST_EVERY_MS while it runs.
@@ -84,6 +84,7 @@ export function createFastLane({ read, close = async () => {}, intervalMs, idleC
     } catch (e) {
       stats.errors++; failures++;
       lastError = { t: now(), message: e.message };
+      lastFailure = lastError; // kept after readings work again, so Collector health can say why one failed
       costMark = null; // a failed reading usually means a new connection, and a new job
       if (failures === 1) log.warn('live reading failed; slowing down until it works again', { error: e.message });
       if (g === gen) emit('lane', state());
@@ -128,7 +129,7 @@ export function createFastLane({ read, close = async () => {}, intervalMs, idleC
       enabled: on, running, viewers: viewers.size,
       intervalMs: base, // as configured (at least 1 s)
       everyMs: on ? Math.round(pause + avg) : 0, // a reading every this long, as it actually runs
-      slowed: on && pause > base, failures, lastError,
+      slowed: on && pause > base, failures, lastError, lastFailure,
       lastMs: recent.length ? +recent.at(-1).toFixed(1) : null, avgMs: recent.length ? +avg.toFixed(1) : null,
       busyShare: on && recent.length ? +(avg / (pause + avg)).toFixed(4) : null, // share of the time its database job is busy
       // CPU the lane's own database job used, measured on the IBM i: ms over a window, and the share of the partition.
