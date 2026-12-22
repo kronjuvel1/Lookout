@@ -1,5 +1,6 @@
 // Prometheus text exposition (format 0.0.4), written by hand so there are no dependencies.
 import { DURATION_BUCKETS } from '../public/js/engine.js';
+import { CRITICAL_SUBSYSTEMS, requiredSubsystems, severeMessages } from '../public/js/rules.js';
 
 const escLabel = (v) => String(v).replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/"/g, '\\"');
 const fmt = (v) => (Number.isFinite(v) ? String(v) : v > 0 ? '+Inf' : v < 0 ? '-Inf' : 'NaN');
@@ -38,8 +39,8 @@ export function renderMetrics(engine, { system = 'ibmi', live } = {}) {
     family('ibmi_configured_cpus', 'gauge', 'Processors configured for the partition.', [[sys, s.system.cpus]]);
     family('ibmi_jobs_in_system', 'gauge', 'Jobs in the system, active or not.', [[sys, x.totalJobs]]);
     family('ibmi_active_jobs', 'gauge', 'Active jobs.', [[sys, x.activeJobs]]);
-    family('ibmi_interactive_jobs', 'gauge', 'Interactive jobs.', [[sys, x.interactiveJobs]]);
-    family('ibmi_batch_jobs_running', 'gauge', 'Batch jobs running.', [[sys, x.batchRunning]]);
+    family('ibmi_interactive_jobs', 'gauge', 'Active interactive jobs.', x.interactiveJobs == null ? [] : [[sys, x.interactiveJobs]]);
+    family('ibmi_batch_jobs_running', 'gauge', 'Active batch jobs (job type BCH).', x.batchRunning == null ? [] : [[sys, x.batchRunning]]);
     family('ibmi_active_threads', 'gauge', 'Active threads.', [[sys, x.activeThreads]]);
     family('ibmi_system_asp_used_percent', 'gauge', 'System ASP used, percent.', [[sys, x.aspUsedPct]]);
     family('ibmi_system_asp_capacity_bytes', 'gauge', 'System ASP capacity in bytes.', [[sys, x.aspTotalGB * 1e9]]);
@@ -59,6 +60,7 @@ export function renderMetrics(engine, { system = 'ibmi', live } = {}) {
     // The message key keeps two inquiries with the same ID from the same job apart: a duplicate
     // series would make Prometheus reject the whole scrape.
     family('ibmi_message_waiting_reply', 'gauge', 'Inquiry messages in QSYSOPR with no reply, one series per message.', s.messages.filter((m) => m.needsReply).map((m) => [{ ...sys, msgid: m.id, job: m.fromJob, key: m.key }, 1]));
+    family('ibmi_message_severe_recent', 'gauge', 'QSYSOPR messages of severity 90 or more in the last 2 hours, by message ID.', ok('messages') ? severeMessages(s).map((g) => [{ ...sys, msgid: g.id }, g.count]) : []);
     family('ibmi_messages_waiting_reply', 'gauge', 'Number of QSYSOPR inquiry messages with no reply.', ok('messages') ? [[sys, s.messages.filter((m) => m.needsReply).length]] : []);
 
     const unit = (d) => ({ ...sys, asp: d.asp, unit: d.unit, resource: d.resource });
@@ -76,6 +78,9 @@ export function renderMetrics(engine, { system = 'ibmi', live } = {}) {
     const sbs = (x) => ({ ...sys, subsystem: x.name, library: x.library });
     family('ibmi_subsystem_active', 'gauge', 'Whether the subsystem is active (1) or not (0).', s.subsystems.map((x) => [sbs(x), x.status === 'ACTIVE' ? 1 : 0]));
     family('ibmi_subsystem_jobs', 'gauge', 'Active jobs in the subsystem.', s.subsystems.map((x) => [sbs(x), x.active]));
+    const need = new Set(requiredSubsystems(s));
+    family('ibmi_subsystem_required', 'gauge', 'Whether this system needs the subsystem running (1) or not (0), for example QBATCH and QINTER when QBASE is the controlling subsystem.',
+      ok('subsystems') ? CRITICAL_SUBSYSTEMS.map((name) => [{ ...sys, subsystem: name }, need.has(name) ? 1 : 0]) : []);
 
     const jq = (q) => ({ ...sys, queue: q.name, library: q.library });
     family('ibmi_job_queue_waiting', 'gauge', 'Jobs waiting in the job queue.', s.jobQueues.map((q) => [jq(q), q.waiting]));

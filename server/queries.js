@@ -62,6 +62,14 @@ export const FALLBACKS = {
       FROM QSYS2.MEMORY_POOL_INFO
      ORDER BY SYSTEM_POOL_ID`],
   ],
+  jobQueues: [
+    ['JOB_QUEUE_INFO without the subsystem library', `
+    SELECT JOB_QUEUE_NAME, JOB_QUEUE_LIBRARY, JOB_QUEUE_STATUS, SUBSYSTEM_NAME, NUMBER_OF_JOBS
+      FROM QSYS2.JOB_QUEUE_INFO
+     WHERE NUMBER_OF_JOBS > 0 OR SUBSYSTEM_NAME IS NOT NULL
+     ORDER BY NUMBER_OF_JOBS DESC
+     FETCH FIRST 40 ROWS ONLY`],
+  ],
   release: [
     // Without SYSTEM_VALUE_INFO (or authority to it): the release alone.
     ['ENV_SYS_INFO, release only', `
@@ -90,15 +98,22 @@ export const QUERIES = {
       FROM TABLE(QSYS2.SYSTEM_STATUS(RESET_STATISTICS => 'NO')) X`,
 
   // ENV_SYS_INFO has no machine type or model columns; the model comes from the QMODEL system value.
+  // QCTLSBSD names the controlling subsystem as 'name      library' (two 10-character halves).
+  // A shop running QBASE as the controller has no QBATCH or QINTER subsystem to watch.
   release: `
     SELECT OS_VERSION, OS_RELEASE,
            (SELECT TRIM(CURRENT_CHARACTER_VALUE) FROM QSYS2.SYSTEM_VALUE_INFO
-             WHERE SYSTEM_VALUE_NAME = 'QMODEL') AS MACHINE_MODEL
+             WHERE SYSTEM_VALUE_NAME = 'QMODEL') AS MACHINE_MODEL,
+           (SELECT TRIM(CURRENT_CHARACTER_VALUE) FROM QSYS2.SYSTEM_VALUE_INFO
+             WHERE SYSTEM_VALUE_NAME = 'QCTLSBSD') AS CONTROLLING_SUBSYSTEM
       FROM SYSIBMADM.ENV_SYS_INFO`,
 
-  // The three SUM(...) OVER () columns are totals over every active job, not just the 300 returned:
+  // The SUM(...) OVER () columns are totals over every active job, not just the 300 returned:
   // interactive CPU, and the interactions and their total response time (seconds) since the previous collection.
   // Together they give the interactive response time, as WRKSYSACT and the system report show it.
+  // ALL_BATCH_JOBS and ALL_INT_JOBS count batch and interactive jobs. SYSTEM_STATUS can't: its
+  // BATCH_RUNNING is null unless DETAILED_INFO is ALL, and INTERACTIVE_JOBS_IN_SYSTEM is, despite
+  // its name, the percentage of interactive capacity assigned to the partition, not a count.
   // DETAILED_INFO => 'WORK' is the lightest level that returns JOB_ACTIVE_TIME (NONE leaves it null),
   // which the "running for" column, the longest-running card and the long batch count need.
   // Jobs in MSGW or LCKW use almost no CPU, so they are listed first: on a system with more than
@@ -108,6 +123,8 @@ export const QUERIES = {
            JOB_STATUS, ELAPSED_TIME, ELAPSED_CPU_PERCENTAGE, CPU_TIME, TOTAL_DISK_IO_COUNT,
            THREAD_COUNT, TEMPORARY_STORAGE, ${SECONDS_SINCE('JOB_ACTIVE_TIME')} AS JOB_ACTIVE_SECONDS,
            SUM(CASE WHEN JOB_TYPE = 'INT' THEN ELAPSED_CPU_PERCENTAGE ELSE 0 END) OVER () AS ALL_INT_CPU,
+           SUM(CASE WHEN JOB_TYPE = 'BCH' THEN 1 ELSE 0 END) OVER () AS ALL_BATCH_JOBS,
+           SUM(CASE WHEN JOB_TYPE = 'INT' THEN 1 ELSE 0 END) OVER () AS ALL_INT_JOBS,
            SUM(ELAPSED_INTERACTION_COUNT) OVER () AS ALL_INTERACTIONS,
            SUM(ELAPSED_TOTAL_RESPONSE_TIME) OVER () AS ALL_RESPONSE_SECONDS
       FROM TABLE(QSYS2.ACTIVE_JOB_INFO(RESET_STATISTICS => 'NO', DETAILED_INFO => 'WORK')) X
@@ -141,19 +158,25 @@ export const QUERIES = {
      ORDER BY ASP_NUMBER, UNIT_NUMBER`,
 
   // Page faults per second in each memory pool, as on WRKSYSSTS. Pool 1 is the machine pool.
+  // Shared pools that are defined but not in use (*SHRPOOL1-60, size 0) are left out in mapSnapshot.
   pools: `
     SELECT SYSTEM_POOL_ID, POOL_NAME, CURRENT_SIZE, ELAPSED_TIME, ELAPSED_DATABASE_FAULTS, ELAPSED_NON_DATABASE_FAULTS
       FROM TABLE(QSYS2.MEMORY_POOL(RESET_STATISTICS => 'NO')) X
      ORDER BY SYSTEM_POOL_ID`,
 
+  // QINMEDIA holds copies of the IBM subsystem descriptions from the install media. They are never
+  // started, and listing them made QBASE, QCTL and the rest look down twice.
   subsystems: `
     SELECT SUBSYSTEM_DESCRIPTION, SUBSYSTEM_DESCRIPTION_LIBRARY, STATUS,
            CURRENT_ACTIVE_JOBS, MAXIMUM_ACTIVE_JOBS
       FROM QSYS2.SUBSYSTEM_INFO
+     WHERE SUBSYSTEM_DESCRIPTION_LIBRARY <> 'QINMEDIA'
      ORDER BY STATUS, SUBSYSTEM_DESCRIPTION`,
 
+  // SUBSYSTEM_NAME and SUBSYSTEM_LIBRARY_NAME are set only while an active subsystem serves the queue
+  // (null otherwise), so a queue with a subsystem is being served now.
   jobQueues: `
-    SELECT JOB_QUEUE_NAME, JOB_QUEUE_LIBRARY, JOB_QUEUE_STATUS, SUBSYSTEM_NAME, NUMBER_OF_JOBS
+    SELECT JOB_QUEUE_NAME, JOB_QUEUE_LIBRARY, JOB_QUEUE_STATUS, SUBSYSTEM_NAME, SUBSYSTEM_LIBRARY_NAME, NUMBER_OF_JOBS
       FROM QSYS2.JOB_QUEUE_INFO
      WHERE NUMBER_OF_JOBS > 0 OR SUBSYSTEM_NAME IS NOT NULL
      ORDER BY NUMBER_OF_JOBS DESC
@@ -200,6 +223,21 @@ function interactive(jobs, ok) {
   };
 }
 
+// A count over every active job, from the window totals on the jobs query. An older variant of the
+// query has no totals: then the rows are counted, if all of them came back. Otherwise null.
+const JOBS_LIMIT = 300;
+function jobsCount(jobs, col, type) {
+  if (!jobs?.length) return null;
+  if (jobs[0][col] != null) return num(jobs[0][col]);
+  return jobs.length < JOBS_LIMIT ? jobs.filter((j) => str(j.JOB_TYPE) === type).length : null;
+}
+
+// QCTLSBSD reads 'QBASE     QSYS' (name, then library). Shown as QSYS/QBASE.
+function controlling(v) {
+  const [name, lib] = str(v).split(/\s+/);
+  return name ? `${lib || '*LIBL'}/${name}` : '';
+}
+
 /**
  * Map raw rows into the same shape demo.js produces. Elapsed figures that cover no real interval
  * are null ("no data"), never 0.
@@ -223,6 +261,8 @@ export function mapSnapshot(r, { fresh = new Set() } = {}) {
       release: rel.OS_VERSION ? `V${str(rel.OS_VERSION)}R${str(rel.OS_RELEASE)}` : '',
       cpus,
       mainStorageGB: Math.round(num(sys.MAIN_STORAGE_SIZE) / 1024 / 1024), // reported in KB
+      // QCTLSBSD as 'library/name', or '' when it could not be read.
+      controllingSubsystem: controlling(rel.CONTROLLING_SUBSYSTEM),
     },
     status: {
       cpuPct: cpuOk ? +num(sys.ELAPSED_CPU_USED).toFixed(1) : null,
@@ -230,8 +270,10 @@ export function mapSnapshot(r, { fresh = new Set() } = {}) {
       cpuSpanSec: cpuOk && sys.ELAPSED_TIME != null ? num(sys.ELAPSED_TIME) : null,
       totalJobs: num(sys.TOTAL_JOBS_IN_SYSTEM),
       activeJobs: num(sys.ACTIVE_JOBS_IN_SYSTEM),
-      interactiveJobs: num(sys.INTERACTIVE_JOBS_IN_SYSTEM),
-      batchRunning: num(sys.BATCH_RUNNING),
+      // Counted from the job list (see the jobs query). Without it, BATCH_RUNNING when the older
+      // SYSTEM_STATUS_INFO view sent it, else no data. INTERACTIVE_JOBS_IN_SYSTEM is never used: it is a percentage.
+      interactiveJobs: jobsCount(r.jobs, 'ALL_INT_JOBS', 'INT'),
+      batchRunning: jobsCount(r.jobs, 'ALL_BATCH_JOBS', 'BCH') ?? (sys.BATCH_RUNNING == null ? null : num(sys.BATCH_RUNNING)),
       activeThreads: num(sys.ACTIVE_THREADS_IN_SYSTEM),
       aspUsedPct: +num(sys.SYSTEM_ASP_USED).toFixed(2),
       aspTotalGB: Math.round(num(sys.SYSTEM_ASP_STORAGE) / 1000), // reported in millions of bytes; GB here are 10^9 bytes, as for the disks
@@ -262,7 +304,7 @@ export function mapSnapshot(r, { fresh = new Set() } = {}) {
       asp: num(d.ASP_NUMBER), unit: num(d.UNIT_NUMBER), type: str(d.UNIT_TYPE), resource: str(d.RESOURCE_NAME),
       capacityGB: Math.round(num(d.UNIT_STORAGE_CAPACITY) / 1e9), pctUsed: num(d.PERCENT_USED), busyPct: disksOk && d.ELAPSED_PERCENT_BUSY != null ? num(d.ELAPSED_PERCENT_BUSY) : null,
     })),
-    pools: (r.pools || []).map((p) => ({
+    pools: (r.pools || []).filter((p) => num(p.CURRENT_SIZE) > 0).map((p) => ({
       id: num(p.SYSTEM_POOL_ID), name: str(p.POOL_NAME), sizeMB: num(p.CURRENT_SIZE),
       faults: poolsOk ? +(num(p.ELAPSED_DATABASE_FAULTS) + num(p.ELAPSED_NON_DATABASE_FAULTS)).toFixed(1) : null,
     })),
@@ -273,7 +315,7 @@ export function mapSnapshot(r, { fresh = new Set() } = {}) {
     })),
     jobQueues: (r.jobQueues || []).map((q) => ({
       name: str(q.JOB_QUEUE_NAME), library: str(q.JOB_QUEUE_LIBRARY), status: str(q.JOB_QUEUE_STATUS),
-      subsystem: str(q.SUBSYSTEM_NAME), waiting: num(q.NUMBER_OF_JOBS),
+      subsystem: str(q.SUBSYSTEM_NAME), subsystemLibrary: str(q.SUBSYSTEM_LIBRARY_NAME), waiting: num(q.NUMBER_OF_JOBS),
     })),
   };
 }

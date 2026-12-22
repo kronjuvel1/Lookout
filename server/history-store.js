@@ -12,6 +12,14 @@
 // lives in memory and starts empty on every restart, unless Prometheus can fill it back in.
 //
 // Nothing can fill in the time when the server itself was not running: no readings were taken.
+//
+// Points carry "v": FORMAT. Points without it were written by earlier versions, and the elapsed
+// figures in them (CPU, disk busy, page faults, interactive CPU and response) came from queries that
+// reset their statistics before reading, so they read about 0 whatever the system did. They are
+// loaded as "no data" rather than shown as a flat 0%. (That also drops the few correct readings
+// taken by the version just before this one; there is no way to tell them apart.)
+const FORMAT = 2;
+const ELAPSED = ['cpu', 'diskBusy', 'diskHigh', 'cpuInt', 'rsp', 'mchFaults', 'userFaults'];
 
 import { readFileSync, writeFileSync, appendFileSync, renameSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -68,7 +76,8 @@ export function createHistoryStore({ file = null, keepMs = 24 * HOUR, now = () =
     load() {
       const rows = read();
       compact(rows);
-      const points = rows.filter((r) => r.p).map((r) => r.p), runs = rows.filter((r) => r.r).map((r) => r.r);
+      const points = rows.filter((r) => r.p).map((r) => (r.v >= FORMAT ? r.p : { ...r.p, ...Object.fromEntries(ELAPSED.filter((k) => k in r.p).map((k) => [k, null])) }));
+      const runs = rows.filter((r) => r.r).map((r) => r.r);
       if (file) log.info?.('history loaded', { file, points: points.length, from: points[0] ? new Date(points[0].t).toISOString() : null });
       return { points, runs };
     },
@@ -76,7 +85,7 @@ export function createHistoryStore({ file = null, keepMs = 24 * HOUR, now = () =
     add(kind, row) {
       if (!file) return;
       try {
-        appendFileSync(file, `${JSON.stringify(kind === 'point' ? { p: row } : { r: row })}\n`);
+        appendFileSync(file, `${JSON.stringify(kind === 'point' ? { p: row, v: FORMAT } : { r: row })}\n`);
         failed = false;
       } catch (e) { warn('history save failed', e); return; }
       if (now() - lastCompact > HOUR) compact(read());

@@ -40,6 +40,14 @@ groups:
           summary: "{{ $labels.msgid }} from {{ $labels.job }} is waiting for a reply in QSYSOPR."
           runbook_url: https://github.com/kronjuvel1/lookout#ibmiinquirywaiting
 
+      - alert: IBMiSevereMessage
+        # Severity 90 or more (ALERT_LIMITS.messageSeverity) in the last 2 hours; repeats of one message ID are one alert.
+        expr: ibmi_message_severe_recent > 0
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.msgid }} (severity 90 or more) was sent to QSYSOPR {{ $value }} times in the last 2 hours."
+          runbook_url: https://github.com/kronjuvel1/lookout#ibmiseveremessage
+
       - alert: IBMiJobInMSGW
         expr: ibmi_job_msgw > 0
         for: 5m
@@ -102,8 +110,9 @@ groups:
           runbook_url: https://github.com/kronjuvel1/lookout#ibmijobqueueheld
 
       - alert: IBMiSubsystemDown
-        # Inactive copies in other libraries (e.g. QINMEDIA) don't count: down = no active description of that name.
-        expr: max without (library) (ibmi_subsystem_active{subsystem=~"QBATCH|QINTER|QUSRWRK|QSYSWRK|QSERVER"}) == 0
+        # Down = no active description of that name. Required = this system needs it: QBATCH and QINTER
+        # are not needed when QBASE is the controlling subsystem (see requiredSubsystems in rules.js).
+        expr: max without (library) (ibmi_subsystem_active{subsystem=~"QBATCH|QINTER|QUSRWRK|QSYSWRK|QSERVER"}) == 0 and on (system, subsystem) ibmi_subsystem_required == 1
         for: 2m
         labels: { severity: critical }
         annotations:

@@ -4,6 +4,7 @@ import { sparkline } from '../../charts.js';
 import { ENV_NAMES, alertRow, empty, envOf, failedPart, groupBlocked, jobId, levelColor, meter } from '../shared.js';
 import { PART_LABELS } from '../../ibmi.js';
 import { S } from '../state.js';
+import { requiredSubsystems } from '../../rules.js';
 
 export const views = {
   overview: {
@@ -46,7 +47,7 @@ export const views = {
       const avg = vs.reduce((a, v) => a + v, 0) / (vs.length || 1), peak = Math.max(0, ...vs);
       const thTop = ((2 + (1 - THRESHOLDS.cpu[1] / 100) * 26) / 30) * 100; // where 85% sits in the sparkline's 30-unit box
       const free = st.aspTotalGB * (1 - st.aspUsedPct / 100);
-      const other = Math.max(0, st.activeJobs - st.batchRunning - st.interactiveJobs);
+      const other = Math.max(0, st.activeJobs - (st.batchRunning ?? 0) - (st.interactiveJobs ?? 0));
       // The ASP's last 24 hours, and a forecast only when the readings support one (same fit as Capacity).
       const aspPts = (S.ovHistory?.points || []).map((p) => ({ t: p.t, v: p.asp })).filter((p) => p.v != null);
       let aspTrend = '';
@@ -76,7 +77,7 @@ export const views = {
         <a class="kpi" href="#jobs?type=all">
           <span class="kpi-label">Active jobs</span>
           <span class="kpi-row"><b class="kpi-val">${esc(n0(st.activeJobs))}</b></span>
-          <span class="jobs-mix" aria-hidden="true"><i class="b" style="flex:${st.batchRunning}"></i><i class="n" style="flex:${st.interactiveJobs}"></i><i class="o" style="flex:${other}"></i></span>
+          <span class="jobs-mix" aria-hidden="true"><i class="b" style="flex:${st.batchRunning ?? 0}"></i><i class="n" style="flex:${st.interactiveJobs ?? 0}"></i><i class="o" style="flex:${other}"></i></span>
           <span class="kpi-cap"><i class="sw b"></i><b>${esc(n0(st.batchRunning))}</b> batch · <i class="sw n"></i><b>${esc(n0(st.interactiveJobs))}</b> interactive</span>
           <span class="kpi-cap"><i class="sw o"></i><b>${esc(n0(other))}</b> system and server</span>
         </a>`;
@@ -112,8 +113,15 @@ export const views = {
           : empty('ok', 'All clear', `No alerts are firing on ${sys.name}.`);
 
       // ---- Subsystems and queues an operator watches, plus anything not in its normal state.
-      const WATCH = ['QBATCH', 'QINTER'];
-      const sbs = d.subsystems.filter((x) => WATCH.includes(x.name) || (x.status !== 'ACTIVE' && x.name !== 'QCMN'));
+      // The subsystems this system needs (QBATCH and QINTER only when QCTL is the controller), the
+      // controlling subsystem, and the shop's own subsystems (outside QSYS and QGPL) that are not
+      // running. IBM ships many that are normally left inactive (QSNADS, QFNC ...), so those don't show.
+      // Anything not running comes first.
+      const need = new Set(requiredSubsystems(d));
+      const ctl = d.system?.controllingSubsystem?.split('/').pop() || (d.subsystems.some((x) => x.name === 'QBASE' && x.status === 'ACTIVE') ? 'QBASE' : 'QCTL');
+      const sbs = d.subsystems.filter((x) => need.has(x.name) || (x.name === ctl && x.library === 'QSYS')
+        || (x.status !== 'ACTIVE' && !['QSYS', 'QGPL'].includes(x.library)))
+        .sort((a, b) => Number(a.status === 'ACTIVE') - Number(b.status === 'ACTIVE'));
       const jq = d.jobQueues.filter((q) => q.status === 'HELD' || q.waiting > 0);
       $('#ov-work').innerHTML = [
         ...jq.map((q) => ({ name: q.name, lib: q.library, kind: 'Job queue', ok: q.status !== 'HELD', st: q.status === 'HELD' ? 'Held' : 'Released', detail: `${n0(q.waiting)} waiting` })),

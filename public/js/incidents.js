@@ -17,15 +17,21 @@ const now = () => Date.now();
 export const incidentTitle = titleOf;
 
 // Informational operator messages become informational incidents, so the history shows all
-// three severities the way an operator would see them on QSYSOPR.
-// The message key (unique in the queue) names it; the time is only a fallback, because on a live
-// system it is worked out from an age and can move by a second between readings.
-const infoFromMessage = (m) => ({
-  key: m.key ? `msg:${m.key}:${m.id}` : `msg:${m.id}:${m.time}`,
-  name: m.id, title: `${m.id} message`, severity: 'informational',
-  summary: m.text, labels: { msgid: m.id, from: m.fromUser || '' },
-  firstSeen: m.time, startedFiring: m.time, endsAt: m.time, live: false, kind: 'message',
-});
+// three severities the way an operator would see them on QSYSOPR. Messages with the same ID are one
+// incident: the IBM i repeats some every hour (CPF9E7C, CPF9E7F), and one incident per repeat
+// buried everything else. It spans the first to the latest copy and says how many there are.
+const msgKey = (id) => `msgs:${id}`;
+function infoFromMessages(list) {
+  const first = list.reduce((a, m) => (m.time < a.time ? m : a)), last = list.reduce((a, m) => (m.time > a.time ? m : a));
+  const n = list.length;
+  return {
+    key: msgKey(last.id), name: last.id, title: `${last.id} message`, severity: 'informational',
+    summary: n > 1 ? `${last.text} Sent ${n} times.` : last.text,
+    labels: { msgid: last.id, from: last.fromUser || '' }, count: n,
+    // Sorted by the latest copy, so a message that keeps coming back stays near the top.
+    firstSeen: first.time, startedFiring: last.time, endsAt: last.time, live: false, kind: 'message',
+  };
+}
 
 /** localStorage persistence for the static demo. One blob per browser. */
 function localBackend(storageKey = 'lookout:incidents') {
@@ -93,7 +99,7 @@ export function createIncidentStore({ backend = 'local', get, post, storageKey, 
     const core = {
       key: inc.key, name: inc.name, title: inc.title, severity: inc.severity, summary: inc.summary,
       labels: inc.labels, firstSeen: inc.firstSeen, startedFiring: inc.startedFiring, endsAt: inc.endsAt || now(),
-      kind: inc.kind || 'alert',
+      kind: inc.kind || 'alert', ...(inc.count ? { count: inc.count } : {}),
     };
     archive = [core, ...archive.filter((a) => a.key !== inc.key)].slice(0, ARCHIVE_CAP);
   }
@@ -108,9 +114,22 @@ export function createIncidentStore({ backend = 'local', get, post, storageKey, 
     });
     const firing = (alerts.firing || []).map((a) => base(a, true));
     const resolved = (alerts.resolved || []).map((a) => base(a, false));
-    const infos = (snapshot?.messages || [])
-      .filter((m) => !m.needsReply && (m.type === 'INFORMATIONAL' || m.type === 'COMPLETION'))
-      .map(infoFromMessage);
+    const byId = new Map();
+    for (const m of snapshot?.messages || []) {
+      if (m.needsReply || !(m.type === 'INFORMATIONAL' || m.type === 'COMPLETION')) continue;
+      byId.set(m.id, [...(byId.get(m.id) || []), m]);
+    }
+    const infos = [...byId.values()].map(infoFromMessages);
+    // Fold older records of the same message ID (one per copy, as earlier versions kept them, or
+    // copies since cleared from QSYSOPR) into the one incident: its first time and its count.
+    for (const i of infos) {
+      const old = archive.filter((a) => a.kind === 'message' && a.name === i.name && (a.key === i.key || a.key.startsWith('msg:')));
+      if (!old.length) continue;
+      i.firstSeen = Math.min(i.firstSeen, ...old.map((a) => a.firstSeen ?? Infinity));
+      const prev = old.find((a) => a.key === i.key);
+      if (prev?.count > i.count) { i.count = prev.count; i.summary = `${i.summary.replace(/ Sent \d+ times\.$/, '')} Sent ${i.count} times.`; }
+      archive = archive.filter((a) => !old.includes(a) || a.key === i.key);
+    }
 
     // Anything no longer firing that we have a record of gets archived, so history persists.
     for (const r of [...resolved, ...infos]) archiveIncident({ ...r, title: r.title || incidentTitle(r.name) });

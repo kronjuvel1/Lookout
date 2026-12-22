@@ -21,6 +21,7 @@ export const ALERT_LIMITS = Object.freeze({
   diskFullPct: THRESHOLDS.disk[0], // IBMiDiskUnitFull
   diskBusyPct: 60, // IBMiDiskUnitBusy
   aspForecastPct: 95, // IBMiASPFillingFast (Prometheus only) and the last capacity forecast line
+  messageSeverity: 90, // IBMiSevereMessage: QSYSOPR messages this severe or worse (90 system alert, 99 system integrity)
 });
 
 /** The lines drawn on capacity forecasts: warning, critical and the "filling fast" limit. */
