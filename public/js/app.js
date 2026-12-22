@@ -3,6 +3,7 @@
 // screen and redraws it, and runs the sidebar and keyboard shortcuts. The pages themselves live in
 // dashboard/views/, the frame around them in dashboard/chrome.js and shared pieces in dashboard/.
 import { $, esc, glyph, icon, span } from './util.js';
+import { PART_LABELS, FAILURE_WORDS, failureKind } from './ibmi.js';
 import { clearCharts } from './charts.js';
 import { applyTheme, themeMenu } from './theme.js';
 import { createInspector } from './inspector.js';
@@ -10,7 +11,7 @@ import { createPalette } from './palette.js';
 import { labelStacks, renderAccount, renderChrome, renderNav } from './dashboard/chrome.js';
 import { makeIncidentStore, onIncidentAction } from './dashboard/incident-ui.js';
 import { buildFleet } from './dashboard/shared.js';
-import { NAV, S, TAB_GROUPS, remember, tabGroup } from './dashboard/state.js';
+import { NAV, RANGE_LABEL, S, TAB_GROUPS, remember, tabGroup } from './dashboard/state.js';
 import { VIEWS } from './dashboard/views/index.js';
 import { reportModules } from './dashboard/views/export.js';
 
@@ -76,7 +77,14 @@ async function demoProvider() {
       s.integrations = { prometheus: { lastScrape: null }, alertmanager: { configured: false }, grafana: { url: null }, intervalMs: S.interval, simulated: true };
       return s;
     },
-    history: async (r) => active().engine.series(RANGES[r]),
+    async history(r) {
+      if (RANGES[r]) return active().engine.series(RANGES[r]);
+      // Longer ranges: the same made-up history the demo reports use, folded into chart points.
+      const [{ demoSamples }, { LONG_RANGES, trendStep, bucket, longSeries }] = await Promise.all([import('./report/series.js'), import('./trend.js')]);
+      const rangeMs = LONG_RANGES[r] || LONG_RANGES['7d'], stepMs = trendStep(rangeMs);
+      const to = Math.floor(Date.now() / stepMs) * stepMs, from = to - rangeMs;
+      return longSeries(bucket(demoSamples(from, to, { stepMs: 15 * 60e3 }), from, stepMs), { from, to, stepMs, source: 'demo' });
+    },
     async reportData(q) {
       const { demoSamples, rawStep, periodRange } = await import('./report/series.js');
       const stepMs = q.interval * 60e3;
@@ -142,12 +150,22 @@ export async function loadHistory(force = false) {
     try { S.ovHistory = await S.provider.history('24h'); S.ovHistoryAt = Date.now(); } catch { /* the trend is optional */ }
   }
   if (!['trends', 'health'].includes(S.view) || !S.provider) return;
-  const key = S.range;
+  // Collector health only has the server's own 24 hours.
+  const key = S.view === 'health' && !RANGE_LABEL[S.range] ? '24h' : S.range;
   if (!force && S.historyKey === key && Date.now() - S.historyAt < 30e3) return;
   try {
     S.history = await S.provider.history(key);
     S.historyKey = key; S.historyAt = Date.now();
   } catch (e) { S.error = e.message; }
+}
+
+// "Lookout for i can't show operator messages and job queues: the IBM i refused ... (SQL0666)."
+// One sentence per reason, so a query limit is never reported as missing authority.
+function partialText(errors, parts) {
+  const byKind = new Map();
+  for (const p of parts) { const k = failureKind(errors[p]); byKind.set(k, [...(byKind.get(k) || []), PART_LABELS[p] || p]); }
+  const list = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : xs[0]);
+  return [...byKind].map(([k, xs]) => `No data for ${list(xs)}: ${FAILURE_WORDS[k]}.`).join(' ');
 }
 
 export function render() {
@@ -161,7 +179,7 @@ export function render() {
   const retry = S.error ? `This screen tries again every ${span(S.interval)}.` : `Lookout for i tries again every ${span(d?.integrations?.intervalMs || S.interval)}.`;
   if (msg) banner.innerHTML = `${glyph('critical')}<span>${esc(msg)} ${esc(retry)}</span>`;
   else if (S.notice) banner.innerHTML = `${glyph('warning')}<span>${esc(S.notice)}</span>`;
-  else if (partial.length) banner.innerHTML = `${glyph('info')}<span>This profile can’t read ${esc(partial.join(', '))}, so those parts are empty. <a href="#health">See Collector health</a> for the reasons.</span>`;
+  else if (partial.length) banner.innerHTML = `${glyph('info')}<span>${esc(partialText(d.health.queryErrors, partial))} <a href="#health">Collector health</a> has the full messages.</span>`;
   if (!d) return;
   renderChrome(d);
   const v = VIEWS[S.view];

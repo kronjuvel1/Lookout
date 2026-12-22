@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+### CPU and other figures over time are real again
+- CPU read 0.0% on every collection. The queries passed `RESET_STATISTICS => 'YES'`, and IBM i resets *before* it gathers the data, so each reading covered no time at all. The same hit CPU per job, interactive CPU and response time, disk busy % and memory pool page faults, everywhere they are used: the dashboard, history, alerts, reports and the Prometheus metrics.
+- Now each of the four services is read with `'NO'` and its baseline is reset straight after, so every reading covers the time since the previous collection, at any `COLLECT_INTERVAL_MS` (tested down to 2 s).
+- The first reading on a new connection has no interval of its own yet, so its figures are "no data" rather than 0, and so is any reading the IBM i reports as covering 0 seconds.
+- Readings taken before this version stay wrong in the history file and in Prometheus; they cannot be recovered.
+- The tests now run the real queries against a simulated IBM i that resets statistics, and applies query limits, the way IBM documents.
+
+### Queries refused with SQL0666
+- `QUERY_TIMEOUT_MS` was also sent to the ODBC driver as its query timeout. IBM i compares that with the optimizer's *estimate* and refuses a query estimated over it (SQL0666), in milliseconds. It is no longer sent: Lookout for i keeps its own clock limit (it stops waiting and sets the connection aside, as before), and the IBM i's own `QQRYTIMLMT` applies again.
+- If the IBM i still refuses a query with SQL0666, Collector health shows every message the driver gave, with its SQLSTATE and code, says it is a limit set on the IBM i and not authority, lists the limits that can do it, and shows the `QQRYTIMLMT` value.
+- The banner no longer says "This profile can't read ..." for every failure. It gives the reason: a query limit on the IBM i, missing authority, or another error.
+
+### Missing data is shown as missing, not as zero
+- A query that fails (operator messages, jobs, job queues, subsystems, disks, memory pools) is "no data" everywhere: the Overview's blocker counts show a dash, Operator messages and Subsystems and queues say "No data" with the reason instead of "No replies needed", history keeps null instead of 0, charts break their line, and `/metrics` leaves the series out instead of exporting 0.
+- While the IBM i cannot be read at all, `/metrics` leaves out every IBM i series except `ibmi_up`, so Prometheus records a gap instead of repeating the last good reading.
+- Chart tooltips say "no data" for a series with no reading at that time.
+
+### Longer trends
+- Trends adds 7, 14 and 30 days, read from Prometheus (which keeps 30 days in the office setup). Each point is the average over about 1/120 of the range, and Peak is the highest reading in it. The page says where the readings begin when Prometheus has less than the range, marks stretches with nothing recorded, and says when longer ranges are unavailable because `PROMETHEUS_URL` is not set.
+
 ### Trends survive a restart
 - The live server keeps the last 24 hours of readings in `LOOKOUT_HISTORY_FILE`, one line per reading, and reads them back when it starts. Before, the Trends page and reports started empty every time the server process started. Both compose files keep the file on a new `lookout-data` volume; the office deployment also keeps incidents, the audit log and scheduled reports there.
 - With `PROMETHEUS_URL` set (both compose files, the Helm chart), a restarted server also fills in the day before its first kept reading from Prometheus, so an upgrade to this version already shows the last day.

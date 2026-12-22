@@ -2,6 +2,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { RANGES } from '../public/js/engine.js';
+import { LONG_RANGES } from '../public/js/trend.js';
 import { renderMetrics } from './metrics.js';
 import { readCookie } from './auth.js';
 import { TYPES, contentSecurityPolicy, responders, readJson, requestInfo, isOpen, serveStatic } from './http.js';
@@ -142,8 +143,20 @@ export function createHandler({ config, root, version, access, engine, reports, 
     '/api/report/data': (req, res, url) => reports.handle(req, url, res, send),
     '/api/report/summary': (req, res, url) => reports.summaryHandle(req, url, res, send, null),
     '/api/schedules': (req, res, url, user) => schedulesRoute(req, res, url, user),
-    '/api/history': (req, res, url) => {
-      const range = RANGES[url.searchParams.get('range')] ? url.searchParams.get('range') : '1h';
+    '/api/history': async (req, res, url) => {
+      const asked = url.searchParams.get('range');
+      // 7, 14 and 30 days come from Prometheus; Lookout for i itself keeps 24 hours.
+      if (Object.hasOwn(LONG_RANGES, asked)) {
+        const rangeMs = LONG_RANGES[asked];
+        if (!config.live || !config.prometheusUrl) {
+          return json(res, 200, { range: rangeMs, source: 'none', points: [], gaps: [], collector: [], unavailable: 'Lookout for i keeps the last 24 hours itself. Longer ranges are read from Prometheus, and this server has no PROMETHEUS_URL set (the office setup sets it).' });
+        }
+        try { return json(res, 200, await reports.trend(rangeMs)); } catch (e) {
+          log.warn('trend from Prometheus failed', { range: asked, error: e.message });
+          return json(res, 502, { error: `Could not read ${asked} of history from Prometheus: ${e.message}` });
+        }
+      }
+      const range = RANGES[asked] ? asked : '1h';
       return json(res, 200, engine.series(RANGES[range]));
     },
     '/api/incidents': (req, res, url, user) => incidentsRoute(req, res, user),

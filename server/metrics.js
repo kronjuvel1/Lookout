@@ -23,9 +23,13 @@ export function renderMetrics(engine, { system = 'ibmi' } = {}) {
 
   family('ibmi_up', 'gauge', 'Whether the last collection from IBM i succeeded (1) or failed (0).', [[sys, st.up ? 1 : 0]]);
 
-  if (s) {
-    const x = s.status;
-    family('ibmi_cpu_utilization_percent', 'gauge', 'CPU used since the previous collection, percent of configured capacity.', [[sys, x.cpuPct]]);
+  // Only what the last collection actually read. While the IBM i cannot be read, or a query is
+  // refused, its series are left out, so Prometheus records a gap ("no data") rather than the
+  // last good value or an empty list's zero.
+  if (s && st.up) {
+    const x = s.status, failed = st.queryErrors || {};
+    const ok = (part) => !failed[part];
+    family('ibmi_cpu_utilization_percent', 'gauge', 'CPU used since the previous collection, percent of configured capacity.', x.cpuPct == null ? [] : [[sys, x.cpuPct]]);
     family('ibmi_configured_cpus', 'gauge', 'Processors configured for the partition.', [[sys, s.system.cpus]]);
     family('ibmi_jobs_in_system', 'gauge', 'Jobs in the system, active or not.', [[sys, x.totalJobs]]);
     family('ibmi_active_jobs', 'gauge', 'Active jobs.', [[sys, x.activeJobs]]);
@@ -37,30 +41,31 @@ export function renderMetrics(engine, { system = 'ibmi' } = {}) {
     // SYSTEM_STATUS reports temporary storage in millions of bytes.
     family('ibmi_temporary_storage_bytes', 'gauge', 'Temporary storage in use, bytes.', [[sys, x.tempStorageMB * 1e6]]);
 
+    const jobs = ok('jobs') ? s.jobs : [], none = !ok('jobs');
     const byStatus = {};
-    for (const j of s.jobs) byStatus[j.status] = (byStatus[j.status] || 0) + 1;
+    for (const j of jobs) byStatus[j.status] = (byStatus[j.status] || 0) + 1;
     family('ibmi_jobs_by_status', 'gauge', 'Active jobs by job status (RUN, MSGW, LCKW ...).', Object.entries(byStatus).map(([status, n]) => [{ ...sys, status }, n]));
 
-    const top = [...s.jobs].sort((a, b) => b.cpuPct - a.cpuPct).slice(0, TOP_JOBS);
+    const top = jobs.filter((j) => j.cpuPct != null).sort((a, b) => b.cpuPct - a.cpuPct).slice(0, TOP_JOBS);
     family('ibmi_job_cpu_percent', 'gauge', `CPU percent of the ${TOP_JOBS} busiest jobs.`, top.map((j) => [{ ...sys, job: `${j.number}/${j.user}/${j.name}`, subsystem: j.subsystem, type: j.type }, j.cpuPct]));
-    family('ibmi_job_msgw', 'gauge', 'Jobs stopped in message wait (MSGW), one series per job.', s.jobs.filter((j) => j.status === 'MSGW').map((j) => [{ ...sys, job: `${j.number}/${j.user}/${j.name}`, subsystem: j.subsystem }, 1]));
-    family('ibmi_jobs_msgw', 'gauge', 'Number of jobs in message wait.', [[sys, s.jobs.filter((j) => j.status === 'MSGW').length]]);
+    family('ibmi_job_msgw', 'gauge', 'Jobs stopped in message wait (MSGW), one series per job.', jobs.filter((j) => j.status === 'MSGW').map((j) => [{ ...sys, job: `${j.number}/${j.user}/${j.name}`, subsystem: j.subsystem }, 1]));
+    family('ibmi_jobs_msgw', 'gauge', 'Number of jobs in message wait.', none ? [] : [[sys, jobs.filter((j) => j.status === 'MSGW').length]]);
 
     // The message key keeps two inquiries with the same ID from the same job apart: a duplicate
     // series would make Prometheus reject the whole scrape.
     family('ibmi_message_waiting_reply', 'gauge', 'Inquiry messages in QSYSOPR with no reply, one series per message.', s.messages.filter((m) => m.needsReply).map((m) => [{ ...sys, msgid: m.id, job: m.fromJob, key: m.key }, 1]));
-    family('ibmi_messages_waiting_reply', 'gauge', 'Number of QSYSOPR inquiry messages with no reply.', [[sys, s.messages.filter((m) => m.needsReply).length]]);
+    family('ibmi_messages_waiting_reply', 'gauge', 'Number of QSYSOPR inquiry messages with no reply.', ok('messages') ? [[sys, s.messages.filter((m) => m.needsReply).length]] : []);
 
     const unit = (d) => ({ ...sys, asp: d.asp, unit: d.unit, resource: d.resource });
     family('ibmi_disk_used_percent', 'gauge', 'Disk unit space used, percent.', s.disks.map((d) => [unit(d), d.pctUsed]));
-    family('ibmi_disk_busy_percent', 'gauge', 'Disk unit busy, percent, since the previous collection.', s.disks.map((d) => [unit(d), d.busyPct]));
+    family('ibmi_disk_busy_percent', 'gauge', 'Disk unit busy, percent, since the previous collection.', s.disks.filter((d) => d.busyPct != null).map((d) => [unit(d), d.busyPct]));
     family('ibmi_disk_capacity_bytes', 'gauge', 'Disk unit capacity in bytes.', s.disks.map((d) => [unit(d), d.capacityGB * 1e9]));
 
     if (s.status.interactiveCpuPct != null) family('ibmi_interactive_cpu_percent', 'gauge', 'CPU used by interactive jobs, percent, since the previous collection.', [[sys, s.status.interactiveCpuPct]]);
     if (s.status.responseSec != null) family('ibmi_interactive_response_seconds', 'gauge', 'Average interactive response time per transaction, seconds, since the previous collection.', [[sys, s.status.responseSec]]);
 
     const pool = (p) => ({ ...sys, pool: p.name, pool_id: String(p.id) });
-    family('ibmi_memory_pool_faults_per_second', 'gauge', 'Page faults per second in the memory pool, database and non-database, since the previous collection.', (s.pools || []).map((p) => [pool(p), p.faults]));
+    family('ibmi_memory_pool_faults_per_second', 'gauge', 'Page faults per second in the memory pool, database and non-database, since the previous collection.', (s.pools || []).filter((p) => p.faults != null).map((p) => [pool(p), p.faults]));
     family('ibmi_memory_pool_size_bytes', 'gauge', 'Current size of the memory pool in bytes.', (s.pools || []).map((p) => [pool(p), p.sizeMB * 1048576]));
 
     const sbs = (x) => ({ ...sys, subsystem: x.name, library: x.library });

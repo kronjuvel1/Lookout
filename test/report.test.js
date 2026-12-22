@@ -5,6 +5,7 @@ import { intervals, byDay, periodRange, wall, demoSamples, rawStep, MIN, HOUR, D
 import { zip, crc32, colName, Workbook } from '../public/js/report/xlsx.js';
 import { makeReport, buildCsv } from '../public/js/report/build.js';
 import { createReports } from '../server/report.js';
+import { trendStep, bucket } from '../public/js/trend.js';
 
 const TZ = 'Asia/Manila';
 const deflate = async (b) => deflateRawSync(b);
@@ -139,4 +140,40 @@ test('without Prometheus, live reports use the last day in memory', async () => 
   const r = await reports.samples({ from: 0, to: DAY, stepMs: HOUR, tz: 'UTC' });
   assert.equal(r.source, 'memory');
   assert.equal(r.oldest, 123);
+});
+
+test('7, 14 and 30 day trends come from Prometheus, with gaps and where the readings begin', async () => {
+  const now = Date.UTC(2026, 11, 22, 6);
+  const range = 14 * DAY, step = trendStep(range);
+  assert.equal(step, 168 * 60e3); // 120 points
+  const to = Math.floor(now / step) * step;
+  // Readings for the last 40 windows (under 5 days) only, with one window missing.
+  const ends = [];
+  for (let t = to - 39 * step; t <= to; t += step) if (t !== to - 10 * step) ends.push(t);
+  const asked = [];
+  const fakeFetch = async (url) => {
+    const q = new URL(url).searchParams.get('query');
+    asked.push(q);
+    // Replies were never read (the query was refused): Prometheus has no series for them.
+    const result = q.includes('messages_waiting_reply') ? [] : [{ values: ends.map((t) => [t / 1000, q.includes('count_over_time') ? '10' : q.includes('max_over_time(ibmi_cpu') ? '60' : '20']) }];
+    return { ok: true, json: async () => ({ status: 'success', data: { result } }) };
+  };
+  const engine = { snapshot: () => null, samples: () => [], oldest: () => null };
+  const reports = createReports({ engine, live: true, prometheusUrl: 'http://prom:9090', version: 't', log: { info() {}, warn() {} }, fetchImpl: fakeFetch });
+  const h = await reports.trend(range, now);
+  assert.equal(h.source, 'prometheus');
+  assert.equal(asked.length, 7); // only what the Trends page draws
+  assert.equal(h.points.length, ends.length);
+  assert.equal(h.points.at(-1).t, to);
+  assert.deepEqual([h.points[0].cpu, h.points[0].cpuMax, h.points[0].replies], [20, 60, null]);
+  assert.equal(h.oldest, ends[0] - step);
+  assert.equal(h.gaps.length, 1);
+  assert.equal(h.gaps[0].why, 'none');
+  const none = createReports({ engine, live: true, prometheusUrl: null, version: 't', log: { info() {}, warn() {} } });
+  assert.equal(await none.trend(range), null);
+});
+
+test('bucket keeps a figure with no readings as null, never 0', () => {
+  const rows = bucket([{ t: 0, cpu: null, asp: 1, active: 5, msgw: null, replies: null }, { t: 10, cpu: 40, asp: 1, active: 7, msgw: 1, replies: null }], 0, 60e3);
+  assert.deepEqual(rows, [{ t: 0, n: 2, cpu: 40, cpuMax: 40, asp: 1, active: 6, msgw: 1, replies: null }]);
 });

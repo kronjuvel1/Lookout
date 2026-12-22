@@ -88,12 +88,21 @@ export function lineChart(el, opts) {
       }
       // Crosshair at the hover time on the chart being hovered, or a dot on the newest value.
       if ((hover.sync || hover.owner === uid) && hover.t != null && hover.t >= t0 && hover.t <= t1) {
-        const near = o.series.map((s) => s.values.reduce((b, p) => (Math.abs(p.t - hover.t) < Math.abs(b.t - hover.t) ? p : b), s.values[0]));
-        const hx = x(near[0].t);
+        // The nearest reading of each series, or none when the nearest is across a gap: a series
+        // with no reading there says "no data" rather than borrowing a value from another time.
+        const near = o.series.map((s) => {
+          if (!s.values.length) return null;
+          const p = s.values.reduce((b, q) => (Math.abs(q.t - hover.t) < Math.abs(b.t - hover.t) ? q : b), s.values[0]);
+          const steps = s.values.slice(1).map((q, i) => q.t - s.values[i].t).sort((a, b) => a - b);
+          const limit = Math.max(1, steps.length ? 1.5 * steps[Math.floor(steps.length / 2)] : t1 - t0);
+          return Math.abs(p.t - hover.t) <= limit ? p : null;
+        });
+        const at = near.find(Boolean);
+        const hx = x(at ? at.t : hover.t);
         g += `<line class="cross" x1="${hx}" x2="${hx}" y1="${m.t}" y2="${m.t + ih}"/>`;
-        near.forEach((p, i) => { if (!o.series[i].faint) g += `<circle class="dot" cx="${x(p.t)}" cy="${y(p.v)}" r="4.5" style="fill:${o.series[i].color}"/>`; });
+        near.forEach((p, i) => { if (p && !o.series[i].faint) g += `<circle class="dot" cx="${x(p.t)}" cy="${y(p.v)}" r="4.5" style="fill:${o.series[i].color}"/>`; });
         tip.hidden = false;
-        tip.innerHTML = `<b>${esc((o.tipTime || hm)(near[0].t))}</b>${near.map((p, i) => `<span><i style="background:${o.series[i].color}"></i>${esc(o.series[i].name)} ${esc(fmt(p.v, true))}</span>`).join('')}`;
+        tip.innerHTML = `<b>${esc((o.tipTime || hm)(at ? at.t : hover.t))}</b>${near.map((p, i) => `<span><i style="background:${o.series[i].color}"></i>${esc(o.series[i].name)} ${p ? esc(fmt(p.v, true)) : 'no data'}</span>`).join('')}`;
         const left = Math.min(Math.max(hx, 70), W - 70);
         tip.style.left = `${left}px`;
       } else {

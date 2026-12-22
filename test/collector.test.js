@@ -41,7 +41,8 @@ test('runs every query and maps the rows', async () => {
   assert.deepEqual(r.snapshot, { rows: { status: [{ cpu: 5 }], jobs: [{ n: 1 }] } });
   assert.deepEqual(r.queryErrors, {});
   assert.ok(r.timings.status >= 0);
-  assert.deepEqual(odbc.log.queries[0][1], { timeout: 1 }); // whole seconds, at least 1
+  // No driver time limit: IBM i would check it against the optimizer's estimate (SQL0666).
+  assert.equal(odbc.log.queries[0][1], undefined);
 });
 
 test('falls back to an older-release query, and starts with it next time', async () => {
@@ -72,12 +73,13 @@ test('a required query that fails fails the collection and drops the connection'
   assert.equal(odbc.log.connects, 2);
 });
 
-test('a query the IBM i ends itself (HYT00) is a timeout: no fallback is tried', async () => {
-  const hyt = Object.assign(new Error('x'), { odbcErrors: [{ state: 'HYT00', message: 'timeout' }] });
-  const odbc = fakeOdbc({ 'SELECT status': hyt });
+test('SQL0666 keeps every driver message and says why, without blaming authority', async () => {
+  const e = Object.assign(new Error('x'), { odbcErrors: [{ state: '57005', code: -666, message: 'SQL0666 - SQL query exceeds specified limit or threshold.' }] });
+  const odbc = fakeOdbc({ 'SELECT jobs': e });
   const { source } = createLiveSource({ odbc, connectionString: 'x', queryTimeoutMs: 1000, log: quiet, queries: queries() });
-  await assert.rejects(source(), /ran past 1 s and the IBM i ended it/);
-  assert.deepEqual(odbc.log.queries.map(([s]) => s), ['SELECT status']);
+  const r = await source();
+  assert.match(r.queryErrors.jobs, /SQLSTATE 57005, code -666/);
+  assert.match(r.queryErrors.jobs, /not an authority problem/);
 });
 
 test('a query that never answers is abandoned; no new connection until it ends', { timeout: 10000 }, async () => {

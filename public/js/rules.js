@@ -12,7 +12,7 @@ export const CRITICAL_SUBSYSTEMS = ['QBATCH', 'QINTER', 'QUSRWRK', 'QSYSWRK', 'Q
 
 /**
  * @typedef {{ up?: boolean, s?: any }} RuleInput
- * @type {{ name: string, severity: string, forMs: number, when?: string, needs?: string, expr: string, match: (input: RuleInput) => any[] }[]}
+ * @type {{ name: string, severity: string, forMs: number, when?: string, needs?: string | string[], expr: string, match: (input: RuleInput) => any[] }[]}
  */
 export const RULES = [
   {
@@ -36,7 +36,7 @@ export const RULES = [
     })),
   },
   {
-    name: 'IBMiHighCPU', severity: 'warning', forMs: 10 * MIN,
+    name: 'IBMiHighCPU', severity: 'warning', forMs: 10 * MIN, needs: 'cpu',
     expr: `ibmi_cpu_utilization_percent > ${L.cpuPct}`,
     match: ({ s }) => one(s.status.cpuPct > L.cpuPct, { value: s.status.cpuPct, summary: `CPU has been above ${L.cpuPct}% (now ${s.status.cpuPct.toFixed(1)}%).` }),
   },
@@ -59,7 +59,7 @@ export const RULES = [
     })),
   },
   {
-    name: 'IBMiDiskUnitBusy', severity: 'warning', forMs: 15 * MIN, needs: 'disks',
+    name: 'IBMiDiskUnitBusy', severity: 'warning', forMs: 15 * MIN, needs: ['disks', 'diskBusy'],
     expr: `ibmi_disk_busy_percent > ${L.diskBusyPct}`,
     match: ({ s }) => s.disks.filter((d) => d.busyPct > L.diskBusyPct).map((d) => ({
       id: `${d.asp}/${d.unit}`, labels: { asp: String(d.asp), unit: String(d.unit), resource: d.resource }, value: d.busyPct,
