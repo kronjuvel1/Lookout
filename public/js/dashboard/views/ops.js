@@ -73,7 +73,8 @@ async function renderAudit() {
   // What each recorded action means, in words. Unknown ones show as recorded.
   const ACTION = { 'auth.login': 'Signed in', 'auth.login_failed': 'Sign-in refused', 'auth.logout': 'Signed out', 'server.start': 'Lookout for i started',
     'incidents.update': 'Changed incidents', 'report.run': 'Ran a scheduled report', 'report.schedule': 'Saved a report schedule',
-    'report.schedule_delete': 'Deleted a report schedule', 'report.scheduled': 'Scheduled report sent' };
+    'report.schedule_delete': 'Deleted a report schedule', 'report.scheduled': 'Scheduled report sent',
+    'notify.test': 'Sent a test alert email' };
   const said = (e) => ACTION[e.action] || e.action;
   const catOf = (e) => e.cat || (e.action.includes('failed') ? 'warn' : e.action.includes('login') || e.action.includes('update') ? 'ok' : 'info');
   // Search and a kind filter: sign-ins (failed ones first to look at), incident changes, exports, the rest.
