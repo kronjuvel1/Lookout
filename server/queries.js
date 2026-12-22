@@ -32,22 +32,22 @@ export const FALLBACKS = {
     // Older releases may lack the interaction columns: no interactive CPU or response time.
     ['ACTIVE_JOB_INFO without interactive totals', `
     SELECT JOB_NAME, AUTHORIZATION_NAME, SUBSYSTEM, JOB_TYPE, FUNCTION_TYPE, FUNCTION,
-           JOB_STATUS, ELAPSED_CPU_PERCENTAGE, CPU_TIME, TOTAL_DISK_IO_COUNT,
+           JOB_STATUS, ELAPSED_TIME, ELAPSED_CPU_PERCENTAGE, CPU_TIME, TOTAL_DISK_IO_COUNT,
            THREAD_COUNT, TEMPORARY_STORAGE, ${SECONDS_SINCE('JOB_ACTIVE_TIME')} AS JOB_ACTIVE_SECONDS
-      FROM TABLE(QSYS2.ACTIVE_JOB_INFO(RESET_STATISTICS => 'YES', DETAILED_INFO => 'WORK')) X
+      FROM TABLE(QSYS2.ACTIVE_JOB_INFO(RESET_STATISTICS => 'NO', DETAILED_INFO => 'WORK')) X
      ORDER BY CASE WHEN JOB_STATUS IN ('MSGW', 'LCKW') THEN 0 ELSE 1 END, ELAPSED_CPU_PERCENTAGE DESC
      FETCH FIRST 300 ROWS ONLY`],
     // The general columns only (DETAILED_INFO NONE): no "running for" times.
     ['ACTIVE_JOB_INFO, general columns only', `
     SELECT JOB_NAME, AUTHORIZATION_NAME, SUBSYSTEM, JOB_TYPE, FUNCTION_TYPE, FUNCTION,
-           JOB_STATUS, ELAPSED_CPU_PERCENTAGE, CPU_TIME, TOTAL_DISK_IO_COUNT,
+           JOB_STATUS, ELAPSED_TIME, ELAPSED_CPU_PERCENTAGE, CPU_TIME, TOTAL_DISK_IO_COUNT,
            THREAD_COUNT, TEMPORARY_STORAGE
-      FROM TABLE(QSYS2.ACTIVE_JOB_INFO(RESET_STATISTICS => 'YES')) X
+      FROM TABLE(QSYS2.ACTIVE_JOB_INFO(RESET_STATISTICS => 'NO')) X
      ORDER BY CASE WHEN JOB_STATUS IN ('MSGW', 'LCKW') THEN 0 ELSE 1 END, ELAPSED_CPU_PERCENTAGE DESC
      FETCH FIRST 300 ROWS ONLY`],
   ],
   // The view never resets its statistics, so "busy" is the average since they were last reset,
-  // which flattens over time. The table function (current Db2 PTF groups) resets on every call.
+  // which flattens over time. The table function (current Db2 PTF groups) can be reset.
   disks: [
     ['QSYS2.SYSDISKSTAT view (busy % since the last reset)', `
     SELECT ASP_NUMBER, UNIT_NUMBER, UNIT_TYPE, RESOURCE_NAME, PERCENT_USED,
@@ -70,17 +70,24 @@ export const FALLBACKS = {
 };
 
 export const QUERIES = {
-  // RESET_STATISTICS => 'YES' makes the ELAPSED_* columns cover the time since this
-  // connection's previous call, which is what we want for a polling monitor. (The statistics
-  // belong to the database server job, QZDASOINIT, so the first reading after a reconnect
-  // covers a longer span. It is an average, so it is smoother, never a false spike.)
+  // Elapsed figures (CPU %, per-job CPU, interactive totals, disk busy, page faults). These four
+  // table functions keep a baseline per connection and report the time since it. IBM documents a
+  // reset as happening *before* the data is gathered ("reset to zero, as if this were the first
+  // call", QWCRSSTS; "reset all the elapsed values to 0", SYSTEM_STATUS), so a query that passes
+  // RESET_STATISTICS => 'YES' reads an interval of about nothing. That is why CPU read 0.0% on
+  // every collection before. So each one is read with 'NO', and straight after it the collector
+  // starts a new baseline with resetFor(sql). The next reading then covers the time since this
+  // one: a true figure for each collection interval, whatever COLLECT_INTERVAL_MS is.
+  // ELAPSED_TIME (whole seconds since the baseline) is read too: when it is 0, or the connection
+  // has not set its own baseline yet (its first collection), the elapsed figures are "no data"
+  // rather than 0. See mapSnapshot.
   // DETAILED_INFO is left at its default, BASIC: the only values IBM documents are BASIC and ALL.
   system: `
-    SELECT HOST_NAME, ELAPSED_CPU_USED, TOTAL_JOBS_IN_SYSTEM, ACTIVE_JOBS_IN_SYSTEM,
+    SELECT HOST_NAME, ELAPSED_TIME, ELAPSED_CPU_USED, TOTAL_JOBS_IN_SYSTEM, ACTIVE_JOBS_IN_SYSTEM,
            INTERACTIVE_JOBS_IN_SYSTEM, BATCH_RUNNING, ACTIVE_THREADS_IN_SYSTEM,
            SYSTEM_ASP_USED, SYSTEM_ASP_STORAGE, CURRENT_TEMPORARY_STORAGE,
            CONFIGURED_CPUS, MAIN_STORAGE_SIZE
-      FROM TABLE(QSYS2.SYSTEM_STATUS(RESET_STATISTICS => 'YES')) X`,
+      FROM TABLE(QSYS2.SYSTEM_STATUS(RESET_STATISTICS => 'NO')) X`,
 
   // ENV_SYS_INFO has no machine type or model columns; the model comes from the QMODEL system value.
   release: `
@@ -90,7 +97,7 @@ export const QUERIES = {
       FROM SYSIBMADM.ENV_SYS_INFO`,
 
   // The three SUM(...) OVER () columns are totals over every active job, not just the 300 returned:
-  // interactive CPU, and the interactions and their total response time (seconds) since the last call.
+  // interactive CPU, and the interactions and their total response time (seconds) since the previous collection.
   // Together they give the interactive response time, as WRKSYSACT and the system report show it.
   // DETAILED_INFO => 'WORK' is the lightest level that returns JOB_ACTIVE_TIME (NONE leaves it null),
   // which the "running for" column, the longest-running card and the long batch count need.
@@ -98,12 +105,12 @@ export const QUERIES = {
   // 300 active jobs they would otherwise fall outside the list and their alerts would never fire.
   jobs: `
     SELECT JOB_NAME, AUTHORIZATION_NAME, SUBSYSTEM, JOB_TYPE, FUNCTION_TYPE, FUNCTION,
-           JOB_STATUS, ELAPSED_CPU_PERCENTAGE, CPU_TIME, TOTAL_DISK_IO_COUNT,
+           JOB_STATUS, ELAPSED_TIME, ELAPSED_CPU_PERCENTAGE, CPU_TIME, TOTAL_DISK_IO_COUNT,
            THREAD_COUNT, TEMPORARY_STORAGE, ${SECONDS_SINCE('JOB_ACTIVE_TIME')} AS JOB_ACTIVE_SECONDS,
            SUM(CASE WHEN JOB_TYPE = 'INT' THEN ELAPSED_CPU_PERCENTAGE ELSE 0 END) OVER () AS ALL_INT_CPU,
            SUM(ELAPSED_INTERACTION_COUNT) OVER () AS ALL_INTERACTIONS,
            SUM(ELAPSED_TOTAL_RESPONSE_TIME) OVER () AS ALL_RESPONSE_SECONDS
-      FROM TABLE(QSYS2.ACTIVE_JOB_INFO(RESET_STATISTICS => 'YES', DETAILED_INFO => 'WORK')) X
+      FROM TABLE(QSYS2.ACTIVE_JOB_INFO(RESET_STATISTICS => 'NO', DETAILED_INFO => 'WORK')) X
      ORDER BY CASE WHEN JOB_STATUS IN ('MSGW', 'LCKW') THEN 0 ELSE 1 END, ELAPSED_CPU_PERCENTAGE DESC
      FETCH FIRST 300 ROWS ONLY`,
 
@@ -126,17 +133,17 @@ export const QUERIES = {
               M.MESSAGE_TIMESTAMP DESC
      FETCH FIRST 60 ROWS ONLY`,
 
-  // Busy % over the time since the previous call. UNIT_STORAGE_CAPACITY is in bytes.
+  // Busy % over the time since the previous collection. UNIT_STORAGE_CAPACITY is in bytes.
   disks: `
     SELECT ASP_NUMBER, UNIT_NUMBER, UNIT_TYPE, RESOURCE_NAME, PERCENT_USED,
-           UNIT_STORAGE_CAPACITY, ELAPSED_PERCENT_BUSY
-      FROM TABLE(QSYS2.SYSDISKSTAT(RESET_STATISTICS => 'YES')) X
+           UNIT_STORAGE_CAPACITY, ELAPSED_TIME, ELAPSED_PERCENT_BUSY
+      FROM TABLE(QSYS2.SYSDISKSTAT(RESET_STATISTICS => 'NO')) X
      ORDER BY ASP_NUMBER, UNIT_NUMBER`,
 
   // Page faults per second in each memory pool, as on WRKSYSSTS. Pool 1 is the machine pool.
   pools: `
-    SELECT SYSTEM_POOL_ID, POOL_NAME, CURRENT_SIZE, ELAPSED_DATABASE_FAULTS, ELAPSED_NON_DATABASE_FAULTS
-      FROM TABLE(QSYS2.MEMORY_POOL(RESET_STATISTICS => 'YES')) X
+    SELECT SYSTEM_POOL_ID, POOL_NAME, CURRENT_SIZE, ELAPSED_TIME, ELAPSED_DATABASE_FAULTS, ELAPSED_NON_DATABASE_FAULTS
+      FROM TABLE(QSYS2.MEMORY_POOL(RESET_STATISTICS => 'NO')) X
      ORDER BY SYSTEM_POOL_ID`,
 
   subsystems: `
@@ -153,6 +160,19 @@ export const QUERIES = {
      FETCH FIRST 40 ROWS ONLY`,
 };
 
+/**
+ * The statement that starts a new baseline for a table function just read with
+ * RESET_STATISTICS => 'NO'. Its other arguments are kept the same (IBM: changing a filter value
+ * also resets the statistics). COUNT(*) runs the function to its end. Null for a query with no
+ * elapsed statistics, and for the views, which cannot be reset.
+ * @param {string} sql
+ * @returns {string | null}
+ */
+export function resetFor(sql) {
+  const m = /TABLE\((QSYS2\.\w+)\(([^()]*RESET_STATISTICS => 'NO'[^()]*)\)\)/.exec(sql);
+  return m ? `SELECT COUNT(*) AS N FROM TABLE(${m[1]}(${m[2].replace("RESET_STATISTICS => 'NO'", "RESET_STATISTICS => 'YES'")})) X` : null;
+}
+
 const num = (v) => (v == null ? 0 : Number(v));
 const str = (v) => (v == null ? '' : String(v).trim());
 // Binary columns arrive as bytes; show them as hex, as the IBM i does.
@@ -163,10 +183,15 @@ const hex = (v) => (v instanceof ArrayBuffer ? Buffer.from(v).toString('hex').to
 // IBM i did not send its own "seconds ago" column.
 const localTime = (v) => new Date(str(v).replace(/^(\d{4}-\d{2}-\d{2})[- ](\d{2})[.:](\d{2})[.:](\d{2})/, '$1T$2:$3:$4')).getTime();
 
+// Whether a reading's elapsed figures cover a real interval. ELAPSED_TIME is whole seconds since the
+// baseline: 0 means the baseline was set just now, so every elapsed value is 0 by definition, not
+// because the system was idle. A query without the column (an older view) is taken as it is.
+const measured = (row, name, fresh) => !fresh.has(name) && (row?.ELAPSED_TIME === undefined || num(row.ELAPSED_TIME) > 0);
+
 // Interactive CPU and response time from the totals on the jobs query, when it has them.
-function interactive(jobs) {
+function interactive(jobs, ok) {
   const j = jobs?.[0];
-  if (!j || j.ALL_INTERACTIONS === undefined) return { interactiveCpuPct: null, responseSec: null };
+  if (!j || !ok || j.ALL_INTERACTIONS === undefined) return { interactiveCpuPct: null, responseSec: null };
   const n = num(j.ALL_INTERACTIONS);
   return {
     interactiveCpuPct: +num(j.ALL_INT_CPU).toFixed(2),
@@ -175,9 +200,17 @@ function interactive(jobs) {
   };
 }
 
-// Map raw rows into the same shape demo.js produces.
-export function mapSnapshot(r) {
+/**
+ * Map raw rows into the same shape demo.js produces. Elapsed figures that cover no real interval
+ * are null ("no data"), never 0.
+ * @param {Record<string, any[]>} r rows by query name
+ * @param {{ fresh?: Set<string> }} [o] fresh: queries whose statistics this connection has not
+ *   reset yet, so their elapsed figures run from a baseline Lookout did not set
+ */
+export function mapSnapshot(r, { fresh = new Set() } = {}) {
   const sys = r.system[0] || {};
+  const cpuOk = measured(sys, 'system', fresh) && sys.ELAPSED_CPU_USED != null;
+  const jobsOk = measured(r.jobs?.[0], 'jobs', fresh), disksOk = measured(r.disks?.[0], 'disks', fresh), poolsOk = measured(r.pools?.[0], 'pools', fresh);
   const rel = r.release[0] || {};
   const cpus = num(sys.CONFIGURED_CPUS) || 1;
   const now = Date.now();
@@ -192,7 +225,9 @@ export function mapSnapshot(r) {
       mainStorageGB: Math.round(num(sys.MAIN_STORAGE_SIZE) / 1024 / 1024), // reported in KB
     },
     status: {
-      cpuPct: +num(sys.ELAPSED_CPU_USED).toFixed(1),
+      cpuPct: cpuOk ? +num(sys.ELAPSED_CPU_USED).toFixed(1) : null,
+      // Seconds the CPU figure covers, when the IBM i says.
+      cpuSpanSec: cpuOk && sys.ELAPSED_TIME != null ? num(sys.ELAPSED_TIME) : null,
       totalJobs: num(sys.TOTAL_JOBS_IN_SYSTEM),
       activeJobs: num(sys.ACTIVE_JOBS_IN_SYSTEM),
       interactiveJobs: num(sys.INTERACTIVE_JOBS_IN_SYSTEM),
@@ -201,7 +236,7 @@ export function mapSnapshot(r) {
       aspUsedPct: +num(sys.SYSTEM_ASP_USED).toFixed(2),
       aspTotalGB: Math.round(num(sys.SYSTEM_ASP_STORAGE) / 1000), // reported in millions of bytes; GB here are 10^9 bytes, as for the disks
       tempStorageMB: num(sys.CURRENT_TEMPORARY_STORAGE),
-      ...interactive(r.jobs),
+      ...interactive(r.jobs, jobsOk),
     },
     jobs: r.jobs.map((j) => {
       const [number, user, name] = str(j.JOB_NAME).split('/');
@@ -209,7 +244,7 @@ export function mapSnapshot(r) {
         name: name || str(j.JOB_NAME), user: user || str(j.AUTHORIZATION_NAME), number: number || '',
         subsystem: str(j.SUBSYSTEM), type: str(j.JOB_TYPE),
         function: j.FUNCTION ? `${str(j.FUNCTION_TYPE)}-${str(j.FUNCTION)}` : '',
-        status: str(j.JOB_STATUS), cpuPct: +num(j.ELAPSED_CPU_PERCENTAGE).toFixed(2),
+        status: str(j.JOB_STATUS), cpuPct: jobsOk ? +num(j.ELAPSED_CPU_PERCENTAGE).toFixed(2) : null,
         cpuTimeMs: num(j.CPU_TIME), diskIO: num(j.TOTAL_DISK_IO_COUNT),
         threads: num(j.THREAD_COUNT), tempMB: num(j.TEMPORARY_STORAGE),
         elapsedMs: j.JOB_ACTIVE_SECONDS != null ? Math.max(0, num(j.JOB_ACTIVE_SECONDS) * 1000)
@@ -225,11 +260,11 @@ export function mapSnapshot(r) {
     })),
     disks: r.disks.map((d) => ({
       asp: num(d.ASP_NUMBER), unit: num(d.UNIT_NUMBER), type: str(d.UNIT_TYPE), resource: str(d.RESOURCE_NAME),
-      capacityGB: Math.round(num(d.UNIT_STORAGE_CAPACITY) / 1e9), pctUsed: num(d.PERCENT_USED), busyPct: num(d.ELAPSED_PERCENT_BUSY),
+      capacityGB: Math.round(num(d.UNIT_STORAGE_CAPACITY) / 1e9), pctUsed: num(d.PERCENT_USED), busyPct: disksOk && d.ELAPSED_PERCENT_BUSY != null ? num(d.ELAPSED_PERCENT_BUSY) : null,
     })),
     pools: (r.pools || []).map((p) => ({
       id: num(p.SYSTEM_POOL_ID), name: str(p.POOL_NAME), sizeMB: num(p.CURRENT_SIZE),
-      faults: +(num(p.ELAPSED_DATABASE_FAULTS) + num(p.ELAPSED_NON_DATABASE_FAULTS)).toFixed(1),
+      faults: poolsOk ? +(num(p.ELAPSED_DATABASE_FAULTS) + num(p.ELAPSED_NON_DATABASE_FAULTS)).toFixed(1) : null,
     })),
     subsystems: r.subsystems.map((s) => ({
       name: str(s.SUBSYSTEM_DESCRIPTION), library: str(s.SUBSYSTEM_DESCRIPTION_LIBRARY), status: str(s.STATUS),

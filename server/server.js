@@ -114,7 +114,8 @@ async function backfillFromPrometheus() {
   try {
     const rows = await reports.recent(from, to, Math.max(15000, config.intervalMs));
     // Prometheus labels a window by its start; a reading belongs at its end. Its extra columns are dropped.
-    const points = rows.map(({ cpuMax: _max, n: _n, ...p }) => ({ ...p, msgw: p.msgw ?? 0, replies: p.replies ?? 0, t: p.t + Math.max(15000, config.intervalMs) })).filter((p) => p.t < to && [p.cpu, p.asp, p.active].every(Number.isFinite));
+    // A figure Prometheus has no value for stays null ("no data"), not 0.
+    const points = rows.map(({ cpuMax: _max, n: _n, ...p }) => ({ ...p, cpu: p.cpu ?? null, msgw: p.msgw ?? null, replies: p.replies ?? null, t: p.t + Math.max(15000, config.intervalMs) })).filter((p) => p.t < to && [p.asp, p.active].every(Number.isFinite));
     if (points.length) { engine.restore({ points }); log.info('history filled from Prometheus', { points: points.length, from: new Date(points[0].t).toISOString() }); }
   } catch (e) { log.warn('history backfill from Prometheus failed', { error: e.message }); }
 }

@@ -36,15 +36,19 @@ export function createEngine({ source, now = () => Date.now(), version = 'dev', 
 
   const prune = (arr, keepMs) => { const cut = now() - keepMs; while (arr.length && arr[0].t < cut) arr.shift(); };
 
-  function record(s, t) {
-    const busy = s.disks?.length ? s.disks.reduce((a, d) => a + (d.busyPct || 0), 0) / s.disks.length : null;
-    const high = s.disks?.length ? Math.max(...s.disks.map((d) => d.busyPct || 0)) : null;
+  // A reading whose query failed, or whose elapsed figures cover no interval yet, is kept as null
+  // ("no data"), never as 0: an empty list from a refused query is not "nothing waiting".
+  function record(s, t, failed = {}) {
+    const disks = (s.disks || []).filter((d) => d.busyPct != null);
+    const busy = disks.length ? disks.reduce((a, d) => a + d.busyPct, 0) / disks.length : null;
+    const high = disks.length ? Math.max(...disks.map((d) => d.busyPct)) : null;
     // Pool 1 is the machine pool; the rest (*BASE, *INTERACT, *SPOOL, shared and private pools) are user pools.
     const pools = s.pools || [], mch = pools.find((p) => p.id === 1 || p.name === '*MACHINE');
     const user = pools.filter((p) => p !== mch);
     const point = {
-      t, cpu: s.status.cpuPct, asp: s.status.aspUsedPct, active: s.status.activeJobs,
-      msgw: s.jobs.filter((j) => j.status === 'MSGW').length, replies: s.messages.filter((m) => m.needsReply).length,
+      t, cpu: s.status.cpuPct ?? null, asp: s.status.aspUsedPct, active: s.status.activeJobs,
+      msgw: failed.jobs ? null : s.jobs.filter((j) => j.status === 'MSGW').length,
+      replies: failed.messages ? null : s.messages.filter((m) => m.needsReply).length,
       // Kept for reports.
       batch: s.status.batchRunning, interactive: s.status.interactiveJobs,
       tempGB: s.status.tempStorageMB != null ? +(s.status.tempStorageMB / 1024).toFixed(2) : null,
@@ -52,8 +56,8 @@ export function createEngine({ source, now = () => Date.now(), version = 'dev', 
       diskHigh: high == null ? null : +high.toFixed(1),
       cpuInt: s.status.interactiveCpuPct ?? null,
       rsp: s.status.responseSec ?? null,
-      mchFaults: mch ? mch.faults : null,
-      userFaults: user.length ? +user.reduce((a, p) => a + (p.faults || 0), 0).toFixed(1) : null,
+      mchFaults: mch ? mch.faults ?? null : null,
+      userFaults: user.length && user.every((p) => p.faults != null) ? +user.reduce((a, p) => a + p.faults, 0).toFixed(1) : null,
     };
     history.push(point);
     onRecord?.('point', point);
@@ -62,8 +66,9 @@ export function createEngine({ source, now = () => Date.now(), version = 'dev', 
 
   // A rule whose query failed this time has no data, not good data: keep its alerts as they are
   // instead of resolving them. (An optional query that fails returns an empty list.)
+  // A rule can need several parts (a query, or a figure that has no reading yet).
   function evaluate(ctx, t, onlyDown = false, failed = {}) {
-    const rules = RULES.filter((r) => (onlyDown ? r.when === 'down' : !(r.needs && failed[r.needs])));
+    const rules = RULES.filter((r) => (onlyDown ? r.when === 'down' : ![r.needs || []].flat().some((n) => failed[n])));
     const evaluated = new Set(rules.map((r) => r.name));
     const seen = new Set();
     for (const rule of rules) {
@@ -105,8 +110,9 @@ export function createEngine({ source, now = () => Date.now(), version = 'dev', 
       latest = r.snapshot; up = true; lastSuccess = t; queryMs = r.timings || {}; queryErrors = r.queryErrors || {}; queryFallbacks = r.queryFallbacks || {};
       addRun({ t, ok: true, ms });
       countRun(true, ms);
-      record(latest, t);
-      evaluate({ s: latest, up: true }, t, false, queryErrors);
+      const failed = missingParts(latest, queryErrors);
+      record(latest, t, failed);
+      evaluate({ s: latest, up: true }, t, false, failed);
     } catch (e) {
       const ms = perf() - start;
       up = false; lastError = { t, message: e.message };
@@ -117,6 +123,14 @@ export function createEngine({ source, now = () => Date.now(), version = 'dev', 
     } finally {
       prune(runs, SLO.windowMs);
     }
+  }
+
+  /** Failed queries, plus the elapsed figures that have no reading this time (see server/queries.js). */
+  function missingParts(s, errors) {
+    const out = { ...errors };
+    if (s.status.cpuPct == null) out.cpu = 'no CPU reading yet';
+    if (s.disks?.some((d) => d.busyPct == null)) out.diskBusy = 'no disk busy reading yet';
+    return out;
   }
 
   function alerts() {
@@ -173,12 +187,15 @@ export function createEngine({ source, now = () => Date.now(), version = 'dev', 
   // Averages (or maxima) per time bucket, for charts.
   function series(rangeMs, buckets = 120) {
     const end = now(), start = end - rangeMs, step = rangeMs / buckets;
-    const b = Array.from({ length: buckets }, (_, i) => ({ t: start + (i + 1) * step, n: 0, cpu: 0, cpuMax: 0, asp: 0, active: 0, msgw: 0, replies: 0 }));
+    // Null readings are left out of each bucket; a bucket with none of a figure has null for it.
+    const max = (a, v) => (v == null ? a : a == null ? v : Math.max(a, v));
+    const b = Array.from({ length: buckets }, (_, i) => ({ t: start + (i + 1) * step, n: 0, nCpu: 0, cpu: 0, cpuMax: null, asp: 0, active: 0, msgw: null, replies: null }));
     for (const p of history) {
       if (p.t < start) continue;
       const x = b[Math.min(buckets - 1, Math.floor((p.t - start) / step))];
-      x.n++; x.cpu += p.cpu; x.cpuMax = Math.max(x.cpuMax, p.cpu); x.asp += p.asp; x.active += p.active;
-      x.msgw = Math.max(x.msgw, p.msgw); x.replies = Math.max(x.replies, p.replies);
+      x.n++; x.asp += p.asp; x.active += p.active;
+      if (p.cpu != null) { x.nCpu++; x.cpu += p.cpu; x.cpuMax = max(x.cpuMax, p.cpu); }
+      x.msgw = max(x.msgw, p.msgw); x.replies = max(x.replies, p.replies);
     }
     const r = Array.from({ length: buckets }, (_, i) => ({ t: start + (i + 1) * step, n: 0, worst: 0, fails: 0, slow: 0 }));
     for (const run of runs) {
@@ -189,14 +206,15 @@ export function createEngine({ source, now = () => Date.now(), version = 'dev', 
     return {
       range: rangeMs,
       gaps: gaps(start, end),
-      points: b.filter((x) => x.n).map((x) => ({ t: x.t, cpu: x.cpu / x.n, cpuMax: x.cpuMax, asp: x.asp / x.n, active: Math.round(x.active / x.n), msgw: x.msgw, replies: x.replies })),
+      source: 'lookout',
+      points: b.filter((x) => x.n).map((x) => ({ t: x.t, cpu: x.nCpu ? x.cpu / x.nCpu : null, cpuMax: x.cpuMax, asp: x.asp / x.n, active: Math.round(x.active / x.n), msgw: x.msgw, replies: x.replies })),
       collector: r.filter((x) => x.n).map((x) => ({ t: x.t, worstMs: x.worst, fails: x.fails, slow: x.slow, n: x.n })),
     };
   }
 
   function snapshot() {
     if (!latest) return null;
-    const recent = history.filter((p) => p.t >= now() - 10 * MIN).map((p) => ({ t: p.t, v: p.cpu }));
+    const recent = history.filter((p) => p.t >= now() - 10 * MIN && p.cpu != null).map((p) => ({ t: p.t, v: p.cpu }));
     return { ...latest, stale: !up, cpuHistory: recent, alerts: alerts(), health: health() };
   }
 
