@@ -1,4 +1,5 @@
 // Dashboard state: what is on screen, what this browser remembers, and the page map.
+import { titleOf } from '../rules.js';
 
 export const store = (() => { try { return window.localStorage; } catch { return null; } })();
 export const remember = (k, v) => { try { store?.setItem(`lookout:${k}`, JSON.stringify(v)); } catch {} };
@@ -36,14 +37,7 @@ export const tabGroup = (view) => TAB_GROUPS.find((g) => g.tabs.some(([k]) => k 
 export const navKey = (view) => tabGroup(view)?.nav ?? view;
 export const NAV_ICON = { systems: 'systems', overview: 'overview', alerts: 'alerts', incidents: 'incidents', trends: 'trends', capacity: 'capacity', history: 'history', ha: 'ha', backup: 'backup', audit: 'audit', users: 'users', jobs: 'jobs', messages: 'messages', storage: 'storage', work: 'work', summary: 'report', scheduled: 'calendar', reports: 'download', health: 'health' };
 
-export const ALERT_TITLES = {
-  IBMiDown: 'IBM i unreachable', LookoutNotScraped: 'Lookout for i not scraped', IBMiInquiryWaiting: 'Inquiry message waiting',
-  IBMiJobInMSGW: 'Job stopped on a message', IBMiHighCPU: 'High CPU', IBMiASPWarning: 'System ASP over threshold',
-  IBMiASPCritical: 'System ASP critically full', IBMiASPFillingFast: 'System ASP filling fast', IBMiDiskUnitFull: 'Disk unit filling up',
-  IBMiDiskUnitBusy: 'Disk unit busy', IBMiJobQueueHeld: 'Job queue held', IBMiSubsystemDown: 'Subsystem down',
-  LookoutErrorBudgetFastBurn: 'Error budget burning fast', LookoutErrorBudgetSlowBurn: 'Error budget burning', LookoutSlowCollections: 'Slow collections',
-};
-export const alertTitle = (a) => ALERT_TITLES[a.name] || a.name;
+export const alertTitle = (a) => titleOf(a.name);
 // The view where an alert is investigated, opened at the right filter.
 export const jobName = (id) => String(id || '').split('/').pop();
 export function alertTarget(a) {
@@ -56,7 +50,6 @@ export function alertTarget(a) {
   if (n === 'IBMiJobQueueHeld' || n === 'IBMiSubsystemDown') return { href: '#work', label: n === 'IBMiJobQueueHeld' ? 'Job queues' : 'Subsystems' };
   return { href: '#health', label: 'Collector health' };
 }
-export const JOB_TYPES = { BCH: 'Batch', BCI: 'Batch immediate', INT: 'Interactive', PJ: 'Prestart', ASJ: 'Autostart', SBS: 'Subsystem monitor', SYS: 'System', RDR: 'Spool reader', WTR: 'Spool writer', PDJ: 'Print driver' };
 export const TYPE_FILTERS = [['all', 'All'], ['BCH', 'Batch'], ['INT', 'Interactive'], ['PJ', 'Prestart'], ['SYS', 'System'], ['MSGW', 'In MSGW'], ['LCKW', 'In LCKW']];
 export const JOB_STATUS_FILTERS = new Set(['MSGW', 'LCKW']);
 export const LONG_RUNNING_MS = 2 * 60 * 60 * 1000; // a batch job active over two hours is worth a look

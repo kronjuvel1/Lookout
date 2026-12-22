@@ -3,10 +3,10 @@
 // Each rule returns zero or more matches; a match that holds for `forMs` starts firing.
 
 import { ALERT_LIMITS as L } from './thresholds.js';
+import { MIN } from './time.js';
+import { jobId } from './ibmi.js';
 
-const MIN = 60e3;
 const one = (cond, m) => (cond ? [{ id: '', ...m }] : []);
-const jobId = (j) => `${j.number}/${j.user}/${j.name}`;
 
 export const CRITICAL_SUBSYSTEMS = ['QBATCH', 'QINTER', 'QUSRWRK', 'QSYSWRK', 'QSERVER'];
 
@@ -87,6 +87,17 @@ export const RULES = [
     }),
   },
 ];
+
+// Plain-language names for alerts, ours and the Prometheus-only ones (SLO and scrape alerts).
+export const ALERT_TITLES = {
+  IBMiDown: 'IBM i unreachable', LookoutNotScraped: 'Lookout for i not scraped', IBMiInquiryWaiting: 'Inquiry message waiting',
+  IBMiJobInMSGW: 'Job stopped on a message', IBMiHighCPU: 'High CPU', IBMiASPWarning: 'System ASP over threshold',
+  IBMiASPCritical: 'System ASP critically full', IBMiASPFillingFast: 'System ASP filling fast', IBMiDiskUnitFull: 'Disk unit filling up',
+  IBMiDiskUnitBusy: 'Disk unit busy', IBMiJobQueueHeld: 'Job queue held', IBMiSubsystemDown: 'Subsystem down',
+  LookoutErrorBudgetFastBurn: 'Error budget burning fast', LookoutErrorBudgetSlowBurn: 'Error budget burning', LookoutSlowCollections: 'Slow collections',
+};
+/** An alert's plain-language name, or its rule name when it has none. */
+export const titleOf = (name) => ALERT_TITLES[name] || name;
 
 // Short runbooks shown when an alert is opened. The README has the long versions.
 export const RUNBOOKS = {

@@ -3,7 +3,7 @@
 // runs the same code against demo data, so both behave the same way.
 import { RULES } from './rules.js';
 
-const MIN = 60e3, HOUR = 60 * MIN;
+import { MIN, HOUR } from './time.js';
 export const RANGES = { '1h': HOUR, '6h': 6 * HOUR, '24h': 24 * HOUR };
 export const SLO = {
   windowMs: 24 * HOUR,

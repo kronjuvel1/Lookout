@@ -83,3 +83,24 @@ test('HTML and CSV render for every report type', () => {
     assert.equal(lines.filter((l) => /^(PROD|UAT|DEV|DR)/.test(l)).length, d.systems.length);
   }
 });
+
+test('shared conclusions: status, attention, verdict, incidents', async () => {
+  const { systemStatus, attentionFor, verdictFor, incidentsFromStore, headroomOf } = await import('../public/js/report/summary.js');
+  assert.equal(systemStatus({ cpuLevel: 'ok', aspLevel: 'ok', daysToWarn: 14.5 }), 'ok');
+  assert.equal(systemStatus({ cpuLevel: 'ok', aspLevel: 'ok', daysToWarn: 14 }), 'warning');
+  assert.equal(systemStatus({ cpuLevel: 'warning', aspLevel: 'ok', daysToWarn: null, avail: { met: false } }), 'critical');
+  const row = (id, status, asp = {}) => ({ id, status, cpu: { level: 'ok' }, asp: { level: 'ok', daysToWarn: null, now: 70, ...asp } });
+  // Once the ASP is over the warning line, the forecast line is not repeated.
+  assert.deepEqual(attentionFor([row('A', 'warning', { level: 'warning', daysToWarn: 0, now: 82 })]).map((a) => a.what), ['System ASP over warning line']);
+  assert.deepEqual(attentionFor([row('A', 'warning', { daysToWarn: 5 })]).map((a) => a.what), ['ASP approaching the warning line']);
+  assert.equal(verdictFor([row('A', 'ok')]).headline, 'System healthy');
+  assert.equal(verdictFor([row('A', 'ok'), row('B', 'ok')]).headline, 'All 2 systems healthy');
+  assert.equal(verdictFor([row('A', 'critical'), row('B', 'warning')]).headline, 'Action required on A');
+  assert.equal(headroomOf([row('A', 'ok', { daysToWarn: 30 }), row('B', 'ok')]), 1);
+  const MIN = 60e3, t0 = Date.UTC(2026, 0, 5);
+  const inc = incidentsFromStore([
+    { system: 'A', createdAt: t0, ackedAt: t0 + 10 * MIN, resolvedAt: t0 + 30 * MIN, title: 'x', severity: 'warning' },
+    { system: 'B', createdAt: t0, title: 'y', severity: 'critical' },
+  ], { from: t0 - MIN, to: t0 + 60 * MIN, ids: new Set(['A']) });
+  assert.deepEqual([inc.opened, inc.resolved, inc.open, inc.mttaMin, inc.mttrMin], [1, 1, 0, 10, 30]);
+});

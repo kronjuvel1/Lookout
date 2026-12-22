@@ -4,8 +4,8 @@
 // The panel follows live data: while it is open, each refresh redraws it from the newest snapshot.
 import { $, esc, icon, n0, n1, pct, mb, gb, span, ago, cpuTime, THRESHOLDS, level, badge } from './util.js';
 import { RUNBOOKS } from './rules.js';
+import { JOB_TYPES } from './ibmi.js';
 
-const JOB_TYPES = { BCH: 'Batch', INT: 'Interactive', SBS: 'Subsystem monitor', SYS: 'System', WTR: 'Spooled writer', RDR: 'Reader', ASJ: 'Autostart', PJ: 'Prestart', BCI: 'Batch immediate', PDJ: 'Print driver' };
 
 const fields = (rows) => `<dl class="insp-fields">${rows.filter(Boolean).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
 const mono = (v) => `<span class="chip">${esc(v)}</span>`;

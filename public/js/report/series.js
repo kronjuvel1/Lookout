@@ -2,9 +2,8 @@
 // Runs in the browser (demo, on static hosting) and in the Node server (live), so it
 // uses no DOM and no Node APIs.
 
-export const MIN = 60e3;
-export const HOUR = 60 * MIN;
-export const DAY = 24 * HOUR;
+export { MIN, HOUR, DAY } from '../time.js';
+import { MIN, HOUR, DAY } from '../time.js';
 
 /**
  * The columns of a report, in order. `agg` says how raw samples in one interval combine:

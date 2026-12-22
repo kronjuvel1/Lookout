@@ -6,10 +6,10 @@
 // from the IBM i (and, for HA and backup, from MIMIX and BRMS); see the views' live state and
 // the README for what each needs.
 
-const DAY = 864e5, HOUR = 36e5, MIN = 6e4;
+import { MIN, HOUR, DAY } from './time.js';
 
 // Small seeded PRNG so each partition's history is stable and distinct.
-function rng(seed) {
+export function rng(seed) {
   let h = 1779033703 ^ seed.length;
   for (let i = 0; i < seed.length; i += 1) { h = Math.imul(h ^ seed.charCodeAt(i), 3432918353); h = (h << 13) | (h >>> 19); }
   return () => { h = Math.imul(h ^ (h >>> 16), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; };

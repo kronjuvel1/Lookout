@@ -3,7 +3,8 @@ import { ago, badge, cpuTime, dayTime, esc, glyph, hm, icon, mb, n0, n1, pct, sp
 import { RUNBOOKS } from '../rules.js';
 import { incidentInline } from './incident-ui.js';
 export { overall, systemHealth, groupBlocked } from './model.js';
-import { JOB_TYPES, LONG_RUNNING_MS, S, alertTarget, alertTitle } from './state.js';
+import { LONG_RUNNING_MS, S, alertTarget, alertTitle } from './state.js';
+import { JOB_TYPES, jobId } from '../ibmi.js';
 
 // Job status as IBM i prints it, coloured only when it needs a person: MSGW red, LCKW amber, RUN with a
 // small green dot, every wait state plain with its meaning on hover.
@@ -15,7 +16,7 @@ export const segmented = (id, opts, cur, label) => `<div class="segmented" role=
 export const empty = (state, title, text) => `<div class="empty">${glyph(state, 30)}<b>${esc(title)}</b><span>${esc(text)}</span></div>`;
 export const levelColor = (l) => ({ ok: 'var(--blue)', warning: 'var(--orange)', critical: 'var(--red)' }[l]);
 export const alertState = (a) => (a.state === 'firing' ? a.severity : a.state);
-export const jobId = (j) => `${j.number}/${j.user}/${j.name}`;
+export { jobId };
 // What an alert or incident is about, from its labels, in IBM i terms: a job, a queue, a subsystem, a message.
 export const resourceOf = (l = {}) => l.job || l.queue || l.subsystem || l.jobq || l.disk || l.msgid || l.message_id || null;
 export const ENV_NAMES = { PROD: 'Production', UAT: 'User acceptance testing', DR: 'Disaster recovery', DEV: 'Development', QA: 'Quality assurance' };

@@ -3,8 +3,8 @@
 // for A4/Letter, so the browser's Print → Save as PDF produces a clean one- or two-page report.
 // No DOM, no dependencies — the server, the scheduler and the client all share this.
 import { ALERT_LIMITS } from '../thresholds.js';
+import { esc } from '../util.js';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // The dashboard's palette: grays for everything normal, amber and red only for what needs a person.
 const COLOR = { ok: '#1f8a4c', warning: '#b25f00', critical: '#c62828' };
 const WORD = { ok: 'Healthy', warning: 'Needs attention', critical: 'Action required' };

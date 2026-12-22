@@ -3,6 +3,7 @@
 // back-filled history, so Lookout for i works on static hosting with no IBM i attached.
 // The server uses it too when no IBM i is configured.
 import { ALERT_LIMITS } from './thresholds.js';
+import { MIN, HOUR } from './time.js';
 
 const rand = (min, max) => min + Math.random() * (max - min);
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -86,7 +87,6 @@ export const DEMO_SYSTEMS = [
 ];
 export const DEMO_ENVIRONMENTS = ['PROD', 'UAT', 'DEV', 'TEST', 'DR'];
 
-const MIN = 60e3, HOUR = 60 * MIN;
 const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
 const QUERY_SHARE = { system: 0.12, release: 0.03, jobs: 0.42, messages: 0.16, disks: 0.06, pools: 0.02, subsystems: 0.1, jobQueues: 0.09 };
 

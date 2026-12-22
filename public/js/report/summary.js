@@ -12,7 +12,7 @@
 
 import { demoSamples, summarize, periodRange, DAY, HOUR, MIN } from './series.js';
 import { DEMO_SYSTEMS } from '../demo.js';
-import { systemHistory, haStatus, backupStatus } from '../demo-ops.js';
+import { systemHistory, haStatus, backupStatus, rng } from '../demo-ops.js';
 import { THRESHOLDS, level, aspForecast } from '../util.js';
 import { ASP_FORECAST_LINES } from '../thresholds.js';
 
@@ -33,14 +33,7 @@ export const reportType = (key) => REPORT_TYPES.find((t) => t.key === key) || RE
 const WORST = { ok: 0, warning: 1, critical: 2 };
 const worse = (a, b) => (WORST[b] > WORST[a] ? b : a);
 const avg = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
-const round = (v, d = 1) => (v == null ? null : Math.round(v * 10 ** d) / 10 ** d);
-
-// A small seeded PRNG, same family as demo-ops, so per-system downtime is stable and distinct.
-function rng(seed) {
-  let h = 1779033703 ^ seed.length;
-  for (let i = 0; i < seed.length; i += 1) { h = Math.imul(h ^ seed.charCodeAt(i), 3432918353); h = (h << 13) | (h >>> 19); }
-  return () => { h = Math.imul(h ^ (h >>> 16), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; };
-}
+export const round = (v, d = 1) => (v == null ? null : Math.round(v * 10 ** d) / 10 ** d);
 
 // Per-partition offsets so the shared demo history reads differently for each system.
 const shiftOf = (sys) => ({ cpu: sys.cpuShift || 0, asp: sys.aspShift || 0 });
@@ -83,6 +76,63 @@ function alertCounts(samples) {
     if (stuck && !inMsgw) msgw += 1; inMsgw = stuck;
   }
   return { cpu, msgw, total: cpu + msgw };
+}
+
+// ---------- conclusions shared by the demo digest below and the live one in server/report.js ----------
+
+/**
+ * A partition's traffic light: the worst thing true of it. daysToWarn is the unrounded forecast
+ * (Infinity or null when the ASP is not heading for the warning line).
+ */
+export function systemStatus({ cpuLevel, aspLevel, daysToWarn, avail = null, ha = null, bkp = null }) {
+  let status = worse(cpuLevel, aspLevel);
+  if (avail && !avail.met) status = worse(status, 'critical');
+  if (ha?.enabled && ha.health === 'Attention') status = worse(status, 'warning');
+  if (bkp && (bkp.lastStatus === 'Failed' || bkp.missed)) status = worse(status, 'warning');
+  if (daysToWarn != null && daysToWarn !== Infinity && daysToWarn <= 14) status = worse(status, 'warning');
+  return status;
+}
+
+/** Needs-attention: one entry per real problem across the partitions, most severe first. */
+export function attentionFor(rows) {
+  const attention = [];
+  for (const r of rows) {
+    if (r.cpu.level === 'critical') attention.push({ sev: 'critical', system: r.id, what: 'CPU sustained over threshold', detail: `${r.cpu.avg}% average, peaked ${r.cpu.peak}%` });
+    else if (r.cpu.level === 'warning') attention.push({ sev: 'warning', system: r.id, what: 'CPU running high', detail: `${r.cpu.avg}% average, peaked ${r.cpu.peak}%` });
+    if (r.asp.level === 'critical') attention.push({ sev: 'critical', system: r.id, what: 'System ASP critical', detail: `${r.asp.now}% used` });
+    else if (r.asp.level === 'warning') attention.push({ sev: 'warning', system: r.id, what: 'System ASP over warning line', detail: `${r.asp.now}% used` });
+    if (r.avail && !r.avail.met) attention.push({ sev: 'critical', system: r.id, what: 'Availability under target', detail: `${r.avail.upPct}% vs ${r.avail.target}% (${r.avail.downMin} min down)` });
+    // Only forecast the warning line while the ASP is still under it; once over, the line above says so.
+    if (r.asp.level === 'ok' && r.asp.daysToWarn != null && r.asp.daysToWarn <= 14) attention.push({ sev: 'warning', system: r.id, what: 'ASP approaching the warning line', detail: `~${r.asp.daysToWarn} days to ${THRESHOLDS.asp[0]}%` });
+    if (r.ha?.enabled && r.ha.health === 'Attention') attention.push({ sev: 'warning', system: r.id, what: 'HA replication needs attention', detail: `${r.ha.product}: a data group is held` });
+    if (r.bkp?.lastStatus === 'Failed') attention.push({ sev: 'warning', system: r.id, what: 'Last backup failed', detail: `${r.bkp.product} ${r.bkp.lastControl}` });
+    else if (r.bkp?.missed) attention.push({ sev: 'warning', system: r.id, what: 'A scheduled backup was missed', detail: r.bkp.product });
+  }
+  return attention.sort((a, b) => WORST[b.sev] - WORST[a.sev]);
+}
+
+/** The one-line verdict at the top of the report. */
+export function verdictFor(rows) {
+  const crit = rows.filter((r) => r.status === 'critical');
+  const warn = rows.filter((r) => r.status === 'warning');
+  if (crit.length) return { level: 'critical', headline: crit.length === 1 ? `Action required on ${crit[0].id}` : `Action required on ${crit.length} systems` };
+  if (warn.length) return { level: 'warning', headline: warn.length === 1 ? `${warn[0].id} needs attention` : `${warn.length} systems need attention` };
+  return { level: 'ok', headline: rows.length === 1 ? 'System healthy' : `All ${rows.length} systems healthy` };
+}
+
+/** Partitions with more than 90 days before the ASP reaches the warning line. */
+export const headroomOf = (rows) => rows.filter((r) => r.asp.daysToWarn == null || r.asp.daysToWarn > 90).length;
+
+/** Incident numbers for the period, from the incident store. ids limits them to those partitions. */
+export function incidentsFromStore(incidents, { from, to, ids = null }) {
+  const scoped = ids ? incidents.filter((i) => !i.system || ids.has(i.system)) : incidents;
+  const opened = scoped.filter((i) => i.createdAt >= from && i.createdAt <= to);
+  const resolved = scoped.filter((i) => i.resolvedAt && i.resolvedAt >= from && i.resolvedAt <= to);
+  const open = scoped.filter((i) => !i.resolvedAt);
+  const ttaMin = avg(opened.filter((i) => i.ackedAt).map((i) => (i.ackedAt - i.createdAt) / MIN));
+  const ttrMin = avg(resolved.map((i) => (i.resolvedAt - i.createdAt) / MIN));
+  return { source: 'store', opened: opened.length, resolved: resolved.length, open: open.length,
+    mttaMin: round(ttaMin), mttrMin: round(ttrMin), openList: open.slice(0, 8).map((i) => ({ system: i.system, title: i.title, severity: i.severity, since: i.createdAt })) };
 }
 
 /**
@@ -128,12 +178,7 @@ export function buildSummary({ type = 'weekly', systems, now = Date.now(), tz = 
     const hist = systemHistory(sys);
     const maint = { os: hist.os?.release || sys.release, ptfBehind: hist.ptfGroups.filter((g) => g.behind > 0).length, lastEvent: hist.events[0]?.title || null };
 
-    // The worst thing true of this partition sets its traffic light.
-    let status = worse(cpuLevel, aspLevel);
-    if (!avail.met) status = worse(status, 'critical');
-    if (ha.enabled && ha.health === 'Attention') status = worse(status, 'warning');
-    if (bkp.lastStatus === 'Failed' || bkp.missed) status = worse(status, 'warning');
-    if (daysToWarn !== Infinity && daysToWarn <= 14) status = worse(status, 'warning');
+    const status = systemStatus({ cpuLevel, aspLevel, daysToWarn, avail, ha, bkp });
 
     return {
       id: sys.id, env: sys.env, status,
@@ -144,34 +189,12 @@ export function buildSummary({ type = 'weekly', systems, now = Date.now(), tz = 
     };
   });
 
-  // Needs-attention: one entry per real problem, most severe first.
-  const attention = [];
-  for (const r of rows) {
-    if (r.cpu.level === 'critical') attention.push({ sev: 'critical', system: r.id, what: 'CPU sustained over threshold', detail: `${r.cpu.avg}% average, peaked ${r.cpu.peak}%` });
-    else if (r.cpu.level === 'warning') attention.push({ sev: 'warning', system: r.id, what: 'CPU running high', detail: `${r.cpu.avg}% average, peaked ${r.cpu.peak}%` });
-    if (r.asp.level === 'critical') attention.push({ sev: 'critical', system: r.id, what: 'System ASP critical', detail: `${r.asp.now}% used` });
-    else if (r.asp.level === 'warning') attention.push({ sev: 'warning', system: r.id, what: 'System ASP over warning line', detail: `${r.asp.now}% used` });
-    if (!r.avail.met) attention.push({ sev: 'critical', system: r.id, what: 'Availability under target', detail: `${r.avail.upPct}% vs ${r.avail.target}% (${r.avail.downMin} min down)` });
-    // Only forecast the warning line while the ASP is still under it; once over, the line above says so.
-    if (r.asp.level === 'ok' && r.asp.daysToWarn != null && r.asp.daysToWarn <= 14) attention.push({ sev: 'warning', system: r.id, what: 'ASP approaching the warning line', detail: `~${r.asp.daysToWarn} days to ${THRESHOLDS.asp[0]}%` });
-    if (r.ha.enabled && r.ha.health === 'Attention') attention.push({ sev: 'warning', system: r.id, what: 'HA replication needs attention', detail: `${r.ha.product}: a data group is held` });
-    if (r.bkp.lastStatus === 'Failed') attention.push({ sev: 'warning', system: r.id, what: 'Last backup failed', detail: `${r.bkp.product} ${r.bkp.lastControl}` });
-    else if (r.bkp.missed) attention.push({ sev: 'warning', system: r.id, what: 'A scheduled backup was missed', detail: r.bkp.product });
-  }
-  attention.sort((a, b) => WORST[b.sev] - WORST[a.sev]);
+  const attention = attentionFor(rows);
 
   // Incidents: from the store when given, else the deterministic alert episodes stand in.
   let inc;
   if (incidents) {
-    const ids = new Set(pick.map((s) => s.id));
-    const scoped = incidents.filter((i) => !i.system || ids.has(i.system));
-    const opened = scoped.filter((i) => i.createdAt >= from && i.createdAt <= to);
-    const resolved = scoped.filter((i) => i.resolvedAt && i.resolvedAt >= from && i.resolvedAt <= to);
-    const open = scoped.filter((i) => !i.resolvedAt);
-    const ttaMin = avg(opened.filter((i) => i.ackedAt).map((i) => (i.ackedAt - i.createdAt) / MIN));
-    const ttrMin = avg(resolved.map((i) => (i.resolvedAt - i.createdAt) / MIN));
-    inc = { source: 'store', opened: opened.length, resolved: resolved.length, open: open.length,
-      mttaMin: round(ttaMin), mttrMin: round(ttrMin), openList: open.slice(0, 8).map((i) => ({ system: i.system, title: i.title, severity: i.severity, since: i.createdAt })) };
+    inc = incidentsFromStore(incidents, { from, to, ids: new Set(pick.map((s) => s.id)) });
   } else {
     const totalAlerts = rows.reduce((a, r) => a + r.alerts.total, 0);
     inc = { source: 'alerts', opened: totalAlerts, resolved: Math.max(0, totalAlerts - attention.filter((a) => a.sev === 'critical').length), open: attention.filter((a) => a.sev === 'critical').length, mttaMin: null, mttrMin: null, openList: [] };
@@ -179,14 +202,10 @@ export function buildSummary({ type = 'weekly', systems, now = Date.now(), tz = 
 
   const crit = rows.filter((r) => r.status === 'critical');
   const warn = rows.filter((r) => r.status === 'warning');
-  const verdict = crit.length
-    ? { level: 'critical', headline: crit.length === 1 ? `Action required on ${crit[0].id}` : `Action required on ${crit.length} systems` }
-    : warn.length
-      ? { level: 'warning', headline: warn.length === 1 ? `${warn[0].id} needs attention` : `${warn.length} systems need attention` }
-      : { level: 'ok', headline: `All ${rows.length} systems healthy` };
+  const verdict = verdictFor(rows);
 
   const fleetAvail = avg(rows.map((r) => r.avail.upPct));
-  const headroom = rows.filter((r) => r.asp.daysToWarn == null || r.asp.daysToWarn > 90).length;
+  const headroom = headroomOf(rows);
 
   return {
     generatedAt: now, tz, live,
