@@ -59,8 +59,8 @@ The same engine (`public/js/engine.js`) runs in the server against a real IBM i 
 | Alerting | 10 IBM i rules built in, mirrored as Prometheus rules, plus SLO burn-rate alerts. Alertmanager config with severity routing and inhibition |
 | Incident management | Acknowledge, assign, annotate, resolve and silence alerts, with a searchable history across Critical, Warning and Informational. Kept entirely in Lookout for i — it never runs anything on the IBM i. Shared across users on the server, per-browser on the static demo |
 | Capacity & job analytics | System ASP growth rate and an estimated days-to-threshold forecast (80/90/95%) from recent history, shown with the data period and fit confidence and never as a guarantee. Active jobs surfaces top-CPU, longest-running, high-temp and MSGW/LCKW jobs, with run time and long-running batch flagged |
-| Multi-system | A Systems view watches several IBM i partitions at once: an infrastructure health summary, environment groups (PROD/UAT/DEV/TEST/DR), per-partition cards with status and key metrics, a side-by-side comparison, and drill-down into any one. The static demo ships a five-partition fleet; a server instance monitors its configured IBM i, and a per-system collector is the next step |
-| IBM i infrastructure | **System history** (OS and PTF levels, IPLs, and a maintenance timeline), **HA / MIMIX** (replication role, data groups, lag and backlog), and **Backups** (save history, schedule and coverage). Fully worked in the demo; on a server these read from QHST and `QSYS2.PTF_INFO` / `GROUP_PTF_INFO` (history), MIMIX (HA), and BRMS (backups) — the views show exactly what each needs when it isn't wired up |
+| Multi-system | **Demo only for now.** A Systems view for several IBM i partitions at once: an infrastructure health summary, environment groups (PROD/UAT/DEV/TEST/DR), per-partition cards with status and key metrics, a side-by-side comparison, and drill-down into any one. The static demo ships a five-partition fleet; a server instance monitors its configured IBM i, and a per-system collector is the next step |
+| IBM i infrastructure | **System history** (OS and PTF levels, IPLs, and a maintenance timeline), **HA / MIMIX** (replication role, data groups, lag and backlog), and **Backups** (save history, schedule and coverage). **Demo only for now**: a live server does not collect them yet. Each view says so on a server and names what it would read: QHST and `QSYS2.PTF_INFO` / `GROUP_PTF_INFO` (history), MIMIX (HA), and BRMS (backups) |
 | Security & access | Sign-in (scrypt password hashes, HMAC session cookies, a login rate limit) with **roles**: administrators can act, read-only viewers can't (incident changes return 403). A **Users** view lists accounts and roles, and an **Audit log** records sign-ins, incident changes and exports — in memory, and in a file when `LOOKOUT_AUDIT_FILE` is set. IBM i credentials are never sent to the browser |
 | Dashboards | A Grafana dashboard provisioned automatically, including a 3-day forecast of the system ASP |
 | Reliability | Background collector, query timeouts, reconnect on failure, graceful shutdown, liveness and readiness probes |
@@ -86,9 +86,10 @@ Lookout for i is a portfolio project, built to exercise the full path from an IB
 | For | You need |
 |---|---|
 | **Demo / evaluation** | Node.js 20.6+ (no IBM i, no database). Or Docker, for the full stack. |
-| **A live IBM i** | The [IBM i Access ODBC driver](https://www.ibm.com/support/pages/ibm-i-access-client-solutions) on the Lookout for i host, network access to the partition on port **8471** (the Db2/DRDA server), and a monitor user profile (below). |
-| **Supported releases** | IBM i **7.4** and **7.5** with current Db2 PTF groups are the targets. Most QSYS2 services also exist on **7.3**; if a column is missing on your release, Lookout for i keeps running and shows the error in the dashboard and log. |
-| **Authorities** | A profile with `*JOBCTL` special authority and `*USE` on the `QSYSOPR` message queue. **Never** `*ALLOBJ`. |
+| **A live IBM i** | The [IBM i Access ODBC driver](https://www.ibm.com/support/pages/ibm-i-access-client-solutions) on the Lookout for i host, network access to the partition's host servers (ports below), and a monitor user profile (below). |
+| **Network** | From the Lookout for i host to the IBM i: **449** (server mapper), **8476** (sign-on server) and **8471** (database host server). With `SSL=1`: **9476** and **9471** instead, plus 449. **8470** (central server) is only used if the driver lacks a conversion table. Port 446 (DRDA) is not used. The host servers must be running (`STRHOSTSVR *ALL`, and `QUSRWRK` for the `QZDASOINIT` database jobs). |
+| **Supported releases** | IBM i **7.4** and **7.5** with current Db2 PTF groups (SF99704 / SF99705) are the targets. **7.3** works where its Db2 PTF group has the same services. Where a service or column is missing (the `SYSDISKSTAT` table function, for example), Lookout for i uses an older variant, says so on Collector health, and keeps running. Checked against IBM's documentation; not yet run on a customer system. |
+| **Authorities** | A profile with `*JOBCTL` special authority and `*USE` on the `QSYSOPR` message queue. **Never** `*ALLOBJ`. See [IBM i user profile](#ibm-i-user-profile). |
 
 Lookout for i only ever runs `SELECT` against the system's own SQL services (QSYS2, and SYSIBMADM for system information). It cannot change anything on the IBM i.
 
@@ -145,16 +146,24 @@ This connects with the details in `.env`, runs every query Lookout for i uses an
 
 ### Trying it on PUB400
 
-[PUB400](https://pub400.com) is a free public IBM i for learning. Put `IBMI_HOST=pub400.com`, your PUB400 user and password in `.env`, and set `COLLECT_INTERVAL_MS=60000` so you poll gently, since connections per IP are limited. A normal PUB400 profile has no `*JOBCTL`, so you will see your own jobs only, and QSYSOPR is probably not readable. Follow PUB400's rules: it is for learning, not for anything commercial.
+[PUB400](https://pub400.com) is a free public IBM i for learning. Put `IBMI_HOST=pub400.com`, your PUB400 user and password in `.env`, and set `COLLECT_INTERVAL_MS=60000` so you poll gently, since connections per IP are limited. A normal PUB400 profile has no `*JOBCTL`, so some job queues and job details are hidden, and QSYSOPR is probably not readable. Follow PUB400's rules: it is for learning, not for anything commercial.
 
 ### IBM i user profile
 
 Create a profile just for Lookout for i. It needs:
 
-- `*JOBCTL` special authority, to see every active job
-- `*USE` on the `QSYSOPR` message queue
+- `*USE` on the `QSYSOPR` message queue (`MESSAGE_QUEUE_INFO`; `*EXECUTE` on QSYS is public by default)
+- `*JOBCTL` special authority, so every job queue is readable (`JOB_QUEUE_INFO` accepts `*JOBCTL` for queues created with `OPRCTL(*YES)`, the default) and every job's details are complete
+- `*USE` on the subsystem descriptions (`SUBSYSTEM_INFO`); the IBM-supplied ones are public `*USE`
+- nothing else: `SYSTEM_STATUS` (basic columns), `ACTIVE_JOB_INFO` with `DETAILED_INFO => 'WORK'`, `MEMORY_POOL`, `SYSDISKSTAT` and the `QMODEL` system value need no special authority
 
-It does not need `*ALLOBJ` and should not have it.
+It does not need `*ALLOBJ` and should not have it. A query the profile is not authorized for leaves that part of the dashboard empty and is named on Collector health.
+
+### What it costs the IBM i
+
+One connection (one `QZDASOINIT` job in `QUSRWRK`) runs eight read-only queries one after another, then waits `COLLECT_INTERVAL_MS`. The number of people watching the dashboard does not change this. The heaviest query is usually `ACTIVE_JOB_INFO`, which grows with the number of active jobs; a large, uncleared `QSYSOPR` also costs more. Measure it on your system before you commit to a number: the CPU of that `QZDASOINIT` job in `WRKACTJOB`, and the query timings on Collector health. Raising `COLLECT_INTERVAL_MS` from 15 to 60 seconds cuts the load to about a quarter, and alerts arrive later.
+
+**Collection versus screen refresh.** The server reads the IBM i every `COLLECT_INTERVAL_MS`. The menu in the dashboard header only sets how often your screen asks the server for its latest reading, so on a live system it offers nothing faster than the collection interval, and the header shows when the IBM i was last read. The browser demo simulates a new reading on every refresh, so it offers 2 and 5 seconds too.
 
 ## Office deployment
 
@@ -285,8 +294,8 @@ To try it without a server: `npm run sample-report` writes a week of demo data a
 |---|---|---|
 | `IBMI_HOST`, `IBMI_USER`, `IBMI_PASSWORD` | | IBM i connection. Leave out for demo data |
 | `IBMI_CONNECTION_STRING` | | Full ODBC connection string, instead of the three above |
-| `COLLECT_INTERVAL_MS` | `15000` | How often Lookout for i collects |
-| `QUERY_TIMEOUT_MS` | `10000` | Give up on a connection or query after this long |
+| `COLLECT_INTERVAL_MS` | `15000` | How often the server reads the IBM i. The dashboard's refresh menu doesn't change it |
+| `QUERY_TIMEOUT_MS` | `10000` | Limit for connecting and for each query. Lookout for i also sets it as the driver's query timeout (whole seconds). If a query still hasn't returned, Lookout for i stops waiting, sets that connection aside, closes it once the query ends, and doesn't connect again until it has; the IBM i may finish the query in the meantime |
 | `PORT`, `BIND` | `8080`, `127.0.0.1` | Where the server listens |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
 | `ALERTMANAGER_URL` | | Show Alertmanager's firing alerts in the dashboard |
@@ -383,7 +392,7 @@ The dashboard evaluates these rules itself, so alerts work without Prometheus. T
 Alertmanager inhibits every other IBM i alert while `IBMiDown` fires, because their data is stale.
 
 ### IBMiDown
-Check that the IBM i is reachable from the Lookout for i host (ping, port 8471). Check that the monitor profile is enabled and its password has not expired. Read the Lookout for i log for the ODBC error.
+Check that the IBM i is reachable from the Lookout for i host (ping, ports 449, 8476 and 8471, or 9476 and 9471 with TLS), and that the host servers are up (`NETSTAT *CNN`, `STRHOSTSVR *ALL`). Check that the monitor profile is enabled and its password has not expired. Read the Lookout for i log for the ODBC error.
 
 ### IBMiInquiryWaiting
 Open the message with `WRKMSG QSYSOPR` or in Navigator for i. Read the second-level help (F1) before you answer. If the reply is routine, consider a reply list entry (`WRKRPYLE`).
@@ -395,16 +404,16 @@ Find the job in `WRKACTJOB` and use option 7 to see the message. Answer it, or e
 Sort Active jobs by CPU. Check whether a batch window or a runaway query explains it. Lower the job's priority (`CHGJOB RUNPTY`) or hold it if it is hurting users.
 
 ### IBMiASPWarning
-Check Trends to see how fast the ASP is filling. Clean up with `GO CLEANUP`, old spooled files, journal receivers and save files. Plan more disk if growth is steady.
+Check Storage and capacity to see how fast the ASP is filling. Clean up old spooled files, save files, detached journal receivers and logs (`GO CLEANUP` sets up the automatic cleanup). Plan more disk if growth is steady.
 
 ### IBMiASPCritical
-Act now: at 100% the system stops. Find and remove the largest unneeded objects (`RTVDSKINF`, `PRTDSKINF`), and detach and delete old journal receivers.
+Act now. When free space falls below the `QSTGLOWLMT` system value the system takes the `QSTGLOWACN` action, and a full system ASP stops the system. Find the largest objects (`RTVDSKINF`, then `PRTDSKINF`) and save off or delete what is not needed. Save, then delete, journal receivers that are detached and no longer needed (`WRKJRNRCV`).
 
 ### IBMiJobQueueHeld
-Find out why the queue was held, then release it with `RLSJOBQ` when it is safe.
+Ask the team why the queue was held: it is often held on purpose for a backup or a change window. Release it with `RLSJOBQ` when it is safe.
 
 ### IBMiSubsystemDown
-Start it with `STRSBS`. Check QSYSOPR and QHST for the reason it ended.
+Check QSYSOPR and the history log (`DSPLOG`) for the reason it ended, then start it with `STRSBS SBSD(library/name)`.
 
 ## CI/CD
 
@@ -451,9 +460,10 @@ docs/              cloud walkthrough, ADRs, cost, security controls, game day
 | Symptom | Likely cause and fix |
 |---|---|
 | `Can't open lib 'IBM i Access ODBC Driver'` | The driver is not installed or is named differently. Install it (see *Live IBM i without Docker*) and check `odbcinst -q -d`. Override the name with `IBMI_CONNECTION_STRING` if it differs. |
-| Connection refused / timeout | The host database server (port 8471) is unreachable. Check the host name, that the partition is up, and any firewall between Lookout for i and the IBM i. Start the host servers on the IBM i with `STRHOSTSVR *DATABASE` if they are down. |
-| Signed in but most panels are empty | The monitor profile lacks `*JOBCTL` (you see only your own jobs) or `*USE` on `QSYSOPR`. Run `npm run check-ibmi` to see exactly which queries are refused; Collector health shows the same. |
+| Connection refused / timeout | The IBM i host servers (ports 449, 8476 and 8471) are unreachable. Check the host name, that the partition is up, and any firewall between Lookout for i and the IBM i. Start the host servers on the IBM i with `STRHOSTSVR *ALL` if they are down (the ODBC driver needs the sign-on server as well as the database server). |
+| Signed in but most panels are empty | The monitor profile lacks `*JOBCTL` (job queues and job details hidden) or `*USE` on `QSYSOPR`. Run `npm run check-ibmi` to see exactly which queries are refused; Collector health shows the same. |
 | `SQL0204 … in QSYS2 type *FILE not found` | A service is missing on your release. Apply the current Db2 PTF group, or accept that panel staying empty on an older release. |
+| The *Running for* column is empty on a live system | `ACTIVE_JOB_INFO` with `DETAILED_INFO => 'WORK'` failed, so Lookout for i fell back to the general columns. Collector health shows why; apply the current Db2 PTF group. |
 | The header shows a *Demo* pill against a real IBM i | `IBMI_HOST`/`IBMI_USER`/`IBMI_PASSWORD` are not set, or `DEMO=1` is forcing demo mode. Fill them in (or unset `DEMO`) and restart. |
 | Browser warns the certificate is untrusted | With `LOOKOUT_TLS=internal`, Caddy issues its own certificate — install its root (see *Office deployment*), or supply a company certificate. |
 | Everyone is signed out after a restart | `SESSION_SECRET` is regenerating each start. Set it to a fixed value (`openssl rand -hex 32`). |

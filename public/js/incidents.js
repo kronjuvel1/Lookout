@@ -23,8 +23,10 @@ export const incidentTitle = (name) => ALERT_TITLES[name] || name;
 
 // Informational operator messages become informational incidents, so the history shows all
 // three severities the way an operator would see them on QSYSOPR.
+// The message key (unique in the queue) names it; the time is only a fallback, because on a live
+// system it is worked out from an age and can move by a second between readings.
 const infoFromMessage = (m) => ({
-  key: `msg:${m.key || m.id}:${m.time}`,
+  key: m.key ? `msg:${m.key}:${m.id}` : `msg:${m.id}:${m.time}`,
   name: m.id, title: `${m.id} message`, severity: 'informational',
   summary: m.text, labels: { msgid: m.id, from: m.fromUser || '' },
   firstSeen: m.time, startedFiring: m.time, endsAt: m.time, live: false, kind: 'message',
@@ -44,7 +46,11 @@ function localBackend(storageKey = 'lookout:incidents') {
 function apiBackend(get, post) {
   return {
     async load() { const r = await get('api/incidents').catch(() => null); return { overlay: r?.overlay || {}, archive: r?.archive || [] }; },
-    async save(state) { await post('api/incidents', state).catch(() => {}); },
+    async save(state) {
+      const r = await post('api/incidents', state);
+      if (!r.ok) throw new Error(r.status === 403 ? 'Read-only access: incident changes need an administrator.' : `The server did not save it (HTTP ${r.status}).`);
+    },
+    shared: true,
   };
 }
 
@@ -52,15 +58,18 @@ export function createIncidentStore({ backend = 'local', get, post, storageKey, 
   const io = backend === 'api' ? apiBackend(get, post) : localBackend(storageKey);
   let overlay = {};       // key -> { ack, assignee, notes[], resolution, silencedUntil }
   let archive = [];       // resolved incidents we've seen, newest first
-  let loaded = false;
+  let loaded = false, loadedAt = 0;
 
   const meta = (key) => (overlay[key] ||= { notes: [] });
   const persist = () => io.save({ overlay, archive });
 
-  async function load() {
-    if (loaded) return;
+  // On a server the state is shared, so it is read again every half minute (to see what others
+  // did) and always just before a change (so a change is made to the latest state, not to an old
+  // copy that would overwrite someone else's work).
+  async function load(force = false) {
+    if (loaded && !(io.shared && (force || now() - loadedAt > 30e3))) return;
     const s = await io.load();
-    overlay = s.overlay || {}; archive = s.archive || []; loaded = true;
+    overlay = s.overlay || {}; archive = s.archive || []; loaded = true; loadedAt = now();
   }
 
   // Fold the overlay onto one alert to produce a full incident record.
@@ -118,7 +127,7 @@ export function createIncidentStore({ backend = 'local', get, post, storageKey, 
   }
 
   // ---- actions (each persists; none touches the IBM i) ----
-  async function act(fn) { await load(); fn(); await persist(); }
+  async function act(fn) { await load(true); fn(); await persist(); }
   const note = (text, by) => ({ text, by: by || actor(), at: now() });
 
   return {

@@ -1,5 +1,50 @@
 # Changelog
 
+## 2026-12-22
+
+IBM i review of the live collector. Checked against IBM's documentation for 7.3 to 7.5 and against a simulated ODBC driver; not yet run on a real IBM i.
+
+### Live IBM i data
+- Operator messages: each message keeps its own key. `MESSAGE_KEY` is binary, and every key used to read as the same text, so all inquiries shared one alert and one inspector entry. It is now read as hex.
+- Operator messages: unanswered inquiries are always among the 60 messages read, so an old one is no longer pushed out by newer informational messages.
+- Message ages and job run times are worked out on the IBM i, so they are right whatever time zone the Lookout server runs in (a container is usually UTC).
+- Active jobs: *Running for*, the longest-running card and the long-batch count now work on a live system. They need `DETAILED_INFO => 'WORK'`; with `NONE` the start time is empty.
+- Active jobs: jobs in MSGW or LCKW are always in the list. They use almost no CPU, so on a system with more than 300 active jobs they could fall outside it and their alerts never fired.
+- Disk busy % covers the time since the last reading (the `SYSDISKSTAT` table function). The view it used averages since the statistics were last reset, which flattens over hours. Older systems still use the view, and Collector health says so.
+- `SYSTEM_STATUS` and the release query no longer fail on every system before falling back: `DETAILED_INFO => 'NONE'` is not a valid value, and `ENV_SYS_INFO` has no machine model column. The model comes from `QMODEL`.
+- System ASP capacity is converted from millions of bytes correctly (it was divided by 1,024, about 2% low).
+
+### Query timeouts
+- A query that runs past `QUERY_TIMEOUT_MS` is also given to the driver as its query timeout. If it still doesn't return, Lookout for i sets that connection aside, closes it when the query ends, and doesn't connect again until then, so a struggling IBM i never collects a pile of abandoned queries. A timeout no longer triggers the older-release variants.
+
+### Refresh menu
+- On a live system the header menu only offers screen refreshes at or above the server's collection interval (15 s by default), and the header says when the IBM i was last read. The demo keeps 2 s and 5 s, since it simulates a new reading on every refresh.
+- The error banner says which retry it means: this screen retrying the server, or the server retrying the IBM i.
+
+### Alerts and metrics
+- An alert is kept, not resolved, while the query behind it fails. Before, a QSYSOPR read that failed once resolved every inquiry alert.
+- `ibmi_message_waiting_reply` has a `key` label, so two inquiries with the same ID from the same job no longer produce a duplicate series (which makes Prometheus drop the whole scrape).
+- `ibmi_temporary_storage_bytes` is converted from millions of bytes (it used 1,048,576).
+- Runbooks: the ports, `QSTGLOWLMT`/`QSTGLOWACN` instead of "the system stops at 100%", saving detached journal receivers before deleting them, `WRKDSKSTS` before `STRASPBAL TYPE(*CAPACITY)`, and `STRSBS SBSD(library/name)`. The same in the README and the Prometheus rules.
+- Trends uses the same ASP forecast as Capacity planning, so the two pages no longer disagree.
+
+### Server
+- A malformed address (`/%E0%A4%A`) stopped the server. It now answers 400, and any unexpected error in a request answers 500 instead of stopping it.
+- Changes to incidents and schedules must come from the site's own pages, as JSON.
+- Incident changes were refused once the incident history passed 4 KB, which on a live system is after the first reading, so acknowledgements, notes and assignments were never saved on the server. The limit is now 2 MB, and a change that isn't saved says so.
+- Incident state is read again before each change and every 30 seconds, so two people no longer overwrite each other's changes, and each sees what the other did.
+- A schedule's "created by" is the signed-in user, not what the browser sends.
+
+### Phone layout and landing page
+- Stacked table rows on phones have an inner margin, so a highlighted MSGW row's labels no longer touch its edge.
+- Incident titles wrap on phones instead of cutting off the job they name.
+- The landing page's day heading names the day it shows ("Last Friday on PROD01.") when that isn't yesterday, and the "Also as CSV" link is underlined.
+
+### Documentation
+- Ports: 449, 8476 and 8471 (9476 and 9471 with TLS), not only 8471, and 8471 is the database host server, not DRDA. The Helm NetworkPolicy now allows 449, 8470, 8471 and 8476.
+- Authorities per service, what the collector costs the IBM i, and collection versus screen refresh.
+- Multi-system, System history, HA / MIMIX and Backups are marked as demo only for now.
+
 ## 2026-12-15
 
 ### Type

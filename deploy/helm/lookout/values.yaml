@@ -112,9 +112,12 @@ networkPolicy:
   enabled: true
   # Who may reach Lookout for i on its port. Empty list = any pod in the cluster.
   ingressFrom: []
-  # Where the IBM i lives. Lookout for i needs ODBC (8471) and the host server mapper (449).
+  # Where the IBM i lives. The IBM i Access ODBC driver uses the server mapper (449), the
+  # sign-on server (8476), the database host server (8471) and, only for missing conversion
+  # tables, the central server (8470). With SSL=1 in the connection string use
+  # [449, 9470, 9471, 9476] instead.
   ibmiCidrs: []
-  ibmiPorts: [449, 8471]
+  ibmiPorts: [449, 8470, 8471, 8476]
   # Allow HTTPS out (for example to Alertmanager outside the cluster). Off by default.
   allowEgressHttps: false
 

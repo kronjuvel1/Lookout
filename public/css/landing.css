@@ -305,4 +305,4 @@ footer a { color: var(--label-2); text-decoration: underline; text-underline-off
 .reports-copy .ctas { margin-top: 0; }
 .btn .dim { margin-left: 6px; font: 500 11.5px var(--mono); color: var(--label-3); }
 .fine { margin: 12px 0 0 !important; font-size: 13px !important; color: var(--label-3) !important; }
-.fine a { color: var(--label-2); }
+.fine a { color: var(--label-2); text-decoration: underline; text-underline-offset: 2px; }

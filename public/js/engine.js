@@ -49,8 +49,10 @@ export function createEngine({ source, now = () => Date.now(), version = 'dev', 
     prune(history, historyMs);
   }
 
-  function evaluate(ctx, t, onlyDown = false) {
-    const rules = RULES.filter((r) => (onlyDown ? r.when === 'down' : true));
+  // A rule whose query failed this time has no data, not good data: keep its alerts as they are
+  // instead of resolving them. (An optional query that fails returns an empty list.)
+  function evaluate(ctx, t, onlyDown = false, failed = {}) {
+    const rules = RULES.filter((r) => (onlyDown ? r.when === 'down' : !(r.needs && failed[r.needs])));
     const evaluated = new Set(rules.map((r) => r.name));
     const seen = new Set();
     for (const rule of rules) {
@@ -91,7 +93,7 @@ export function createEngine({ source, now = () => Date.now(), version = 'dev', 
       runs.push({ t, ok: true, ms });
       countRun(true, ms);
       record(latest, t);
-      evaluate({ s: latest, up: true }, t);
+      evaluate({ s: latest, up: true }, t, false, queryErrors);
     } catch (e) {
       const ms = perf() - start;
       up = false; lastError = { t, message: e.message };

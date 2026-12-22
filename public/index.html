@@ -108,11 +108,11 @@
       <div class="wrap">
         <div class="head">
           <h2 id="day-title">Yesterday on PROD01.</h2>
-          <p>Not just what is happening now. Lookout for i keeps the last 24 hours itself, and weeks of them when Prometheus is connected, so you can see what happened and when. Below: the demo partition's yesterday, the same data the dashboard and the Excel report use.</p>
+          <p>Not just what is happening now. Lookout for i keeps the last 24 hours itself, and weeks of them when Prometheus is connected, so you can see what happened and when. Below: a recent day on the demo partition, the same data the dashboard and the Excel report use.</p>
         </div>
         <div class="tl">
           <div class="tl-head"><span><b id="day-date">Yesterday</b> · CPU, every 15 minutes</span><span class="past-tag">Past · resolved</span></div>
-          <div class="tl-plot"><svg class="tl-chart" id="tl-chart" viewBox="0 0 1000 200" preserveAspectRatio="none" role="img" aria-labelledby="tl-desc"><desc id="tl-desc">CPU over yesterday, with the moments listed below marked on it.</desc></svg>
+          <div class="tl-plot"><svg class="tl-chart" id="tl-chart" viewBox="0 0 1000 200" preserveAspectRatio="none" role="img" aria-labelledby="tl-desc"><desc id="tl-desc">CPU over that day, with the moments listed below marked on it.</desc></svg>
           <div class="tl-marks" id="tl-marks" aria-hidden="true"></div></div>
           <div class="tl-axis" aria-hidden="true"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>
         </div>
@@ -156,7 +156,7 @@
           <li><span class="n">04</span><h3>You</h3><p>The dashboard with sign-in and roles, <code>/metrics</code> for Prometheus and Grafana, Alertmanager routing, Excel and CSV.</p><p class="chip-row"><span class="chip">Dashboard</span><span class="chip">Prometheus</span><span class="chip">Grafana</span></p></li>
         </ol>
         <div class="trust">
-          <div><h3>A small IBM&nbsp;i profile</h3><p><code>*JOBCTL</code> special authority to see every active job, and <code>*USE</code> on the QSYSOPR message queue. It does not need <code>*ALLOBJ</code> and should not have it.</p></div>
+          <div><h3>A small IBM&nbsp;i profile</h3><p><code>*JOBCTL</code> special authority so every job queue and job detail is readable, and <code>*USE</code> on the QSYSOPR message queue. It does not need <code>*ALLOBJ</code> and should not have it.</p></div>
           <div><h3>Quiet until it matters</h3><p>Every rule waits out its duration before it fires. With Alertmanager, the other alerts are held back while the IBM&nbsp;i is unreachable.</p></div>
           <div><h3>Runs where you do</h3><p>A laptop with <code>npm start</code>, one office server with Docker Compose, or Kubernetes with the Helm chart.</p></div>
         </div>

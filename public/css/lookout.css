@@ -478,8 +478,12 @@ tr.active td { background: var(--fill-2); }
 /* ---------- Polish ---------- */
 /* Stacked tables on phones: the first cell keeps the label gutter like the rest. */
 @media (max-width: 600px) {
-  .stack td, .stack td:first-child { height: auto; padding: 3px 0 3px 8em; }
+  /* Each row is a card: keep its labels and values off the edge, so a tinted row (MSGW, LCKW) reads as one block. */
+  .stack td, .stack td:first-child { height: auto; padding: 3px 12px 3px calc(8em + 12px); }
   .stack tr:hover td { background: none; }
+  /* Incident titles wrap instead of cutting off the job or resource they name. */
+  .inc-title { white-space: normal; }
+  .inc-title .res { margin: 4px 0 0; max-width: 100%; overflow-wrap: anywhere; height: auto; min-height: 19px; }
   /* Operator messages: the time stays on the first line, right of the message ID. */
   .msg time { grid-column: 3; grid-row: 1; justify-self: end; }
 }

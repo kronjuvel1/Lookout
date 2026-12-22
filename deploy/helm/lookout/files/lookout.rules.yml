@@ -69,7 +69,7 @@ groups:
         for: 5m
         labels: { severity: critical }
         annotations:
-          summary: "System ASP is {{ $value | printf \"%.1f\" }}% full. The system stops at 100%."
+          summary: "System ASP is {{ $value | printf \"%.1f\" }}% full. A full system ASP stops the system."
           runbook_url: https://github.com/kronjuvel1/lookout#ibmiaspcritical
 
       - alert: IBMiASPFillingFast

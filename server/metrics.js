@@ -34,7 +34,8 @@ export function renderMetrics(engine, { system = 'ibmi' } = {}) {
     family('ibmi_active_threads', 'gauge', 'Active threads.', [[sys, x.activeThreads]]);
     family('ibmi_system_asp_used_percent', 'gauge', 'System ASP used, percent.', [[sys, x.aspUsedPct]]);
     family('ibmi_system_asp_capacity_bytes', 'gauge', 'System ASP capacity in bytes.', [[sys, x.aspTotalGB * 1e9]]);
-    family('ibmi_temporary_storage_bytes', 'gauge', 'Temporary storage in use, bytes.', [[sys, x.tempStorageMB * 1024 * 1024]]);
+    // SYSTEM_STATUS reports temporary storage in millions of bytes.
+    family('ibmi_temporary_storage_bytes', 'gauge', 'Temporary storage in use, bytes.', [[sys, x.tempStorageMB * 1e6]]);
 
     const byStatus = {};
     for (const j of s.jobs) byStatus[j.status] = (byStatus[j.status] || 0) + 1;
@@ -45,7 +46,9 @@ export function renderMetrics(engine, { system = 'ibmi' } = {}) {
     family('ibmi_job_msgw', 'gauge', 'Jobs stopped in message wait (MSGW), one series per job.', s.jobs.filter((j) => j.status === 'MSGW').map((j) => [{ ...sys, job: `${j.number}/${j.user}/${j.name}`, subsystem: j.subsystem }, 1]));
     family('ibmi_jobs_msgw', 'gauge', 'Number of jobs in message wait.', [[sys, s.jobs.filter((j) => j.status === 'MSGW').length]]);
 
-    family('ibmi_message_waiting_reply', 'gauge', 'Inquiry messages in QSYSOPR with no reply, one series per message.', s.messages.filter((m) => m.needsReply).map((m) => [{ ...sys, msgid: m.id, job: m.fromJob }, 1]));
+    // The message key keeps two inquiries with the same ID from the same job apart: a duplicate
+    // series would make Prometheus reject the whole scrape.
+    family('ibmi_message_waiting_reply', 'gauge', 'Inquiry messages in QSYSOPR with no reply, one series per message.', s.messages.filter((m) => m.needsReply).map((m) => [{ ...sys, msgid: m.id, job: m.fromJob, key: m.key }, 1]));
     family('ibmi_messages_waiting_reply', 'gauge', 'Number of QSYSOPR inquiry messages with no reply.', [[sys, s.messages.filter((m) => m.needsReply).length]]);
 
     const unit = (d) => ({ ...sys, asp: d.asp, unit: d.unit, resource: d.resource });
