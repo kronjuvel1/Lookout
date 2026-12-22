@@ -7,12 +7,27 @@ import { SEV_GLYPH } from '../incident-ui.js';
 import { empty, meter, resourceOf, segmented } from '../shared.js';
 import { RANGE_LABEL, S, remember } from '../state.js';
 
+// Say why the charts have holes: the Lookout server was not running, or it ran and could not read
+// the IBM i. Only the server can tell these apart; the browser being open makes no difference.
+function gapNote(gaps) {
+  const el = $('#tr-gaps');
+  el.hidden = !gaps.length;
+  if (!gaps.length) return;
+  const when = (g) => `${hm(g.from)} to ${hm(g.to)}`;
+  const line = (g) => (g.why === 'off'
+    ? `No readings from ${when(g)} (${span(g.to - g.from)}): the Lookout for i server was not running, so nothing was collected.`
+    : `No readings from ${when(g)} (${span(g.to - g.from)}): the server was running but could not read the IBM i (${n0(g.failed)} failed reads). Check that it can reach the IBM i on its own network. Collector health shows the error.`);
+  const shown = gaps.slice(-3).reverse();
+  el.innerHTML = `${glyph('warning', 16)}<div>${shown.map((g) => `<p>${esc(line(g))}</p>`).join('')}${gaps.length > shown.length ? `<p class="muted">${gaps.length - shown.length} earlier gap${gaps.length - shown.length === 1 ? '' : 's'} in this range.</p>` : ''}</div>`;
+}
+
 export const views = {
   trends: {
     title: () => 'Trends',
     subtitle: () => 'History kept by Lookout for i for the last 24 hours. Prometheus keeps 30 days.',
     mount(el) {
       el.innerHTML = `<div class="bar-row">${segmented('tr-range', Object.entries(RANGE_LABEL), S.range, 'Time range')}<span class="bar-gap"></span><span class="bar-label" id="tr-hover-l">Hover</span>${segmented('tr-hover', [['one', 'One chart'], ['all', 'All charts']], S.hoverSync, 'Hover shows the time on')}</div>
+        <div class="trend-gaps" id="tr-gaps" hidden></div>
         <div class="grid">
           <section class="card s6"><div class="card-head"><h2>CPU</h2><p id="tr-cpu-note"></p></div><div class="chart short" id="tr-cpu"></div><div class="legend"><span><i style="background:var(--chart-1)"></i>Average</span><span><i style="background:var(--chart-1);opacity:.35"></i>Peak</span></div></section>
           <section class="card s6"><div class="card-head"><h2>System ASP</h2><p id="tr-asp-note"></p></div><div class="chart short" id="tr-asp"></div><p class="note" id="tr-forecast"></p></section>
@@ -55,6 +70,7 @@ export const views = {
       $('#tr-ev-n').textContent = evs.length ? `${evs.length} in the last ${RANGE_LABEL[S.range]}` : '';
       $('#tr-ev').innerHTML = evs.length ? evs.map((i) => `<li><time>${esc(hm(i.startedFiring || i.firstSeen))}</time>${glyph(i.status === 'resolved' ? 'resolved' : SEV_GLYPH[i.severity] || 'warning', 16)}<div class="grow"><p class="title">${esc(i.title)}${resourceOf(i.labels) ? `<span class="res mono">${esc(resourceOf(i.labels))}</span>` : ''}</p><p class="sub">${esc(i.summary)}</p></div><span class="ev-state">${i.status === 'resolved' ? `Resolved after ${esc(span((i.resolution?.at || i.endsAt) - (i.startedFiring || i.firstSeen)))}` : i.status === 'acknowledged' ? 'Acknowledged' : 'Still firing'}</span></li>`).join('')
         : `<li class="ev-empty">${empty('ok', 'No alerts started in this range', 'Choose a longer range to look further back.')}</li>`;
+      gapNote(h.gaps || []);
       const peak = P.reduce((a, p) => (p.cpuMax > a.cpuMax ? p : a), P[0]);
       $('#tr-cpu-note').textContent = `Peak ${pct(peak.cpuMax)} at ${hm(peak.t)}`;
 

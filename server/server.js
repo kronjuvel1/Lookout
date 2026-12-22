@@ -25,6 +25,8 @@ import { createReports } from './report.js';
 import { createIncidentStore } from './incidents.js';
 import { createAuditLog } from './audit.js';
 import { createScheduleStore, runDue } from './schedules.js';
+import { createHistoryStore } from './history-store.js';
+import { HOUR } from '../public/js/time.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(here, '..', 'public');
@@ -52,8 +54,13 @@ if (config.live) {
   demo = createDemo();
 }
 
-const engine = createEngine({ source: live ? live.source : demo.source, version });
+// History survives a restart: from LOOKOUT_HISTORY_FILE when it is set, and from Prometheus for
+// any time before that file's first reading. The demo makes up its own history instead.
+const HISTORY_MS = 24 * HOUR;
+const history = createHistoryStore({ file: config.live ? config.historyFile : null, keepMs: HISTORY_MS, log });
+const engine = createEngine({ source: live ? live.source : demo.source, version, historyMs: HISTORY_MS, onRecord: history.add });
 if (demo) engine.seed(demo.backfill());
+else engine.restore(history.load());
 const reports = createReports({ engine, live: config.live, prometheusUrl: config.prometheusUrl, version, log });
 const incidents = createIncidentStore({ file: config.incidentsFile, log });
 const audit = createAuditLog({ file: config.auditFile, log });
@@ -99,12 +106,26 @@ const server = createServer((req, res) => {
   });
 });
 
+// Fill the hours before the first kept reading from Prometheus, which scraped Lookout for i while it ran.
+// It runs beside the first collections; restore() only adds readings older than the ones it has.
+async function backfillFromPrometheus() {
+  const to = engine.oldest() ?? Date.now(), from = Date.now() - HISTORY_MS;
+  if (to - from < config.intervalMs * 2) return;
+  try {
+    const rows = await reports.recent(from, to, Math.max(15000, config.intervalMs));
+    // Prometheus labels a window by its start; a reading belongs at its end. Its extra columns are dropped.
+    const points = rows.map(({ cpuMax: _max, n: _n, ...p }) => ({ ...p, msgw: p.msgw ?? 0, replies: p.replies ?? 0, t: p.t + Math.max(15000, config.intervalMs) })).filter((p) => p.t < to && [p.cpu, p.asp, p.active].every(Number.isFinite));
+    if (points.length) { engine.restore({ points }); log.info('history filled from Prometheus', { points: points.length, from: new Date(points[0].t).toISOString() }); }
+  } catch (e) { log.warn('history backfill from Prometheus failed', { error: e.message }); }
+}
+
 server.listen(config.port, config.host, () => {
   log.info('lookout started', {
     version, url: `http://${config.host}:${config.port}`, signIn: access.auth ? 'on' : 'off', mode: config.live ? 'live' : 'demo',
     host: config.live ? config.ibmiHost || 'connection string' : null, intervalMs: config.intervalMs, alertmanager: config.alertmanagerUrl, reports: reports.source(),
   });
   cycle();
+  if (config.live && config.prometheusUrl) backfillFromPrometheus();
 });
 
 // Graceful shutdown for docker stop and Kubernetes.

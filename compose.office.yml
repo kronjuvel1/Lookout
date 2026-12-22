@@ -37,6 +37,13 @@ services:
       ALERTMANAGER_URL: http://alertmanager:9093
       PROMETHEUS_URL: http://prometheus:9090
       GRAFANA_URL: https://${LOOKOUT_HOSTNAME}/grafana/d/lookout-ibmi
+      # Kept on the lookout-data volume, so they survive a restart, an upgrade or a reboot.
+      LOOKOUT_HISTORY_FILE: ${LOOKOUT_HISTORY_FILE:-/data/history.jsonl}
+      LOOKOUT_INCIDENTS_FILE: ${LOOKOUT_INCIDENTS_FILE:-/data/incidents.json}
+      LOOKOUT_AUDIT_FILE: ${LOOKOUT_AUDIT_FILE:-/data/audit.json}
+      LOOKOUT_SCHEDULES_FILE: ${LOOKOUT_SCHEDULES_FILE:-/data/schedules.json}
+    volumes:
+      - lookout-data:/data
     expose: ["8080"]
     restart: unless-stopped
 
@@ -79,6 +86,7 @@ services:
     restart: unless-stopped
 
 volumes:
+  lookout-data:
   caddy-data:
   caddy-config:
   prometheus-data:

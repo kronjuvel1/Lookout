@@ -641,8 +641,8 @@ body { font-size: 13.5px; }
 @media (pointer: coarse) {
   .toolbar-right { gap: 0; }
   .toolbar .icon-btn, .toolbar .cmdk { width: 40px; height: 44px; }
-  .live { height: 44px; }
-  .live select { min-height: 44px; }
+  .refresh { height: 44px; }
+  .refresh select { min-height: 44px; }
   .segmented.sm button { height: 36px; }
   .bchip { min-height: 36px; }
   .page-tabs a { min-height: 44px; }
@@ -650,16 +650,16 @@ body { font-size: 13.5px; }
 .source-pill { height: 24px; padding: 0 8px; font-size: 12px; font-weight: 500; }
 .source-pill.demo { background: var(--fill-2); color: var(--label-2); box-shadow: inset 0 0 0 1px var(--sep); }
 .source-pill.demo .dot { background: var(--orange); }
-.live { position: relative; display: inline-flex; align-items: center; height: 28px; margin-left: 4px; padding-left: 10px; border-radius: var(--r-ctl); }
-.live:hover { background: var(--hover); }
-.live select { height: 28px; padding: 0 22px 0 8px; border: 0; background-color: transparent; box-shadow: none; color: var(--label-2); font-size: 12.5px; background-position: right 6px center; }
-.live select:hover { background-color: transparent; color: var(--label); }
+.refresh { position: relative; display: inline-flex; align-items: center; height: 28px; margin-left: 4px; padding-left: 10px; border-radius: var(--r-ctl); }
+.refresh:hover { background: var(--hover); }
+.refresh select { height: 28px; padding: 0 22px 0 8px; border: 0; background-color: transparent; box-shadow: none; color: var(--label-2); font-size: 12.5px; background-position: right 6px center; }
+.refresh select:hover { background-color: transparent; color: var(--label); }
 .pulse { position: relative; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 .pulse::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: var(--accent); animation: sonar-ping 2s cubic-bezier(.2, .6, .3, 1) infinite; }
 @keyframes sonar-ping { from { transform: scale(1); opacity: .7; } to { transform: scale(3); opacity: 0; } }
-.live.paused .pulse { background: var(--label-3); }
-.live.down .pulse { background: var(--red); }
-.live.paused .pulse::after, .live.down .pulse::after { display: none; }
+.refresh.paused .pulse { background: var(--label-3); }
+.refresh.down .pulse { background: var(--red); }
+.refresh.paused .pulse::after, .refresh.down .pulse::after { display: none; }
 @media (prefers-reduced-motion: reduce) { .pulse::after { display: none; } }
 .cmdk { display: inline-flex; align-items: center; gap: 6px; height: 26px; margin: 0 4px; padding: 0 6px 0 8px; border: 0; border-radius: var(--r-ctl); background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--sep); color: var(--label-2); cursor: pointer; }
 .cmdk:hover { color: var(--label); background: var(--hover); }
@@ -752,7 +752,7 @@ tr[data-insp].on td, .list > :is(li, div).on, .msg.on { background: var(--fill);
   .cmdk { width: 30px; height: 30px; margin: 0; padding: 0; justify-content: center; background: none; box-shadow: none; }
   .cmdk kbd { display: none; }
   .cmdk svg { width: 15px; height: 15px; }
-  .live select { padding-right: 18px; font-size: 12px; }
+  .refresh select { padding-right: 18px; font-size: 12px; }
   .crumbs #crumb-sys, .crumbs .sep { display: none; }
 }
 /* A job waiting on a message is the one thing that needs a person: red, like the inquiry it waits on. */
@@ -777,23 +777,23 @@ tr.msgw:hover td { background: color-mix(in srgb, var(--red) 16%, transparent); 
 select { color-scheme: inherit; }
 option, optgroup { background-color: var(--elevated); color: var(--label); }
 @supports (appearance: base-select) {
-  select.popup, .popup select, .live select { appearance: base-select; display: inline-flex; align-items: center; gap: 8px; background-image: none; padding-right: 10px; }
-  .live select { field-sizing: content; padding: 0 6px 0 8px; }
-  select.popup::picker-icon, .popup select::picker-icon, .live select::picker-icon {
+  select.popup, .popup select, .refresh select { appearance: base-select; display: inline-flex; align-items: center; gap: 8px; background-image: none; padding-right: 10px; }
+  .refresh select { field-sizing: content; padding: 0 6px 0 8px; }
+  select.popup::picker-icon, .popup select::picker-icon, .refresh select::picker-icon {
     content: ''; width: 10px; height: 10px; flex: none; margin-left: auto; background: var(--label-3); transition: rotate .15s;
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2 3.5 5 6.5l3-3' stroke='%23000' stroke-width='1.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; }
   /* List text lines up with the trigger text: picker 4px + option 8px = the trigger's left padding. */
   select:open::picker-icon { rotate: 180deg; background: var(--label-2); }
-  select.popup::picker(select), .popup select::picker(select), .live select::picker(select) {
+  select.popup::picker(select), .popup select::picker(select), .refresh select::picker(select) {
     appearance: base-select; min-width: anchor-size(width); margin: 6px 0; padding: 4px; border: 0; border-radius: var(--r-card);
     max-height: min(320px, 50vh); overflow-y: auto; overscroll-behavior: contain; background: var(--elevated); color: var(--label); box-shadow: inset 0 0 0 1px var(--sep-strong), 0 16px 40px -8px rgb(0 0 0 / .55);
     opacity: 0; translate: 0 -4px; transition: opacity .12s, translate .12s, overlay .12s allow-discrete, display .12s allow-discrete;
   }
-  select.popup:open::picker(select), .popup select:open::picker(select), .live select:open::picker(select) { opacity: 1; translate: 0 0; }
+  select.popup:open::picker(select), .popup select:open::picker(select), .refresh select:open::picker(select) { opacity: 1; translate: 0 0; }
   @starting-style { select:open::picker(select) { opacity: 0; translate: 0 -4px; } }
-  .live select::picker(select) { translate: -4px -4px; }
-  .live select:open::picker(select) { translate: -4px 0; }
-  @starting-style { .live select:open::picker(select) { translate: -4px -4px; } }
+  .refresh select::picker(select) { translate: -4px -4px; }
+  .refresh select:open::picker(select) { translate: -4px 0; }
+  @starting-style { .refresh select:open::picker(select) { translate: -4px -4px; } }
   select option { display: flex; align-items: center; gap: 10px; min-height: 30px; padding: 0 8px; border-radius: var(--r-ctl); background: none; color: var(--label); font-size: 13px; cursor: pointer; }
   select option:hover, select option:focus-visible { background: var(--fill); outline: none; }
   select option:checked { font-weight: 500; }
@@ -804,8 +804,8 @@ option, optgroup { background-color: var(--elevated); color: var(--label); }
   select selectedcontent { display: inline; }
   @media (prefers-reduced-motion: reduce) { select::picker(select) { transition: none; } }
 }
-.live select:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; border-radius: var(--r-ctl); }
-.live:has(select:focus-visible) { background: var(--hover); }
+.refresh select:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; border-radius: var(--r-ctl); }
+.refresh:has(select:focus-visible) { background: var(--hover); }
 
 /* Integration notice: a quiet tag with a cyan dot, not a solid block of colour. */
 .ops-notice .ops-tag { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; font: 500 12px/1 var(--text); letter-spacing: 0; text-transform: none; }
@@ -893,8 +893,8 @@ option, optgroup { background-color: var(--elevated); color: var(--label); }
 .toolbar .updated { font-size: 12px; color: var(--label-3); white-space: nowrap; margin-right: 2px; }
 .toolbar.is-paused .updated { color: var(--orange-text); }
 .toolbar.is-paused { box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--orange) 55%, transparent); }
-.live.paused { background: color-mix(in srgb, var(--orange) 9%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--orange) 32%, transparent); }
-.live.paused .pulse { background: var(--orange); }
+.refresh.paused { background: color-mix(in srgb, var(--orange) 9%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--orange) 32%, transparent); }
+.refresh.paused .pulse { background: var(--orange); }
 #pause[aria-pressed=true] { color: var(--orange-text); background: color-mix(in srgb, var(--orange) 12%, transparent); }
 @media (max-width: 1100px) { .toolbar .updated { display: none; } }
 @media (max-width: 760px) { .sys-pick { display: none; } .has-sys-pick #crumb-sys { display: none; } .crumbs #crumb-ctx { display: inline-flex; } }
@@ -945,6 +945,10 @@ tr.lckw td { background: color-mix(in srgb, var(--orange) 6%, transparent); }
 .replies kbd { min-width: 18px; height: 18px; padding: 0 4px; display: inline-grid; place-items: center; border-radius: 3px; font: 600 11px var(--mono); color: var(--label); box-shadow: inset 0 0 0 1px var(--sep-strong); background: var(--fill-2); }
 /* Subsystems and queues: filters in the card head, the queues each subsystem serves under it. */
 .card-note { margin: -4px 0 8px; font-size: 12.5px; color: var(--label-3); }
+.trend-gaps { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 16px; padding: 10px 14px; border-radius: var(--r-card); background: var(--tint-orange); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--orange) 35%, transparent); font-size: 13px; color: var(--label); }
+.trend-gaps[hidden] { display: none; }
+.trend-gaps p { margin: 0; }
+.trend-gaps p + p { margin-top: 4px; }
 .sub.rel { margin-top: 2px; font-size: 12px; color: var(--label-3); }
 .sub.rel .mono { font-size: 11.5px; color: var(--label-2); }
 .sub.rel .held, .warn-text { color: var(--orange-text); }
@@ -1001,6 +1005,6 @@ tr.au-fail td { background: color-mix(in srgb, var(--orange) 6%, transparent); }
   .toolbar .crumbs { flex: 1 1 auto; min-width: 0; overflow: hidden; }
   .toolbar .crumbs #toolbar-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .toolbar .toolbar-right { flex: none; gap: 2px; }
-  .toolbar .live { margin-left: 0; padding-left: 8px; }
+  .toolbar .refresh { margin-left: 0; padding-left: 8px; }
 }
 .env-tag, .crumbs #crumb-ctx { flex: none; }

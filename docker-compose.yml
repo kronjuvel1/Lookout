@@ -16,6 +16,10 @@ services:
       ALERTMANAGER_URL: http://alertmanager:9093
       PROMETHEUS_URL: http://prometheus:9090
       GRAFANA_URL: http://localhost:3000/d/lookout-ibmi
+      # The last 24 hours of readings, kept on the lookout-data volume so trends survive a restart.
+      LOOKOUT_HISTORY_FILE: ${LOOKOUT_HISTORY_FILE:-/data/history.jsonl}
+    volumes:
+      - lookout-data:/data
     ports: ["127.0.0.1:8080:8080"]
     restart: unless-stopped
 
@@ -57,5 +61,6 @@ services:
     restart: unless-stopped
 
 volumes:
+  lookout-data:
   prometheus-data:
   grafana-data:

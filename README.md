@@ -277,7 +277,7 @@ Where the history comes from:
 |---|---|
 | On demo data (and on the static demo) | Generated history, the same for the same period every time |
 | With `PROMETHEUS_URL` set (Docker Compose and the Helm environments set it) | Prometheus, at exactly the report interval (`avg_over_time`, `max_over_time`), so weeks of history |
-| Without Prometheus | The last 24 hours Lookout for i keeps in memory; older intervals stay empty and the page says so |
+| Without Prometheus | The last 24 hours Lookout for i keeps in memory (and in `LOOKOUT_HISTORY_FILE`, so a restart keeps them); older intervals stay empty and the page says so |
 
 The same files come from the server, for scripts and schedules:
 
@@ -309,6 +309,7 @@ To try it without a server: `npm run sample-report` writes a week of demo data a
 | `LOOKOUT_HOSTNAME`, `LOOKOUT_TLS` | `lookout.local`, `internal` | Office deployment: site name and certificate |
 | `METRICS_DENY_PROXIED` | | `true` answers 404 to `/metrics` requests that carry `X-Forwarded-For` or `Forwarded`, so an ingress does not publish metrics (the Helm chart sets it) |
 | `DEMO` | | `1` forces demo data |
+| `LOOKOUT_HISTORY_FILE` | | Path where the last 24 hours of readings are kept, one line per reading, so the Trends page and reports still have them after a restart. Both compose files set it to a volume. Unset keeps them in memory; with `PROMETHEUS_URL` set, a restarted server fills the day back in from Prometheus. Nothing can fill in the time when the server itself was not running |
 | `LOOKOUT_INCIDENTS_FILE` | | Path where incident state (acknowledgements, notes, resolutions) is saved. Unset keeps it in memory for the life of the process. Set it to a writable/mounted path to persist across restarts (the production container runs read-only) |
 | `LOOKOUT_ADMINS` | | Comma-separated user names who are administrators. Unset means every signed-in user is an administrator; once set, everyone else is a read-only viewer |
 | `LOOKOUT_AUDIT_FILE` | | Path where the audit log is persisted. Unset keeps it in memory. Set it to a writable/mounted path to keep history across restarts |

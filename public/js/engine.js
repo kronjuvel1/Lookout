@@ -21,8 +21,10 @@ const perf = () => (globalThis.performance ? performance.now() : Date.now());
  * @param {() => number} [o.now]
  * @param {string} [o.version]
  * @param {number} [o.historyMs]
+ * @param {(kind: 'point' | 'run', row: object) => void} [o.onRecord] called with each new history point
+ *   and collection run, so the server can keep them on disk (server/history-store.js)
  */
-export function createEngine({ source, now = () => Date.now(), version = 'dev', historyMs = 24 * HOUR } = {}) {
+export function createEngine({ source, now = () => Date.now(), version = 'dev', historyMs = 24 * HOUR, onRecord } = {}) {
   const startedAt = now();
   const history = []; // { t, cpu, asp, active, msgw, replies }
   const runs = []; // { t, ok, ms }
@@ -40,7 +42,7 @@ export function createEngine({ source, now = () => Date.now(), version = 'dev', 
     // Pool 1 is the machine pool; the rest (*BASE, *INTERACT, *SPOOL, shared and private pools) are user pools.
     const pools = s.pools || [], mch = pools.find((p) => p.id === 1 || p.name === '*MACHINE');
     const user = pools.filter((p) => p !== mch);
-    history.push({
+    const point = {
       t, cpu: s.status.cpuPct, asp: s.status.aspUsedPct, active: s.status.activeJobs,
       msgw: s.jobs.filter((j) => j.status === 'MSGW').length, replies: s.messages.filter((m) => m.needsReply).length,
       // Kept for reports.
@@ -52,7 +54,9 @@ export function createEngine({ source, now = () => Date.now(), version = 'dev', 
       rsp: s.status.responseSec ?? null,
       mchFaults: mch ? mch.faults : null,
       userFaults: user.length ? +user.reduce((a, p) => a + (p.faults || 0), 0).toFixed(1) : null,
-    });
+    };
+    history.push(point);
+    onRecord?.('point', point);
     prune(history, historyMs);
   }
 
@@ -83,6 +87,8 @@ export function createEngine({ source, now = () => Date.now(), version = 'dev', 
     resolved = resolved.filter((a) => a.endsAt > t - 24 * HOUR).slice(0, 100);
   }
 
+  function addRun(run) { runs.push(run); onRecord?.('run', run); }
+
   function countRun(ok, ms) {
     if (ok) counters.ok++; else counters.error++;
     const s = ms / 1000;
@@ -97,14 +103,14 @@ export function createEngine({ source, now = () => Date.now(), version = 'dev', 
       const r = await source();
       const ms = r.durationMs ?? perf() - start;
       latest = r.snapshot; up = true; lastSuccess = t; queryMs = r.timings || {}; queryErrors = r.queryErrors || {}; queryFallbacks = r.queryFallbacks || {};
-      runs.push({ t, ok: true, ms });
+      addRun({ t, ok: true, ms });
       countRun(true, ms);
       record(latest, t);
       evaluate({ s: latest, up: true }, t, false, queryErrors);
     } catch (e) {
       const ms = perf() - start;
       up = false; lastError = { t, message: e.message };
-      runs.push({ t, ok: false, ms });
+      addRun({ t, ok: false, ms });
       countRun(false, ms);
       evaluate({ s: latest, up: false }, t, true);
       throw e;
@@ -145,6 +151,25 @@ export function createEngine({ source, now = () => Date.now(), version = 'dev', 
     };
   }
 
+  // Stretches with no readings, and why: 'off' when no collection ran at all (the server was not
+  // running), 'unreachable' when collections ran and failed (the IBM i could not be read).
+  // A gap is a step more than three times the usual one, and at least a minute.
+  function gaps(start, end) {
+    const pts = history.filter((p) => p.t >= start);
+    const ts = [start, ...pts.map((p) => p.t), end];
+    const steps = pts.slice(1).map((p, i) => p.t - pts[i].t).sort((a, b) => a - b);
+    const limit = Math.max(MIN, 3 * (steps[Math.floor(steps.length / 2)] || 0));
+    const out = [];
+    for (let i = 1; i < ts.length; i++) {
+      const from = ts[i - 1], to = ts[i];
+      if (to - from <= limit) continue;
+      const tried = runs.filter((r) => r.t > from && r.t < to);
+      const failed = tried.filter((r) => !r.ok).length;
+      out.push({ from, to, why: failed ? 'unreachable' : 'off', failed });
+    }
+    return out;
+  }
+
   // Averages (or maxima) per time bucket, for charts.
   function series(rangeMs, buckets = 120) {
     const end = now(), start = end - rangeMs, step = rangeMs / buckets;
@@ -163,6 +188,7 @@ export function createEngine({ source, now = () => Date.now(), version = 'dev', 
     }
     return {
       range: rangeMs,
+      gaps: gaps(start, end),
       points: b.filter((x) => x.n).map((x) => ({ t: x.t, cpu: x.cpu / x.n, cpuMax: x.cpuMax, asp: x.asp / x.n, active: Math.round(x.active / x.n), msgw: x.msgw, replies: x.replies })),
       collector: r.filter((x) => x.n).map((x) => ({ t: x.t, worstMs: x.worst, fails: x.fails, slow: x.slow, n: x.n })),
     };
@@ -183,11 +209,22 @@ export function createEngine({ source, now = () => Date.now(), version = 'dev', 
     resolved = [...seededResolved];
   }
 
+  // Server only: put back the history kept from before a restart (from disk or Prometheus), oldest first.
+  // Readings older than the history window are dropped. The Prometheus counters are not replayed:
+  // they count this process's collections, and Prometheus treats their reset to zero as a restart.
+  function restore({ points = [], runs: oldRuns = [] }) {
+    const firstPoint = history[0]?.t ?? Infinity, firstRun = runs[0]?.t ?? Infinity;
+    history.unshift(...points.filter((p) => p.t < firstPoint).sort((a, b) => a.t - b.t));
+    runs.unshift(...oldRuns.filter((r) => r.t < firstRun).sort((a, b) => a.t - b.t));
+    prune(history, historyMs);
+    prune(runs, SLO.windowMs);
+  }
+
   /** Raw history between from and to, for reports. */
   const samples = (from, to) => history.filter((p) => p.t >= from && p.t < to);
   const oldest = () => history[0]?.t ?? null;
 
   const state = () => ({ latest, up, lastSuccess, lastError, queryMs, queryErrors, queryFallbacks, counters, startedAt, version, alerts: alerts() });
 
-  return { collect, snapshot, series, health, alerts, seed, state, samples, oldest };
+  return { collect, snapshot, series, health, alerts, seed, restore, state, samples, oldest };
 }

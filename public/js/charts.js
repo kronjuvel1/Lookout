@@ -16,6 +16,21 @@ function niceMax(v) {
   return [1, 2, 2.5, 5, 10].map((m) => m * p).find((m) => m >= v);
 }
 
+// Split a series where readings stop for a while, for example while the Lookout for i server was
+// not running, so the line breaks there instead of drawing straight across time with no data.
+// A gap is a step more than three times the usual one.
+export function segments(values) {
+  if (values.length < 3) return [values];
+  const steps = values.slice(1).map((p, i) => p.t - values[i].t).sort((a, b) => a - b);
+  const limit = 3 * steps[Math.floor(steps.length / 2)];
+  const out = [[values[0]]];
+  for (let i = 1; i < values.length; i++) {
+    if (values[i].t - values[i - 1].t > limit) out.push([]);
+    out.at(-1).push(values[i]);
+  }
+  return out;
+}
+
 /**
  * lineChart(el, opts)
  * opts.series: [{ name, color, values: [{t, v}], width, fill, faint }]
@@ -61,11 +76,13 @@ export function lineChart(el, opts) {
       for (const mk of o.marks || []) g += `<circle class="mark" cx="${x(mk.t)}" cy="${m.t + 3}" r="3" style="fill:${mk.color}"/>`;
       for (const s of o.series) {
         if (s.values.length < 2) continue;
-        const d = s.values.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join('');
+        const parts = segments(s.values);
+        const path = (seg) => seg.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join('');
+        const d = parts.map(path).join('');
         if (s.fill) {
           const gid = `g${uid}-${o.series.indexOf(s)}`;
           g += `<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${s.color};stop-opacity:.32"/><stop offset="1" style="stop-color:${s.color};stop-opacity:0"/></linearGradient></defs>`;
-          g += `<path d="${d}L${x(s.values.at(-1).t).toFixed(1)},${y(yMin)}L${x(s.values[0].t).toFixed(1)},${y(yMin)}Z" fill="url(#${gid})"/>`;
+          g += `<path d="${parts.map((seg) => `${path(seg)}L${x(seg.at(-1).t).toFixed(1)},${y(yMin)}L${x(seg[0].t).toFixed(1)},${y(yMin)}Z`).join('')}" fill="url(#${gid})"/>`;
         }
         g += `<path class="line${s.faint ? ' faint' : ''}" d="${d}" style="stroke:${s.color};stroke-width:${s.width || 2}"/>`;
       }
