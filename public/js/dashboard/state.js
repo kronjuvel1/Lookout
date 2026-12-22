@@ -43,7 +43,7 @@ export const alertTitle = (a) => titleOf(a.name);
 const jobName = (id) => String(id || '').split('/').pop();
 export function alertTarget(a) {
   const n = a.name || '';
-  if (n === 'IBMiInquiryWaiting') return { href: '#messages', label: 'Open QSYSOPR' };
+  if (n === 'IBMiInquiryWaiting' || n === 'IBMiSevereMessage') return { href: '#messages', label: 'Open QSYSOPR' };
   if (n === 'IBMiJobInMSGW') return { href: `#jobs?q=${encodeURIComponent(jobName(a.labels?.job))}`, label: 'Open job' };
   if (n === 'IBMiHighCPU') return { href: '#jobs?type=all', label: 'Jobs by CPU' };
   if (n.startsWith('IBMiASP')) return { href: '#capacity', label: 'Capacity' };

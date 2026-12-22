@@ -35,7 +35,7 @@ export function envOf(d) {
 
 export function buildFleet() {
   if (S.provider?.fleet) return S.provider.fleet();
-  if (S.data) { const sys = S.data.system; return [{ id: sys.name, name: sys.name, env: sys.environment || 'PROD', release: sys.release, model: sys.model, snapshot: S.data }]; }
+  if (S.data) { const sys = S.data.system; return [{ id: sys.name, name: sys.name, env: sys.environment || null, release: sys.release, model: sys.model, snapshot: S.data }]; }
   return [];
 }
 

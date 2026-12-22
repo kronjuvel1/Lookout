@@ -42,3 +42,13 @@ test('the build fingerprint changes with the dashboard files', async () => {
   writeFileSync(join(dir, 'js', 'app.js'), 'two');
   assert.notEqual(await buildId(dir), a);
 });
+
+test('the version is the same in package.json, the Helm chart and the newest changelog release', async () => {
+  const { readFileSync } = await import('node:fs');
+  const root = new URL('..', import.meta.url);
+  const pkg = JSON.parse(readFileSync(new URL('package.json', root), 'utf8')).version;
+  const chart = readFileSync(new URL('deploy/helm/lookout/Chart.yaml', root), 'utf8').match(/^appVersion:\s*"?([^"\s]+)"?/m)?.[1];
+  const newest = readFileSync(new URL('CHANGELOG.md', root), 'utf8').match(/^## (\d+\.\d+\.\d+)/m)?.[1];
+  assert.equal(chart, pkg, 'Chart.yaml appVersion should match package.json');
+  assert.equal(newest, pkg, 'the newest "## x.y.z" heading in CHANGELOG.md should be package.json\'s version: bump it with each release');
+});

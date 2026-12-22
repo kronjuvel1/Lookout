@@ -25,6 +25,9 @@ export function readConfig(env) {
   const connectionString = connectionStringFrom(env);
   return {
     port: Number(env.PORT || 8080),
+    // What this IBM i is (PROD, TEST, DEV, DR...), shown beside its name and added to its metrics as
+    // an "environment" label. Unset, nothing claims one.
+    environment: (env.LOOKOUT_ENVIRONMENT || '').trim().toUpperCase().slice(0, 16) || null,
     host: env.BIND || '127.0.0.1',
     intervalMs: Number(env.COLLECT_INTERVAL_MS || 15000),
     queryTimeoutMs: Number(env.QUERY_TIMEOUT_MS || 10000),

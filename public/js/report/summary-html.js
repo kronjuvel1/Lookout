@@ -28,7 +28,7 @@ const cls = (cond, c = 'warn') => (cond ? ` class="${c}"` : '');
 function tiles(d) {
   return `<div class="fleet">${d.systems.map((r) => `
     <div class="sys">
-      <div class="sys-top"><strong>${esc(r.id)}</strong><span class="env">${esc(r.env)}</span></div>
+      <div class="sys-top"><strong>${esc(r.id)}</strong>${r.env ? `<span class="env">${esc(r.env)}</span>` : ''}</div>
       <div class="sys-state ${r.status}">${MARK[r.status]}${esc(WORD[r.status])}</div>
       <dl><div><dt>CPU avg</dt><dd>${pct(r.cpu.avg)}</dd></div><div><dt>System ASP</dt><dd${cls(r.asp.now >= 80)}>${pct(r.asp.now, 1)}</dd></div></dl>
     </div>`).join('')}</div>`;
@@ -80,15 +80,15 @@ function trends(d) {
 function protection(d) {
   return `<table class="t"><thead><tr><th>System</th><th>Backup (BRMS)</th><th class="num">Coverage</th><th>HA (MIMIX)</th></tr></thead>
     <tbody>${d.systems.map((r) => `<tr><td>${esc(r.id)}</td>
-      <td${cls(r.bkp.lastStatus === 'Failed', 'crit') || cls(r.bkp.missed)}>${r.bkp.lastStatus || '—'}${r.bkp.missed ? ' · missed a run' : ''}</td>
-      <td class="num">${r.bkp.coverage} of ${r.bkp.coverageOf}</td>
-      <td${r.ha.enabled && r.ha.health === 'Attention' ? ' class="warn"' : ' class="muted"'}>${r.ha.enabled ? r.ha.health : 'Not replicated'}</td></tr>`).join('')}</tbody></table>
-    ${d.live ? `<p class="note">Backup and HA figures need BRMS and MIMIX integration on a live server.</p>` : ''}`;
+      ${r.bkp ? `<td${cls(r.bkp.lastStatus === 'Failed', 'crit') || cls(r.bkp.missed)}>${r.bkp.lastStatus || '—'}${r.bkp.missed ? ' · missed a run' : ''}</td>
+      <td class="num">${r.bkp.coverage} of ${r.bkp.coverageOf}</td>` : '<td class="muted">Not measured</td><td class="num muted">—</td>'}
+      ${r.ha ? `<td${r.ha.enabled && r.ha.health === 'Attention' ? ' class="warn"' : ' class="muted"'}>${r.ha.enabled ? r.ha.health : 'Not replicated'}</td>` : '<td class="muted">Not measured</td>'}</tr>`).join('')}</tbody></table>
+    ${d.live ? `<p class="note">Lookout for i does not read BRMS or MIMIX yet, so backups and HA are not measured.</p>` : ''}`;
 }
 
 function changes(d) {
   return `<table class="t"><thead><tr><th>System</th><th>Release</th><th class="num">PTF groups behind</th><th>Last change</th></tr></thead>
-    <tbody>${d.systems.map((r) => `<tr><td>${esc(r.id)}</td><td>${esc(r.maint.os)}</td><td class="num${r.maint.ptfBehind ? ' warn' : ''}">${r.maint.ptfBehind}</td><td class="muted">${esc(r.maint.lastEvent || '—')}</td></tr>`).join('')}</tbody></table>`;
+    <tbody>${d.systems.map((r) => `<tr><td>${esc(r.id)}</td><td>${esc(r.maint.os)}</td><td class="num${r.maint.ptfBehind ? ' warn' : ''}${r.maint.ptfBehind == null ? ' muted' : ''}">${r.maint.ptfBehind ?? 'Not measured'}</td><td class="muted">${esc(r.maint.lastEvent || '—')}</td></tr>`).join('')}</tbody></table>`;
 }
 
 function downtime(d) {
@@ -205,7 +205,7 @@ export function summaryCsv(d) {
   lines.push(head.map(q).join(','));
   for (const r of d.systems) {
     lines.push([r.id, r.env, r.status, r.cpu.avg, r.cpu.peak, r.asp.now, r.asp.daysToWarn ?? '', r.avail.upPct, r.avail.downMin,
-      r.bkp.lastStatus + (r.bkp.missed ? ' (missed)' : ''), r.ha.enabled ? r.ha.health : 'n/a', r.maint.ptfBehind].map(q).join(','));
+      r.bkp ? r.bkp.lastStatus + (r.bkp.missed ? ' (missed)' : '') : 'not measured', r.ha ? (r.ha.enabled ? r.ha.health : 'n/a') : 'not measured', r.maint.ptfBehind ?? 'not measured'].map(q).join(','));
   }
   return lines.join('\n') + '\n';
 }

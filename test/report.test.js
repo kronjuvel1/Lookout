@@ -177,3 +177,27 @@ test('bucket keeps a figure with no readings as null, never 0', () => {
   const rows = bucket([{ t: 0, cpu: null, asp: 1, active: 5, msgw: null, replies: null }, { t: 10, cpu: 40, asp: 1, active: 7, msgw: 1, replies: null }], 0, 60e3);
   assert.deepEqual(rows, [{ t: 0, n: 2, cpu: 40, cpuMax: 40, asp: 1, active: 6, msgw: 1, replies: null }]);
 });
+
+test('a live summary reports only what was measured, and counts firing alerts', async () => {
+  const engine = { snapshot: () => ({ system: { name: 'S784C92X', release: 'V7R4' } }), samples: (a) => [{ t: a + 1, cpu: 0.2, asp: 40, active: 180, msgw: 0 }], oldest: () => 0 };
+  const firing = [{ key: 'fp2', name: 'IBMiSevereMessage', severity: 'warning', summary: 'CPF9E7C: grace period expired' }];
+  const reports = createReports({ engine, live: true, prometheusUrl: null, version: 't', log: { info() {}, warn() {} }, alertHistory: () => ({ firing }) });
+  const { to } = (await reports.digest({ type: 'weekly', tz: 'UTC', incidents: [] })).period;
+  const records = [
+    { key: 'fp1@1', system: 'S784C92X', severity: 'critical', title: 'Subsystem down', createdAt: to - 3 * HOUR, resolvedAt: to - 2 * HOUR, ackedAt: null },
+    { key: 'fp2', system: 'S784C92X', severity: 'warning', title: 'Severe operator message', createdAt: to - HOUR, resolvedAt: null, ackedAt: null },
+  ];
+  const d = await reports.digest({ type: 'weekly', tz: 'UTC', incidents: records });
+  const r = d.systems[0];
+  assert.equal(r.id, 'S784C92X');
+  assert.equal(r.env, null, 'no environment is claimed unless LOOKOUT_ENVIRONMENT is set');
+  assert.equal(r.status, 'warning');
+  assert.equal(d.verdict.level, 'warning');
+  assert.ok(d.attention.some((a) => a.what === 'Severe operator message'));
+  assert.deepEqual([r.ha, r.bkp, r.maint.ptfBehind], [null, null, null]);
+  assert.deepEqual([d.incidents.opened, d.incidents.resolved, d.incidents.open], [2, 1, 1]);
+  const html = reports.render(d, 'html').body;
+  assert.ok(html.includes('Not measured'));
+  assert.ok(!html.includes('Not replicated'));
+  assert.ok(reports.render(d, 'csv').body.includes('not measured'));
+});

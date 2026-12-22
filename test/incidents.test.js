@@ -70,7 +70,7 @@ test('the server store sanitizes input and persists to a file', () => {
   const file = join(tmpdir(), `lookout-inc-${process.pid}.json`);
   try {
     const store = createServerStore({ file, log: { info() {}, warn() {} } });
-    assert.deepEqual(store.get(), { overlay: {}, archive: [] });
+    assert.deepEqual(store.get(), { overlay: {}, archive: [], episodes: [] });
     // Non-object overlay entries and junk are dropped.
     store.set({ overlay: { good: { ack: { by: 'a', at: 1 } }, bad: 42 }, archive: [{ key: 'k' }, 'nope'], extra: 'ignored' });
     const state = store.get();
@@ -84,4 +84,42 @@ test('the server store sanitizes input and persists to a file', () => {
   } finally {
     rmSync(file, { force: true });
   }
+});
+
+test('the server keeps the alert history by itself, across restarts', () => {
+  const file = join(tmpdir(), `lookout-ep-${process.pid}.json`);
+  const quiet = { info() {}, warn() {} };
+  try {
+    const store = createServerStore({ file, log: quiet });
+    const a = { key: 'fp1', name: 'IBMiSubsystemDown', severity: 'critical', summary: 'QBATCH down', labels: { system: 'S784C92X', subsystem: 'QBATCH' }, startsAt: 1000 };
+    const b = { key: 'fp2', name: 'IBMiSevereMessage', severity: 'warning', summary: 'CPF9E7C', labels: { system: 'S784C92X' }, startsAt: 1500 };
+    assert.deepEqual(store.observe([a, b], 2000), []);
+    // A restart keeps what is still firing, with its start.
+    const again = createServerStore({ file, log: quiet });
+    const ended = again.observe([b], 5000);
+    assert.equal(ended.length, 1);
+    assert.deepEqual({ key: ended[0].key, startsAt: ended[0].startsAt, endsAt: ended[0].endsAt }, { key: 'fp1@1000', startsAt: 1000, endsAt: 5000 });
+    assert.equal(again.get().episodes.length, 1);
+    // A dashboard's save never removes it.
+    again.set({ overlay: { fp1: { ack: { by: 'rob', at: 3000 } } }, archive: [] });
+    assert.equal(again.get().episodes.length, 1);
+    // Reports count it, with the acknowledgement made while it fired, and the one still firing.
+    const recs = again.records();
+    const done = recs.find((r) => r.key === 'fp1@1000'), open = recs.find((r) => r.key === 'fp2');
+    assert.deepEqual([done.createdAt, done.resolvedAt, done.ackedAt, done.system], [1000, 5000, 3000, 'S784C92X']);
+    assert.equal(open.resolvedAt, null);
+    assert.equal(done.title, 'Subsystem down');
+  } finally {
+    rmSync(file, { force: true });
+  }
+});
+
+test('the dashboard shows the server\'s alert history as resolved incidents', async () => {
+  const episodes = [{ key: 'fp1@1000', alertKey: 'fp1', name: 'IBMiSubsystemDown', severity: 'critical', summary: 'QBATCH down', labels: {}, startsAt: 1000, endsAt: 5000 }];
+  const store = createClientStore({ backend: 'api', get: async () => ({ overlay: { fp1: { notes: [{ text: 'restarted' }] } }, archive: [], episodes }), post: async () => ({ ok: true }) });
+  await store.load();
+  const list = store.sync({ alerts: { firing: [], resolved: [] }, messages: [] });
+  const inc = list.find((i) => i.key === 'fp1@1000');
+  assert.equal(inc.status, 'resolved');
+  assert.equal(inc.notes.length, 1, 'notes made while it fired stay with it');
 });

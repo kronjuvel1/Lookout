@@ -35,7 +35,12 @@ export function createHandler({ config, root, version, build = '', access, engin
     const s = engine.snapshot();
     if (!s) return null;
     const am = alertmanager.state();
-    if (am.configured && am.ok) s.alerts = { ...s.alerts, source: 'alertmanager', firing: am.alerts };
+    // Resolved alerts are the last day of the alert history the server keeps (server/incidents.js),
+    // whichever source fired them. With Alertmanager, firing alerts are its own.
+    const day = Date.now() - 24 * 3600e3;
+    const resolved = incidents.episodes().filter((e) => e.endsAt > day).map((e) => ({ ...e, since: e.startsAt, state: 'resolved' }));
+    s.alerts = am.configured && am.ok ? { ...s.alerts, source: 'alertmanager', firing: am.alerts, resolved } : { ...s.alerts, resolved };
+    if (config.environment) s.system = { ...s.system, environment: config.environment };
     s.source = config.live ? 'live' : 'demo';
     s.build = build;
     s.integrations = {
@@ -75,7 +80,7 @@ export function createHandler({ config, root, version, build = '', access, engin
   const closeStreams = () => { for (const s of [...streams]) s.end(); };
 
   // Generate a schedule's report now, for "Run now" and for the timer.
-  const renderSchedule = async (s) => { const d = await reports.digest({ type: s.type, env: s.env }); return reports.render(d, s.format === 'pdf' ? 'html' : s.format); };
+  const renderSchedule = async (s) => { const d = await reports.digest({ type: s.type, env: s.env, incidents: incidents.records() }); return reports.render(d, s.format === 'pdf' ? 'html' : s.format); };
 
   // ---------- sign-in endpoints ----------
   async function login(req, res) {
@@ -87,7 +92,7 @@ export function createHandler({ config, root, version, build = '', access, engin
     const r = await auth.login(body.username, body.password, client);
     if (!r.ok) {
       log.warn('sign-in failed', { user: String(body.username || '').slice(0, 32), client, status: r.status });
-      audit.record({ user: String(body.username || '').slice(0, 32), client, action: 'auth.login_failed', detail: `status ${r.status}` });
+      audit.record({ user: String(body.username || '').slice(0, 32), client, action: 'auth.login_failed', detail: r.status === 429 ? 'Too many attempts: refused for 15 minutes' : r.status === 401 ? 'Wrong user name or password' : `Refused (HTTP ${r.status})` });
       return json(res, r.status, { error: r.error });
     }
     log.info('signed in', { user: r.user, client });
@@ -154,7 +159,7 @@ export function createHandler({ config, root, version, build = '', access, engin
     '/metrics': (req, res) => {
       if (config.metricsDenyProxied && (req.headers['x-forwarded-for'] || req.headers.forwarded)) return send(res, 404, 'Not found', 'text/plain');
       lastScrape = Date.now();
-      return send(res, 200, renderMetrics(engine, { live: lane.state() }), 'text/plain; version=0.0.4; charset=utf-8');
+      return send(res, 200, renderMetrics(engine, { environment: config.environment, live: lane.state() }), 'text/plain; version=0.0.4; charset=utf-8');
     },
     '/healthz': (req, res) => json(res, 200, { status: 'ok', version, build }),
     '/readyz': (req, res) => {
@@ -170,7 +175,7 @@ export function createHandler({ config, root, version, build = '', access, engin
     },
     '/api/report': (req, res, url) => reports.handle(req, url, res, send),
     '/api/report/data': (req, res, url) => reports.handle(req, url, res, send),
-    '/api/report/summary': (req, res, url) => reports.summaryHandle(req, url, res, send, null),
+    '/api/report/summary': (req, res, url) => reports.summaryHandle(req, url, res, send, incidents.records()),
     '/api/schedules': (req, res, url, user) => schedulesRoute(req, res, url, user),
     '/api/live': (req, res) => liveStream(req, res),
     '/api/history': async (req, res, url) => {

@@ -117,7 +117,9 @@ describe('server, demo mode, no sign-in', () => {
     const body = JSON.stringify({ overlay: { 'IBMiHighCPU|1': { status: 'acknowledged' }, junk: 5 }, archive: [{ id: 1 }, 'x'] });
     const r = await srv.json('/api/incidents', { method: 'POST', body, headers: { 'content-type': 'application/json', origin: srv.base } });
     assert.equal(r.status, 200);
-    assert.deepEqual(r.body, { overlay: { 'IBMiHighCPU|1': { status: 'acknowledged' } }, archive: [{ id: 1 }] });
+    const { episodes, ...state } = r.body;
+    assert.deepEqual(state, { overlay: { 'IBMiHighCPU|1': { status: 'acknowledged' } }, archive: [{ id: 1 }] });
+    assert.ok(Array.isArray(episodes), 'the alert history the server keeps comes along, read-only');
     assert.deepEqual((await srv.json('/api/incidents')).body, r.body);
   });
 

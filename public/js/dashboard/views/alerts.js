@@ -8,7 +8,7 @@ import { S } from '../state.js';
 export const views = {
   alerts: {
     title: () => 'Alerts',
-    subtitle: (d) => (d.alerts.source === 'alertmanager' ? 'Firing alerts come from Alertmanager. Pending and resolved alerts come from Lookout for i’s built-in rules.' : 'Lookout for i checks these rules on every collection. The same rules ship for Prometheus in ops/prometheus.'),
+    subtitle: (d) => (d.alerts.source === 'alertmanager' ? 'Firing alerts come from Alertmanager, pending ones from Lookout for i’s built-in rules. Resolved alerts come from the alert history Lookout for i keeps.' : 'Lookout for i checks these rules on every collection. The same rules ship for Prometheus in ops/prometheus.'),
     mount(el) {
       el.innerHTML = `<div class="bar-row"><div id="al-tabs"></div><span class="bar-gap"></span><a class="bar-link" href="#incidents">Acknowledge, assign or resolve in Incidents${icon('chevron', 14)}</a></div><section class="card"><div id="al-list"></div></section>`;
       el.addEventListener('toggle', (e) => {
