@@ -208,10 +208,10 @@ function interactive(jobs, ok) {
  *   reset yet, so their elapsed figures run from a baseline Lookout did not set
  */
 export function mapSnapshot(r, { fresh = new Set() } = {}) {
-  const sys = r.system[0] || {};
+  const sys = r.system?.[0] || {};
   const cpuOk = measured(sys, 'system', fresh) && sys.ELAPSED_CPU_USED != null;
   const jobsOk = measured(r.jobs?.[0], 'jobs', fresh), disksOk = measured(r.disks?.[0], 'disks', fresh), poolsOk = measured(r.pools?.[0], 'pools', fresh);
-  const rel = r.release[0] || {};
+  const rel = r.release?.[0] || {};
   const cpus = num(sys.CONFIGURED_CPUS) || 1;
   const now = Date.now();
   return {
@@ -238,7 +238,7 @@ export function mapSnapshot(r, { fresh = new Set() } = {}) {
       tempStorageMB: num(sys.CURRENT_TEMPORARY_STORAGE),
       ...interactive(r.jobs, jobsOk),
     },
-    jobs: r.jobs.map((j) => {
+    jobs: (r.jobs || []).map((j) => {
       const [number, user, name] = str(j.JOB_NAME).split('/');
       return {
         name: name || str(j.JOB_NAME), user: user || str(j.AUTHORIZATION_NAME), number: number || '',
@@ -251,14 +251,14 @@ export function mapSnapshot(r, { fresh = new Set() } = {}) {
           : j.JOB_ACTIVE_TIME ? Math.max(0, now - localTime(j.JOB_ACTIVE_TIME)) || null : null,
       };
     }),
-    messages: r.messages.map((m) => ({
+    messages: (r.messages || []).map((m) => ({
       key: hex(m.MESSAGE_KEY), id: str(m.MESSAGE_ID) || 'IMPROMPTU', type: str(m.MESSAGE_TYPE),
       severity: num(m.SEVERITY), text: str(m.MESSAGE_TEXT),
       time: m.MESSAGE_AGE_SECONDS != null ? now - Math.max(0, num(m.MESSAGE_AGE_SECONDS)) * 1000
         : localTime(m.MESSAGE_TIMESTAMP) || now,
       fromUser: str(m.FROM_USER), fromJob: str(m.FROM_JOB), needsReply: num(m.NEEDS_REPLY) === 1,
     })),
-    disks: r.disks.map((d) => ({
+    disks: (r.disks || []).map((d) => ({
       asp: num(d.ASP_NUMBER), unit: num(d.UNIT_NUMBER), type: str(d.UNIT_TYPE), resource: str(d.RESOURCE_NAME),
       capacityGB: Math.round(num(d.UNIT_STORAGE_CAPACITY) / 1e9), pctUsed: num(d.PERCENT_USED), busyPct: disksOk && d.ELAPSED_PERCENT_BUSY != null ? num(d.ELAPSED_PERCENT_BUSY) : null,
     })),
@@ -266,12 +266,12 @@ export function mapSnapshot(r, { fresh = new Set() } = {}) {
       id: num(p.SYSTEM_POOL_ID), name: str(p.POOL_NAME), sizeMB: num(p.CURRENT_SIZE),
       faults: poolsOk ? +(num(p.ELAPSED_DATABASE_FAULTS) + num(p.ELAPSED_NON_DATABASE_FAULTS)).toFixed(1) : null,
     })),
-    subsystems: r.subsystems.map((s) => ({
+    subsystems: (r.subsystems || []).map((s) => ({
       name: str(s.SUBSYSTEM_DESCRIPTION), library: str(s.SUBSYSTEM_DESCRIPTION_LIBRARY), status: str(s.STATUS),
       active: num(s.CURRENT_ACTIVE_JOBS),
       max: s.MAXIMUM_ACTIVE_JOBS == null || num(s.MAXIMUM_ACTIVE_JOBS) <= 0 ? null : num(s.MAXIMUM_ACTIVE_JOBS),
     })),
-    jobQueues: r.jobQueues.map((q) => ({
+    jobQueues: (r.jobQueues || []).map((q) => ({
       name: str(q.JOB_QUEUE_NAME), library: str(q.JOB_QUEUE_LIBRARY), status: str(q.JOB_QUEUE_STATUS),
       subsystem: str(q.SUBSYSTEM_NAME), waiting: num(q.NUMBER_OF_JOBS),
     })),
