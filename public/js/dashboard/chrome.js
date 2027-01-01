@@ -1,7 +1,8 @@
 // The frame around every page: sidebar navigation with counts, the account box, the data-source pill.
 import { $, $$, clock, esc, icon, span } from '../util.js';
+import { patch } from './patch.js';
 import { tick } from '../app.js';
-import { ENV_NAMES, envOf, systemHealth } from './shared.js';
+import { ENV_NAMES, envOf, groupBlocked, systemHealth } from './shared.js';
 import { NAV, NAV_ICON, S, navKey, store } from './state.js';
 
 export function renderAccount() {
@@ -17,13 +18,15 @@ export function renderAccount() {
   });
 }
 
+const DEMO_ONLY = new Set(['history', 'ha', 'backup']);
+
 export function renderNav(d) {
   // One badge per thing to triage, never the same events twice: Alerts carries what is firing here; Systems
   // counts only the other partitions that need a look. Blocker counts live on the Overview, not in the rail.
   const here = S.provider?.activeSystem ?? d?.system.name;
   const others = S.fleet.filter((x) => x.id !== here && x.name !== here && systemHealth(x).state !== 'ok');
   const counts = d ? {
-    alerts: [d.alerts.firing.length, d.alerts.firing.some((a) => a.severity === 'critical') ? 'critical' : 'warning', 'firing'],
+    alerts: [groupBlocked(d.alerts.firing).length, d.alerts.firing.some((a) => a.severity === 'critical') ? 'critical' : 'warning', 'firing'],
     systems: [others.length, others.some((x) => systemHealth(x).state === 'critical') ? 'critical' : 'warning', 'other partitions need a look'],
   } : {};
   const nav = $('#nav');
@@ -52,6 +55,10 @@ export function renderNav(d) {
       // The icon rail shows every page whatever is folded, so nothing in it may be inert.
       const hide = closed && k !== cur && !document.documentElement.classList.contains('sb-collapsed');
       a.toggleAttribute('inert', hide);
+      // A live server does not collect these yet, so the menu says so before the page does.
+      const tag = $(':scope > .nav-tag', a), demoOnly = DEMO_ONLY.has(k) && d?.source === 'live';
+      if (demoOnly && !tag) a.append(Object.assign(document.createElement('span'), { className: 'nav-tag', textContent: 'Demo only' }));
+      else if (!demoOnly) tag?.remove();
       const [c, s2, what] = counts[k] || [0];
       setCount(a, c, s2, `${c} ${what}`, null);
     }
@@ -120,6 +127,14 @@ function sourceText(d) {
   return `The Lookout server reads everything every ${every} and sends it here as soon as it has it. While this page is open it also reads CPU, jobs and the system ASP about every ${span(lane.everyMs || lane.intervalMs)}${lane.slowed ? ' (slowed down to keep its load low)' : ''}. Alerts, history and Prometheus use the full readings.`;
 }
 
+// Tell a screen reader when updates stop or start again. A lost connection is announced by the banner.
+let lastState = '';
+function announce(state) {
+  if (state === lastState) return;
+  if (lastState) $('#live-status').textContent = state === 'paused' ? 'Updates paused' : state === 'down' ? '' : lastState === 'paused' ? 'Updates resumed' : 'Connected again';
+  lastState = state;
+}
+
 export function renderChrome(d) {
   renderNav(d);
   syncRefreshChoices(d);
@@ -130,14 +145,16 @@ export function renderChrome(d) {
         : ['demo', 'Demo', 'The Lookout for i server has no IBM i details yet. Add them to .env to see live data.'];
   const pill = $('#source-pill');
   pill.className = `source-pill ${dot}`;
-  pill.innerHTML = `<span class="dot ${dot}"></span>${esc(label)}`;
+  patch(pill, `<span class="dot ${dot}"></span>${esc(label)}`);
   pill.setAttribute('aria-label', `Data source: ${label}. Show details`);
   pill.title = text;
-  $('#source-pop').innerHTML = `<p class="pop-title"><span class="dot ${dot}"></span>${esc(label === 'Demo' ? 'Demo data' : label)}</p><p>${esc(text)}</p>`;
+  patch($('#source-pop'), `<p class="pop-title"><span class="dot ${dot}"></span>${esc(label === 'Demo' ? 'Demo data' : label)}</p><p>${esc(text)}</p>`);
   // d.timestamp is when the reading was taken, which on a live system is the IBM i read, not the screen refresh.
-  // Once a second would be too often for a screen reader to announce.
-  $('#updated').setAttribute('aria-live', S.streamUp && !S.paused ? 'off' : 'polite');
+  // The time changes on every refresh, so it is not announced; what is said aloud is a change of state.
+  $('#updated').setAttribute('aria-live', 'off');
+  announce(S.paused ? 'paused' : S.error || d.stale ? 'down' : 'up');
   $('#updated').textContent = S.paused ? `Paused at ${clock(d.timestamp)}` : d.source === 'live' ? `Read at ${clock(d.liveAt || d.timestamp)}` : `Updated ${clock(d.liveAt || d.timestamp)}`;
+  $('#demo-tag').hidden = dot !== 'demo';
   $('#crumb-sys').textContent = d.system.name;
   // Which environment this partition is in, on every page. Only shown when it is known: the demo fleet and
   // multi-system setups say it; a single live system with no environment configured shows none.
@@ -150,7 +167,7 @@ export function renderChrome(d) {
   live.classList.toggle('paused', S.paused);
   live.classList.toggle('down', !!(S.error || d.stale));
   live.title = $('#updated').textContent;
-  const firing = d.alerts.firing.length;
+  const firing = groupBlocked(d.alerts.firing).length;
   document.title = firing ? `(${firing}) ${d.system.name} – Lookout for i` : `${d.system.name} – Lookout for i`;
 }
 

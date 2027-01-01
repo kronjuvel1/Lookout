@@ -5,6 +5,7 @@
 import { $, esc, icon, n0, n1, pct, mb, gb, span, ago, cpuTime, THRESHOLDS, level, badge } from './util.js';
 import { RUNBOOKS } from './rules.js';
 import { JOB_TYPES } from './ibmi.js';
+import { patch } from './dashboard/patch.js';
 
 
 const fields = (rows) => `<dl class="insp-fields">${rows.filter(Boolean).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
@@ -141,14 +142,15 @@ export function createInspector(getData) {
   const draw = (d) => {
     const [kind, ...rest] = open.split(':');
     const out = d && KINDS[kind]?.(d, rest.join(':'));
-    if (!out) { body.innerHTML = '<p class="dim">This item is no longer in the latest reading.</p>'; return; }
+    if (!out) { patch(body, '<p class="dim">This item is no longer in the latest reading.</p>'); return; }
     $('#insp-kind').textContent = out.kind;
     $('#insp-title').textContent = out.title;
-    body.innerHTML = out.html;
+    patch(body, out.html);
   };
   const show = (key, from) => {
     open = key;
     if (from) opener = from;
+    body.replaceChildren(); // another item: start clean rather than morph one into the other
     draw(getData());
     const was = panel.hidden;
     panel.hidden = false;
@@ -156,16 +158,21 @@ export function createInspector(getData) {
     for (const el of document.querySelectorAll('[data-insp].on')) el.classList.remove('on');
     for (const el of document.querySelectorAll(`#content [data-insp="${CSS.escape(key)}"]`)) el.classList.add('on');
     if (was) { requestAnimationFrame(() => panel.classList.add('in')); $('#insp-close').focus({ preventScroll: true }); }
+    else if (!from) $('#insp-close').focus({ preventScroll: true }); // opened from a link inside the panel, which is gone now
     body.scrollTop = 0;
   };
   const close = () => {
     if (panel.hidden) return;
+    const key = open;
     open = null;
     panel.classList.remove('in');
     document.documentElement.classList.remove('insp-open');
     for (const el of document.querySelectorAll('[data-insp].on')) el.classList.remove('on');
     setTimeout(() => { if (!open) panel.hidden = true; }, 200);
-    if (opener?.isConnected) opener.focus({ preventScroll: true });
+    // Back to the row it was opened from, or to that item's row if the list was rebuilt meanwhile.
+    const row = opener?.isConnected ? opener : document.querySelector(`#content [data-insp="${CSS.escape(key)}"]`);
+    const back = row?.matches('tr') ? row.querySelector('.row-open') : row;
+    /** @type {HTMLElement | null} */ (back)?.focus({ preventScroll: true });
   };
   const trigger = (e) => {
     // The nearest control wins: a link or button inside a row keeps its own job.
@@ -194,9 +201,10 @@ export function createInspector(getData) {
   // Rows that open the inspector are reachable with Tab.
   new MutationObserver(() => {
     for (const el of document.querySelectorAll('#content [data-insp]:not(button):not([tabindex])')) {
+      // A table row is opened from the keyboard by the button in its first cell; a click works anywhere on it.
+      if (el.tagName === 'TR') continue;
       el.tabIndex = 0;
-      // Table rows keep their row role, so the table still reads as a table.
-      if (el.tagName !== 'TR') el.setAttribute('role', 'button');
+      el.setAttribute('role', 'button');
     }
     if (open) for (const el of document.querySelectorAll(`#content [data-insp="${CSS.escape(open)}"]`)) el.classList.add('on');
   }).observe(document.getElementById('content'), { childList: true, subtree: true });

@@ -9,32 +9,43 @@ import { applyTheme, themeMenu } from './theme.js';
 import { createInspector } from './inspector.js';
 import { createPalette } from './palette.js';
 import { labelStacks, renderAccount, renderChrome, renderNav } from './dashboard/chrome.js';
-import { makeIncidentStore, onIncidentAction } from './dashboard/incident-ui.js';
+import { makeIncidentStore, onIncidentAction, onIncidentSubmit } from './dashboard/incident-ui.js';
 import { buildFleet } from './dashboard/shared.js';
 import { NAV, RANGE_LABEL, S, TAB_GROUPS, remember, tabGroup } from './dashboard/state.js';
 import { VIEWS } from './dashboard/views/index.js';
 import { overlay, streaming, syncStream } from './dashboard/live.js';
 import { reportModules } from './dashboard/views/export.js';
 import { checkBuild } from './dashboard/update.js';
+import { patch } from './dashboard/patch.js';
+import { groupBlocked } from './dashboard/model.js';
 
 let INSPECTOR = null;
 
 // ---------- data providers ----------
+const NOT_RESPONDING = 'The Lookout for i server is not responding. Check that it is still running.';
+const isJson = (res) => (res.headers.get('content-type') || '').includes('application/json');
+// A page instead of data: usually a proxy's error or sign-in page.
+const notOurs = (res) => (res.ok ? 'Something other than the Lookout for i server answered. Reload the page to sign in again.' : `The Lookout for i server answered ${res.status}.`);
+
 async function makeProvider() {
   let res;
   try { res = await fetch('api/snapshot', { cache: 'no-store', headers: { accept: 'application/json' } }); } catch { res = null; }
-  const isJson = res && (res.headers.get('content-type') || '').includes('application/json');
-  // A 404 means no Lookout for i server here (static hosting), even if the host answers in JSON.
-  if (isJson && res.status !== 404) return liveProvider();
-  return demoProvider();
+  // Only a 404 means there is no Lookout for i server here (static hosting), so only that shows the demo.
+  // Anything else is a server in trouble, or a proxy in front of it: say so and try again, because
+  // simulated alerts must never stand in for a system someone is watching.
+  if (!res) throw new Error(NOT_RESPONDING);
+  if (res.status === 404) return demoProvider();
+  if (isJson(res)) return liveProvider();
+  throw new Error(notOurs(res));
 }
 
 function liveProvider() {
   const get = async (path) => {
     let res;
-    try { res = await fetch(path, { cache: 'no-store', headers: { accept: 'application/json' } }); } catch { throw new Error('The Lookout for i server is not responding. Check that it is still running.'); }
+    try { res = await fetch(path, { cache: 'no-store', headers: { accept: 'application/json' } }); } catch { throw new Error(NOT_RESPONDING); }
     const body = await res.json().catch(() => ({}));
     if (res.status === 401) { location.href = `/login?next=${encodeURIComponent(location.pathname + location.hash)}`; throw new Error('Signing you in again.'); }
+    if (res.ok && !isJson(res)) throw new Error(notOurs(res));
     if (!res.ok) throw new Error(typeof body.error === 'string' ? body.error : `The Lookout for i server answered ${res.status}.`);
     return body;
   };
@@ -179,8 +190,12 @@ export async function loadHistory(force = false) {
   if (!force && S.historyKey === key && Date.now() - S.historyAt < 30e3) return;
   try {
     S.history = await S.provider.history(key);
-    S.historyKey = key; S.historyAt = Date.now();
-  } catch (e) { S.error = e.message; }
+    S.historyKey = key; S.historyAt = Date.now(); S.historyError = null;
+  } catch (e) {
+    // The live readings are fine; only the charts are missing, so they say it (Trends, Collector health).
+    S.historyError = e.message;
+    if (S.historyKey !== key) { S.history = null; S.historyAt = 0; } // not another range's readings under this label
+  }
 }
 
 // "Lookout for i can't show operator messages and job queues: the IBM i refused ... (SQL0666)."
@@ -201,16 +216,23 @@ export function render() {
   banner.classList.toggle('info', !msg && (partial.length > 0 || Boolean(S.notice) || Boolean(S.updateReady)));
   // Two different retries: the server tries the IBM i again on its own interval; this screen tries the server again on its refresh.
   const retry = S.error ? `This screen tries again every ${span(pollMs())}.` : `Lookout for i tries again every ${span(d?.integrations?.intervalMs || S.interval)}.`;
-  if (msg) banner.innerHTML = `${glyph('critical')}<span>${esc(msg)} ${esc(retry)}</span>`;
-  else if (S.updateReady) banner.innerHTML = `${glyph('info')}<span>A new version of Lookout for i is installed. This page will switch to it when you finish typing. <button type="button" class="linklike" data-reload>Reload now</button></span>`;
-  else if (S.notice) banner.innerHTML = `${glyph('warning')}<span>${esc(S.notice)}</span>`;
-  else if (partial.length) banner.innerHTML = `${glyph('info')}<span>${esc(partialText(d.health.queryErrors, partial))} <a href="#health">Collector health</a> has the full messages.</span>`;
-  if (!d) return;
-  renderChrome(d);
+  if (msg) patch(banner, `${glyph('critical')}<span>${esc(msg)} ${esc(retry)}</span>`);
+  else if (S.updateReady) patch(banner, `${glyph('info')}<span>A new version of Lookout for i is installed. This page will switch to it when you finish typing. <button type="button" class="linklike" data-reload>Reload now</button></span>`);
+  else if (S.notice) patch(banner, `${glyph('warning')}<span>${esc(S.notice)}</span>`);
+  else if (partial.length) patch(banner, `${glyph('info')}<span>${esc(partialText(d.health.queryErrors, partial))} <a href="#health">Collector health</a> has the full messages.</span>`);
   const v = VIEWS[S.view];
   const tg = tabGroup(S.view);
-  $('#title').textContent = tg ? tg.title : v.title(d);
-  $('#toolbar-title').textContent = tg ? tg.title : v.title(d);
+  const title = tg ? tg.title : v.title(d);
+  if ($('#title').textContent !== title) $('#title').textContent = title;
+  $('#toolbar-title').textContent = title;
+  $('#waiting').hidden = Boolean(d);
+  if (!d) {
+    $('#live').classList.toggle('down', Boolean(S.error));
+    patch($('#waiting'), S.error ? '<b>No reading yet</b><span>This page fills in as soon as one arrives.</span>'
+      : '<span class="spinner" aria-hidden="true"></span><b>Waiting for the first reading</b>');
+    return;
+  }
+  renderChrome(d);
   $('#subtitle').textContent = v.subtitle(d);
   const tabs = $('#page-tabs');
   tabs.hidden = !tg;
@@ -232,6 +254,12 @@ export function render() {
   INSPECTOR?.refresh(d);
 }
 
+/** The row of an alert on the Alerts page, or of the one it is folded into. */
+function alertSummary(key) {
+  const host = groupBlocked(S.data.alerts.firing).find((a) => a.key === key || a._also?.some((x) => x.key === key));
+  return host && $(`#al-list details[data-key="${CSS.escape(host.key)}"] > summary`);
+}
+
 function route() {
   // A route can carry the filter an investigation starts from: #jobs?type=MSGW, #jobs?q=INVSYNC, #alerts?open=<key>.
   const [v, qs = ''] = location.hash.slice(1).split('?');
@@ -247,7 +275,11 @@ function route() {
   setDrawer(false);
   INSPECTOR?.close();
   renderNav(S.data);
-  if (S.data) { loadHistory().then(render); render(); }
+  if (!S.data) { render(); return; }
+  loadHistory().then(render); render();
+  // Keyboard focus follows the link: to the alert it opened, else to the new page's title.
+  const to = (S.view === 'alerts' && p.has('open') && alertSummary(p.get('open'))) || $('#title');
+  to.focus({ preventScroll: to.id === 'title' });
 }
 
 // ---------- sidebar ----------
@@ -321,6 +353,9 @@ function toggleSidebar() {
   reportModules();
 
   document.addEventListener('click', onIncidentAction);
+  document.addEventListener('submit', onIncidentSubmit);
+  // Its href would read as a page address; the link only moves focus past the menu.
+  $('.skip-link').addEventListener('click', (e) => { e.preventDefault(); $('#content').focus(); });
   $('#banner').addEventListener('click', (e) => { if (e.target.closest('[data-reload]')) location.reload(); });
   document.addEventListener('keydown', onIncidentAction);
   window.addEventListener('hashchange', route);

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### The dashboard holds still while you work
+- **Refreshes no longer interrupt.** Each refresh rebuilt the lists, so keyboard focus jumped to the top of the page, selected text was cleared, and closing the detail panel did not return to its row. Pages now change only what is different (`dashboard/patch.js`).
+- **The demo never stands in for your system.** If the first request failed (no answer, or a proxy's error page), the dashboard switched to the simulated PROD01 and stayed there. Now it says the server is not answering and tries again. Only a 404, as on static hosting, shows the demo, and phones label it.
+- **One problem, one row.** A job waiting on an inquiry set off up to three alerts. The severe-message alert now folds into the inquiry as the job already did, on Alerts as well as Overview, and the counts are of the rows listed. Incidents still logs every alert.
+- **Assign, Add note and Resolve open a form on the page**, with names already used in the log. What you typed stays if it could not be saved.
+- **A failed history request** is reported in Trends and Collector health, not as a lost connection.
+- **Before the first reading** the page says it is waiting, and no longer names a system it has not read.
+- **Keyboard and screen readers:** focus follows an opened alert or page, job and disk rows open with a button, "Skip to content" no longer leads to Overview, and the time is no longer read out on every refresh.
+- **Demo only:** on a live server the menu marks System history, HA / MIMIX and Backups, which it does not collect yet.
+
 ### Alert emails
 - **Alerts are emailed** through your company's mail server, set with `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, `ALERT_EMAIL_TO`, `SMTP_USER` and `SMTP_PASSWORD` in `.env`. `.env` stays out of git, so an update never overwrites the settings and the password never goes into the repository. Alertmanager sends the emails: `ops/alertmanager/start.sh` fills in its configuration from those settings each time it starts and checks the result. If the settings are invalid, Alertmanager starts without email and its log says why. With the settings empty, nothing changes. The Ansible role has matching variables. See [docs/email-alerts.md](docs/email-alerts.md).
 - **Emails a client can read:** the system, what is wrong, since when (in the server's time zone), what to do, and a link to Lookout for i. There is one email for each kind of problem on each system, an update at most every 5 minutes, reminders every 4 hours for critical alerts and every 12 hours for warnings, and a "Resolved" email when it clears. Each Prometheus rule carries its title and "what to do" steps from `rules.js` (`scripts/sync-alert-text.js`, checked by a test).

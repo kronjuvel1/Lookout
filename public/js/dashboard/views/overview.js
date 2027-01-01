@@ -1,5 +1,6 @@
 // Overview: the one page that says whether the IBM i is all right.
 import { $, THRESHOLDS, ago, aspForecast, esc, gb, glyph, icon, level, n0, n1, pct, span } from '../../util.js';
+import { patch } from '../patch.js';
 import { sparkline } from '../../charts.js';
 import { ENV_NAMES, alertRow, empty, envOf, failedPart, groupBlocked, jobId, levelColor, meter } from '../shared.js';
 import { PART_LABELS } from '../../ibmi.js';
@@ -39,7 +40,7 @@ export const views = {
     },
     update(d) {
       const st = d.status, sys = d.system, F = S.ovFilter;
-      const firing = d.alerts.firing;
+      const firing = d.alerts.firing, problems = groupBlocked(firing);
       const cpuL = level(st.cpuPct, THRESHOLDS.cpu), aspL = level(st.aspUsedPct, THRESHOLDS.asp);
 
       // ---- Resource health: CPU with its own 10-minute trace, ASP with its threshold, active jobs explained.
@@ -59,7 +60,7 @@ export const views = {
         aspTrend = `<span class="asp-trend" role="img" aria-label="System ASP over the last 24 hours${note ? `. ${note}, from the last 24 hours` : ''}">${sparkline(aspPts, aspL === 'ok' ? 'var(--chart-1)' : levelColor(aspL), { min: lo, max: hi })}</span><span class="kpi-cap trend-note">24 h trend${note ? ` · ${esc(note)}` : ''}</span>`;
       }
       const bar = (v, tick, lvl) => `<span class="kpi-bar ${lvl}"><i style="width:${Math.max(0, Math.min(100, v)).toFixed(1)}%"></i><span class="kpi-tick" style="left:${tick}%"></span></span>`;
-      $('#ov-health').innerHTML = `
+      patch($('#ov-health'), `
         <a class="kpi cpu ${cpuL}" href="#trends">
           <span class="kpi-label">CPU${cpuL !== 'ok' ? glyph(cpuL, 14) : ''}${hist.length > 1 ? `<span class="kpi-aside">last ${esc(span(hist.at(-1).t - hist[0].t))}</span>` : ''}</span>
           <span class="kpi-row"><b class="kpi-val">${esc(n1(st.cpuPct))}${st.cpuPct == null ? '' : '<small>%</small>'}</b><span class="kpi-cap">${st.cpuPct == null && !vs.length ? 'measuring the first interval' : `avg ${esc(pct(vs.length ? avg : null))} · peak ${esc(pct(vs.length ? peak : null))}`}</span></span>
@@ -80,7 +81,7 @@ export const views = {
           <span class="jobs-mix" aria-hidden="true"><i class="b" style="flex:${st.batchRunning ?? 0}"></i><i class="n" style="flex:${st.interactiveJobs ?? 0}"></i><i class="o" style="flex:${other}"></i></span>
           <span class="kpi-cap"><i class="sw b"></i><b>${esc(n0(st.batchRunning))}</b> batch · <i class="sw n"></i><b>${esc(n0(st.interactiveJobs))}</b> interactive</span>
           <span class="kpi-cap"><i class="sw o"></i><b>${esc(n0(other))}</b> system and server</span>
-        </a>`;
+        </a>`);
 
       // ---- Blockers: things only a person can clear. Each filters the feed below.
       const msgwJobs = d.jobs.filter((j) => j.status === 'MSGW');
@@ -94,23 +95,23 @@ export const views = {
         { cat: 'queues', n: unread('jobQueues') ? null : held.length, label: 'Held job queues', lvl: 'warning', ctx: unread('jobQueues') || (held.length ? `${held[0].name}, ${n0(held[0].waiting)} waiting` : 'All released') },
       ];
       // Shown as filters on the Needs attention list: the same items, counted, one tap to see only them.
-      $('#ov-blockers').innerHTML = `<span class="bc-label">Blocked on a person</span>` + blockers.map((b) => `<button type="button" class="bchip ${b.n ? b.lvl : b.n == null ? 'nodata' : 'ok'}" data-ov-cat="${b.cat}" aria-pressed="${F.cat === b.cat}" title="${esc(b.ctx)}" ${b.n ? '' : 'disabled'}><b>${esc(n0(b.n))}</b>${esc(b.label)}</button>`).join('');
+      patch($('#ov-blockers'), `<span class="bc-label">Blocked on a person</span>` + blockers.map((b) => `<button type="button" class="bchip ${b.n ? b.lvl : b.n == null ? 'nodata' : 'ok'}" data-ov-cat="${b.cat}" aria-pressed="${F.cat === b.cat}" title="${esc(b.ctx)}" ${b.n ? '' : 'disabled'}><b>${esc(n0(b.n))}</b>${esc(b.label)}</button>`).join(''));
 
       // ---- Feed: severity tabs and the blocker filter.
       const CAT = { replies: ['IBMiInquiryWaiting'], msgw: ['IBMiJobInMSGW'], queues: ['IBMiJobQueueHeld'] };
-      const nCrit = firing.filter((a) => a.severity === 'critical').length;
+      // Counts are of problems, as listed: an inquiry and the alerts it sets off are one.
+      const nCrit = problems.filter((a) => a.severity === 'critical').length;
       $('#ov-sev').hidden = !firing.length; // nothing to filter when all is clear
-      $('#ov-sev').innerHTML = [['all', `All ${firing.length}`], ['critical', `Critical ${nCrit}`], ['warning', `Warnings ${firing.length - nCrit}`]]
-        .map(([k, l]) => `<button type="button" data-ov-sev="${k}" aria-pressed="${F.sev === k}">${esc(l)}</button>`).join('');
-      const shown = firing.filter((a) => (F.sev === 'all' || a.severity === F.sev) && (!F.cat || CAT[F.cat].includes(a.name)));
+      patch($('#ov-sev'), [['all', `All ${problems.length}`], ['critical', `Critical ${nCrit}`], ['warning', `Warnings ${problems.length - nCrit}`]]
+        .map(([k, l]) => `<button type="button" data-ov-sev="${k}" aria-pressed="${F.sev === k}">${esc(l)}</button>`).join(''));
+      // A blocker filter shows its own alerts, folded or not; otherwise one row per problem.
+      const grouped = (F.cat ? firing.filter((a) => CAT[F.cat].includes(a.name)) : problems).filter((a) => F.sev === 'all' || a.severity === F.sev);
       const catLabel = blockers.find((b) => b.cat === F.cat)?.label;
-      $('#ov-filter').innerHTML = F.cat ? `<p class="filter-chip">Showing ${esc(catLabel)} <button type="button" class="linklike" data-ov-clear>Show all</button></p>` : '';
-      // A job in MSGW and the inquiry it waits on are one problem: fold the job into the inquiry's row.
-      const grouped = groupBlocked(shown);
-      $('#ov-alerts').innerHTML = grouped.length
+      patch($('#ov-filter'), F.cat ? `<p class="filter-chip">Showing ${esc(catLabel)} <button type="button" class="linklike" data-ov-clear>Show all</button></p>` : '');
+      patch($('#ov-alerts'), grouped.length
         ? `<ul class="list attention">${grouped.slice(0, 6).map((a) => alertRow(a, true)).join('')}</ul>${grouped.length > 6 ? `<p class="note"><a href="#alerts">${grouped.length - 6} more on the Alerts page</a></p>` : ''}`
-        : firing.length ? `<p class="note feed-empty">Nothing in this filter. <button type="button" class="linklike" data-ov-clear>Show all ${firing.length}</button></p>`
-          : empty('ok', 'All clear', `No alerts are firing on ${sys.name}.`);
+        : firing.length ? `<p class="note feed-empty">Nothing in this filter. <button type="button" class="linklike" data-ov-clear>Show all ${problems.length}</button></p>`
+          : empty('ok', 'All clear', `No alerts are firing on ${sys.name}.`));
 
       // ---- Subsystems and queues an operator watches, plus anything not in its normal state.
       // The subsystems this system needs (QBATCH and QINTER only when QCTL is the controller), the
@@ -123,10 +124,10 @@ export const views = {
         || (x.status !== 'ACTIVE' && !['QSYS', 'QGPL'].includes(x.library)))
         .sort((a, b) => Number(a.status === 'ACTIVE') - Number(b.status === 'ACTIVE'));
       const jq = d.jobQueues.filter((q) => q.status === 'HELD' || q.waiting > 0);
-      $('#ov-work').innerHTML = [
+      patch($('#ov-work'), [
         ...jq.map((q) => ({ name: q.name, lib: q.library, kind: 'Job queue', ok: q.status !== 'HELD', st: q.status === 'HELD' ? 'Held' : 'Released', detail: `${n0(q.waiting)} waiting` })),
         ...sbs.map((x) => ({ name: x.name, lib: x.library, kind: 'Subsystem', ok: x.status === 'ACTIVE', st: x.status === 'ACTIVE' ? 'Active' : 'Inactive', detail: `${n0(x.active)} ${x.active === 1 ? 'job' : 'jobs'}` })),
-      ].slice(0, 5).map((r) => `<li><a href="#work"><span class="mono">${esc(r.name)}</span><span class="wm-kind">${esc(r.kind)} · ${esc(r.lib)}</span><span class="wm-detail">${esc(r.detail)}</span>${r.ok ? `<span class="wm-st">${esc(r.st)}</span>` : `<span class="tag off">${esc(r.st)}</span>`}</a></li>`).join('');
+      ].slice(0, 5).map((r) => `<li data-row="${esc(r.kind)} ${esc(r.lib)}/${esc(r.name)}"><a href="#work"><span class="mono">${esc(r.name)}</span><span class="wm-kind">${esc(r.kind)} · ${esc(r.lib)}</span><span class="wm-detail">${esc(r.detail)}</span>${r.ok ? `<span class="wm-st">${esc(r.st)}</span>` : `<span class="tag off">${esc(r.st)}</span>`}</a></li>`).join(''));
 
       // ---- Top CPU, rolled up: many copies of one server job read as one line with a count.
       const groups = new Map();
@@ -136,16 +137,16 @@ export const views = {
       }
       const top = [...groups.values()].sort((a, b) => b.cpu - a.cpu).slice(0, 5);
       const max = Math.max(1, top[0]?.cpu || 0);
-      $('#ov-top').innerHTML = top.map((g) => {
+      patch($('#ov-top'), top.map((g) => {
         const j = g.jobs[0], many = g.jobs.length > 1;
         const users = [...new Set(g.jobs.map((x) => x.user))];
         const meta = many ? `${j.subsystem || 'no subsystem'} · ${g.jobs.length} jobs · ${users.length === 1 ? users[0] : `${users.length} users`}`
           : `${j.subsystem || 'no subsystem'} · ${j.user}${j.number ? ` · ${j.number}` : ''}`;
         const insp = many ? '' : ` data-insp="job:${esc(jobId(j))}"`;
-        return `<li><a href="#jobs?q=${encodeURIComponent(g.name)}"${insp} title="${many ? `Show the ${g.jobs.length} ${esc(g.name)} jobs` : 'Open this job'}"><span class="rank">${top.indexOf(g) + 1}</span>
+        return `<li data-row="${esc(g.name)}"><a href="#jobs?q=${encodeURIComponent(g.name)}"${insp} title="${many ? `Show the ${g.jobs.length} ${esc(g.name)} jobs` : 'Open this job'}"><span class="rank">${top.indexOf(g) + 1}</span>
           <span class="who"><b class="mono">${esc(g.name)}${many ? ` <span class="times">×${g.jobs.length}</span>` : ''}${!many && (j.status === 'MSGW' || j.status === 'LCKW') ? ` <span class="tag ${j.status === 'MSGW' ? 'crit' : 'warn'} st">${esc(j.status)}</span>` : ''}</b><span>${esc(meta)}</span></span>
           <span class="bar-cell">${meter((g.cpu / max) * 100)}<span class="num">${esc(pct(g.unread === g.jobs.length ? null : g.cpu))}</span></span></a></li>`;
-      }).join('');
+      }).join(''));
 
     },
   },

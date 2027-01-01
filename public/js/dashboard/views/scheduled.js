@@ -1,5 +1,6 @@
 // Reports › Scheduled: report definitions kept by the server (or this browser on the static demo).
 import { $, ago, esc, icon } from '../../util.js';
+import { patch } from '../patch.js';
 import { empty } from '../shared.js';
 import { S } from '../state.js';
 
@@ -56,12 +57,12 @@ function renderSchedules() {
     ? (S.schedReportDir ? 'The server writes each report to its output directory as it comes due.' : 'The server stamps each run; set an output directory to write the files.')
     : 'Stored in this browser for the demo. A deployed server persists these and generates them on cadence.';
   const rows = (S.schedules || []);
-  list.innerHTML = rows.length ? `<ul class="sch">${rows.map((s) => `
+  patch(list, rows.length ? `<ul class="sch">${rows.map((s) => `
     <li class="${s.enabled ? '' : 'off'}">
       <div class="sch-main"><b>${esc(s.name)}</b><span class="sch-tags"><span class="tag">${esc(s.type)}</span><span class="tag">${esc(s.env === 'all' ? 'all systems' : s.env)}</span><span class="tag">${esc(s.format.toUpperCase())}</span>${s.enabled ? '' : '<span class="tag off">paused</span>'}</span>
         <span class="sch-last muted">${s.lastRunAt ? `last run ${ago(s.lastRunAt)} · ${esc(s.lastRunStatus || '')}` : 'not run yet'}${s.recipients?.length ? ` · to ${esc(s.recipients.join(', '))}` : ''}</span></div>
       <div class="sch-actions">${canSchedule() ? `<button class="btn sm" data-run="${esc(s.id)}">${icon('play', 14)}Run now</button><button class="btn sm" data-toggle="${esc(s.id)}">${s.enabled ? 'Pause' : 'Resume'}</button><button class="btn sm danger" data-del="${esc(s.id)}">${icon('critical', 14)}Delete</button>` : ''}</div>
-    </li>`).join('')}</ul>` : empty('info', 'No scheduled reports yet', 'Fill in New schedule to send a report daily, weekly or monthly.');
+    </li>`).join('')}</ul>` : empty('info', 'No scheduled reports yet', 'Fill in New schedule to send a report daily, weekly or monthly.'));
 
   const form = $('#sch-new');
   if (form) {

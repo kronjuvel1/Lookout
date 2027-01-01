@@ -1,5 +1,6 @@
 // Collector health: how Lookout for i itself is doing.
 import { $, $$, ago, badge, dayTime, esc, glyph, hm, icon, ms, n0, pct2, span } from '../../util.js';
+import { patch } from '../patch.js';
 import { lineChart } from '../../charts.js';
 import { loadHistory, render } from '../../app.js';
 import { empty, meter, segmented } from '../shared.js';
@@ -12,7 +13,7 @@ export const views = {
     mount(el) {
       el.innerHTML = `<div class="grid">
         <section class="card s6" id="hl-avail"></section><section class="card s6" id="hl-speed"></section>
-        <section class="card s12"><div class="card-head"><h2>Collection time</h2>${segmented('hl-range', Object.entries(RANGE_LABEL), RANGE_LABEL[S.range] ? S.range : '24h', 'Time range')}</div><div class="chart short" id="hl-chart"></div>
+        <section class="card s12"><div class="card-head"><h2>Collection time</h2>${segmented('hl-range', Object.entries(RANGE_LABEL), RANGE_LABEL[S.range] ? S.range : '24h', 'Time range')}</div><p class="card-note" id="hl-chart-note" hidden></p><div class="chart short" id="hl-chart"></div>
           <div class="legend"><span><i style="background:var(--blue)"></i>Slowest collection in each interval</span><span><i style="background:var(--red)"></i>Failed collection</span></div></section>
         <section class="card s4"><div class="card-head"><h2>Query time</h2><p>Last collection</p></div><div id="hl-q"></div></section>
         <section class="card s4"><div class="card-head"><h2>Service</h2></div><ul class="list kv" id="hl-svc"></ul></section>
@@ -43,27 +44,29 @@ export const views = {
           <p class="note" style="margin:10px 0 6px">Objective ${esc(pct2(target).replace('.00', ''))}. ${esc(`${Math.round(budget * 100)}% of the error budget is left.`)}</p>
           ${meter(budget * 100, st === 'ok' ? 'ok-green' : st, true)}`;
       };
-      $('#hl-avail').innerHTML = sloCard('Availability', h.availability, slo.availabilityTarget, h.availabilityBudget, `of ${n0(h.collections)} collections succeeded`);
-      $('#hl-speed').innerHTML = sloCard('Speed', h.latency, slo.latencyTarget, h.latencyBudget, `finished within ${ms(slo.latencyMs)}`);
-      const c = S.history?.collector;
+      patch($('#hl-avail'), sloCard('Availability', h.availability, slo.availabilityTarget, h.availabilityBudget, `of ${n0(h.collections)} collections succeeded`));
+      patch($('#hl-speed'), sloCard('Speed', h.latency, slo.latencyTarget, h.latencyBudget, `finished within ${ms(slo.latencyMs)}`));
+      const c = S.history?.collector, note = $('#hl-chart-note');
+      note.hidden = !S.historyError;
+      if (S.historyError) note.textContent = `The history could not be loaded: ${S.historyError.replace(/\.$/, '')}. Lookout for i tries again on the next update.`;
       if (c?.length) {
         S.charts.coll.update({ from: Date.now() - S.history.range, to: Date.now(), series: [{ name: 'Slowest', color: 'var(--blue)', values: c.filter((x) => x.worstMs > 0).map((x) => ({ t: x.t, v: x.worstMs })) }], marks: c.filter((x) => x.fails).map((x) => ({ t: x.t, color: 'var(--red)' })) });
       }
       const q = Object.entries(h.queryMs || {}).sort((a, b) => b[1] - a[1]);
       const qmax = Math.max(1, ...q.map(([, v]) => v));
       const qe = h.queryErrors || {}, qf = h.queryFallbacks || {};
-      $('#hl-q').innerHTML = q.length ? `<ul class="list">${q.map(([k, v]) => (qe[k] || qf[k]
+      patch($('#hl-q'), q.length ? `<ul class="list">${q.map(([k, v]) => (qe[k] || qf[k]
         ? `<li>${glyph(qe[k] ? 'warning' : 'info')}<div class="grow"><p class="title mono">${esc(k)}</p><p class="sub">${esc(qe[k] || qf[k])}</p></div><span class="end">${esc(ms(v))}</span></li>`
-        : `<li><span class="mono" style="width:92px">${esc(k)}</span><div class="grow">${meter((v / qmax) * 100)}</div><span class="end">${esc(ms(v))}</span></li>`)).join('')}</ul>` : empty('info', 'No timings yet', 'Timings appear after the first collection.');
+        : `<li><span class="mono" style="width:92px">${esc(k)}</span><div class="grow">${meter((v / qmax) * 100)}</div><span class="end">${esc(ms(v))}</span></li>`)).join('')}</ul>` : empty('info', 'No timings yet', 'Timings appear after the first collection.'));
       const it = d.integrations || {};
       liveCard(S.lane || it.live);
-      $('#hl-svc').innerHTML = [
+      patch($('#hl-svc'), [
         ['Version', h.version], ['Mode', d.source === 'live' ? 'Live IBM i' : 'Demo data'],
         ['Started', dayTime(h.startedAt)], ['Uptime', span(Date.now() - h.startedAt)],
         ['Collects every', span(it.intervalMs || S.interval || 5000)],
         ['Last collection', h.lastSuccess ? ago(h.lastSuccess) : 'Not yet'],
         ['Last error', h.lastError ? `${ago(h.lastError.t)}: ${h.lastError.message}` : 'None'],
-      ].map(([k, v]) => `<li><span>${esc(k)}</span><span>${esc(v)}</span></li>`).join('');
+      ].map(([k, v]) => `<li><span>${esc(k)}</span><span>${esc(v)}</span></li>`).join(''));
       const demo = it.simulated;
       const scrape = it.prometheus?.lastScrape;
       const am = it.alertmanager || {};
@@ -73,11 +76,11 @@ export const views = {
         ...(it.notify ? [emailRow(it.notify.email)] : []),
         ['Grafana', it.grafana?.url ? 'Dashboards for 30 days of history.' : 'Set GRAFANA_URL to link the Lookout for i dashboard.', it.grafana?.url ? 'ok' : 'pending', it.grafana?.url ? 'Linked' : 'Off'],
       ];
-      $('#hl-int').innerHTML = rows.map(([n, text, st, word]) => `<li><div class="grow"><p class="title">${n === 'Grafana' && it.grafana?.url ? `<a href="${esc(it.grafana.url)}" target="_blank" rel="noopener">${n} ${icon('external', 14)}</a>` : n}</p><p class="sub">${esc(text)}</p></div>${badge(st, word)}</li>`).join('');
+      patch($('#hl-int'), rows.map(([n, text, st, word]) => `<li><div class="grow"><p class="title">${n === 'Grafana' && it.grafana?.url ? `<a href="${esc(it.grafana.url)}" target="_blank" rel="noopener">${n} ${icon('external', 14)}</a>` : n}</p><p class="sub">${esc(text)}</p></div>${badge(st, word)}</li>`).join(''));
       const eps = [['/metrics', 'Prometheus metrics: IBM i and Lookout for i itself'], ['/healthz', 'Liveness: the process is up'], ['/readyz', 'Readiness: the last collection is recent'], ['/api/snapshot', 'Everything on this dashboard, as JSON'], ['/api/live', 'Live stream for open dashboards (server-sent events)'], ['/api/history?range=24h', 'Bucketed history for charts']];
-      $('#hl-ep').innerHTML = demo
+      patch($('#hl-ep'), demo
         ? `<li><div class="grow"><p class="title">Not available in the demo</p><p class="sub">These endpoints are served by the Lookout for i server. Run it with npm start or Docker Compose.</p></div></li>`
-        : eps.map(([p, t]) => `<li><div class="grow"><p class="title mono">${esc(p)}</p><p class="sub">${esc(t)}</p></div><button class="copy" type="button" data-copy="${esc(p.slice(1))}">${icon('copy', 14)}<span>Copy</span></button></li>`).join('');
+        : eps.map(([p, t]) => `<li><div class="grow"><p class="title mono">${esc(p)}</p><p class="sub">${esc(t)}</p></div><button class="copy" type="button" data-copy="${esc(p.slice(1))}">${icon('copy', 14)}<span>Copy</span></button></li>`).join(''));
     },
   },
 };
@@ -97,7 +100,7 @@ function liveCard(lane) {
     ...(lane.lastError ? [['Last error', `${ago(lane.lastError.t)}: ${lane.lastError.message}`]]
       : lane.lastFailure ? [['Last failed reading', `${ago(lane.lastFailure.t)}: ${lane.lastFailure.message}. Readings worked again after it.`]] : []),
   ];
-  $('#hl-live').innerHTML = rows.map(([k, v]) => `<li><span>${esc(k)}</span><span>${esc(v)}</span></li>`).join('');
+  patch($('#hl-live'), rows.map(([k, v]) => `<li><span>${esc(k)}</span><span>${esc(v)}</span></li>`).join(''));
 }
 
 // Alert emails (server/notify.js): set up, and loaded by Alertmanager? The Alerts page has the details and the test button.

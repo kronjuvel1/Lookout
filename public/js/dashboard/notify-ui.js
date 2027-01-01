@@ -1,6 +1,7 @@
 // Alert emails on the Alerts page: whether anyone is emailed, and the "Send test email" button.
 // The server side is server/notify.js; the setup steps are in docs/email-alerts.md.
 import { $, ago, badge, esc, icon } from '../util.js';
+import { patch } from './patch.js';
 import { S } from './state.js';
 
 const DOCS = 'https://github.com/kronjuvel1/lookout/blob/main/docs/email-alerts.md';
@@ -36,11 +37,11 @@ export function renderNotifyCard(el, n) {
       : '';
   const hb = n.heartbeat;
   const hbText = hb.configured ? (hb.loaded === false ? `Outside check: set in .env but not loaded yet (${restart}).` : 'Outside check: on. A heartbeat goes out every minute, so you hear about it if this server stops.') : 'Outside check: off. If this server itself stops, nobody is told.';
-  el.innerHTML = `<div class="card-head"><h2>${icon('mail', 18)}Email notifications</h2>${badge(st, word)}</div>
+  patch(el, `<div class="card-head"><h2>${icon('mail', 18)}Email notifications</h2>${badge(st, word)}</div>
     <div class="notify-body">
       <div class="grow"><p class="title">${esc(title)}</p><p class="sub">${esc(text)}</p><p class="sub">${esc(hbText)} <a href="${DOCS}" target="_blank" rel="noopener">How to set up email and the outside check${icon('external', 12)}</a></p></div>
       ${canTest() ? `<button type="button" class="btn sm" id="notify-test" ${local.busy || e.state !== 'on' ? 'disabled' : ''}>${icon('mail', 14)}Send test email</button>` : ''}
-    </div>${testLine}`;
+    </div>${testLine}`);
 }
 
 /** Wire the button once, on the Alerts page's element. @param {HTMLElement} root @param {() => void} rerender */
