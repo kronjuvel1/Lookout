@@ -1030,3 +1030,34 @@ tr.au-fail td { background: color-mix(in srgb, var(--orange) 6%, transparent); }
 .notify-steps li.ok span:first-child::before { content: "\2713  "; color: var(--green); }
 .notify-steps li.critical span:first-child::before { content: "\2715  "; color: var(--red); }
 @media (max-width: 760px) { .notify-body { flex-direction: column; gap: 10px; } }
+
+/* ---- Before the first reading ------------------------------------------------------------------ */
+.waiting { padding-block: 96px; }
+/* A reading usually arrives at once, so the wait is only mentioned when there is one. */
+@media (prefers-reduced-motion: no-preference) { .waiting { animation: waiting .2s .4s both; } @keyframes waiting { from { opacity: 0; } } }
+.source-pill:empty, .crumbs:has(#crumb-sys:empty) :is(#crumb-ctx, .sep) { display: none; }
+#title:focus { outline: none; } /* focused by script after a page change, never with Tab */
+
+/* ---- Rows that open the detail panel: the first cell holds the button, the whole row takes a click */
+.row-open { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+
+/* ---- Assign, Add note and Resolve (dashboard/incident-ui.js) ------------------------------------ */
+.inc-form { display: grid; gap: 6px; max-width: 480px; margin-top: 12px; }
+.inc-form label { font-size: 13px; font-weight: 500; }
+.inc-form .input { height: 36px; border: 0; border-radius: var(--r-ctl); box-shadow: inset 0 0 0 1px var(--sep-strong); font-size: 14px; }
+.inc-form textarea.input { height: auto; min-height: 76px; padding: 8px 12px; line-height: 1.5; resize: vertical; }
+.inc-form .input:focus { box-shadow: inset 0 0 0 1px var(--ring), 0 0 0 3px color-mix(in srgb, var(--ring) 18%, transparent); }
+.inc-form .hint { margin: 0; font-size: 12px; color: var(--label-2); }
+.inc-form-end { display: flex; gap: 8px; margin-top: 4px; }
+
+/* ---- Where the data is made up, or not there yet ------------------------------------------------- */
+.demo-tag { display: none; }
+.nav-tag { margin-left: auto; flex: none; font-size: 11px; color: var(--label-2); }
+.sb-collapsed .nav-tag { display: none; }
+@media (max-width: 860px) { .sb-collapsed .nav-tag { display: inline; } }
+/* On phones the header has no room for the Demo badge, so the page title carries it. */
+@media (max-width: 760px) { .demo-tag:not([hidden]) { display: inline-flex; margin: 6px 0 0; } }
+/* Nor for the page name, which would be cut to a letter or two; the title below says it. */
+@media (max-width: 480px) { .toolbar .crumbs #toolbar-title { display: none; } }
+/* At 320 px (or 400% zoom) the line under an alert wraps instead of pushing the page sideways. */
+@media (max-width: 360px) { .attention .end { flex-wrap: wrap; } }

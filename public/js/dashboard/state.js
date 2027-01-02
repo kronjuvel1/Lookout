@@ -9,9 +9,9 @@ export const S = {
   view: 'overview', mounted: null, data: null, provider: null, error: null, updateReady: false,
   // interval: how often this screen updates, in ms; 0 is "Live" (the server pushes readings, dashboard/live.js).
   paused: false, interval: recall('refresh', 0), timer: null, streamUp: false, lane: null,
-  range: recall('range', '6h'), hoverSync: recall('hover-sync', 'one'), history: null, historyKey: '', historyAt: 0,
+  range: recall('range', '6h'), hoverSync: recall('hover-sync', 'one'), history: null, historyKey: '', historyAt: 0, historyError: null,
   alertTab: 'firing', openAlerts: new Set(),
-  incStore: null, incidents: [], incById: new Map(), openIncidents: new Set(), incFilter: { status: 'all', sev: 'all', q: '', when: 'all', sort: 'recent' },
+  incStore: null, incidents: [], incById: new Map(), openIncidents: new Set(), incForm: null, incFilter: { status: 'all', sev: 'all', q: '', when: 'all', sort: 'recent' },
   fleet: [], envFilter: 'all',
   sort: recall('sort', { key: 'cpuPct', dir: -1 }), q: '', jobSbs: '', type: recall('type', 'all'),
   charts: {}, ringsShown: false,

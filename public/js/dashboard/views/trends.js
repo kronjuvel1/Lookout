@@ -1,5 +1,6 @@
 // Trends and Capacity planning.
 import { $, $$, THRESHOLDS, aspForecast, esc, gb, glyph, hm, level, n0, pct, span } from '../../util.js';
+import { patch } from '../patch.js';
 import { ALERT_LIMITS, ASP_FORECAST_LINES } from '../../thresholds.js';
 import { lineChart, setHoverSync } from '../../charts.js';
 import { loadHistory, render } from '../../app.js';
@@ -26,7 +27,7 @@ function gapNote(gaps) {
     ? `No readings from ${at(g)} (${span(g.to - g.from)}): the Lookout for i server was not running, so nothing was collected.`
     : `No readings from ${at(g)} (${span(g.to - g.from)}): the server was running but could not read the IBM i (${n0(g.failed)} failed reads). Check that it can reach the IBM i on its own network. Collector health shows the error.`);
   const shown = gaps.slice(-3).reverse();
-  el.innerHTML = `${glyph('warning', 16)}<div>${shown.map((g) => `<p>${esc(line(g))}</p>`).join('')}${gaps.length > shown.length ? `<p class="muted">${gaps.length - shown.length} earlier gap${gaps.length - shown.length === 1 ? '' : 's'} in this range.</p>` : ''}</div>`;
+  patch(el, `${glyph('warning', 16)}<div>${shown.map((g) => `<p>${esc(line(g))}</p>`).join('')}${gaps.length > shown.length ? `<p class="muted">${gaps.length - shown.length} earlier gap${gaps.length - shown.length === 1 ? '' : 's'} in this range.</p>` : ''}</div>`);
 }
 
 export const views = {
@@ -83,8 +84,8 @@ export const views = {
       const sevColor = (sv) => (sv === 'critical' ? 'var(--red)' : sv === 'warning' ? 'var(--orange)' : 'var(--label-3)');
       S.charts.cpu.update({ from, to, marks: evs.map((i) => ({ t: i.startedFiring || i.firstSeen, color: sevColor(i.severity) })), series: [{ name: 'Average', color: 'var(--chart-1)', values: pick('cpu'), fill: true }, { name: 'Peak', color: 'var(--chart-1)', values: pick('cpuMax'), faint: true, width: 1.5 }] });
       $('#tr-ev-n').textContent = evs.length ? `${evs.length} in the last ${TREND_RANGE_LABEL[S.range]}` : '';
-      $('#tr-ev').innerHTML = evs.length ? evs.map((i) => `<li><time>${esc(when(i.startedFiring || i.firstSeen))}</time>${glyph(i.status === 'resolved' ? 'resolved' : SEV_GLYPH[i.severity] || 'warning', 16)}<div class="grow"><p class="title">${esc(i.title)}${resourceOf(i.labels) ? `<span class="res mono">${esc(resourceOf(i.labels))}</span>` : ''}</p><p class="sub">${esc(i.summary)}</p></div><span class="ev-state">${i.status === 'resolved' ? `Resolved after ${esc(span((i.resolution?.at || i.endsAt) - (i.startedFiring || i.firstSeen)))}` : i.status === 'acknowledged' ? 'Acknowledged' : 'Still firing'}</span></li>`).join('')
-        : `<li class="ev-empty">${empty('ok', 'No alerts started in this range', 'Choose a longer range to look further back.')}</li>`;
+      patch($('#tr-ev'), evs.length ? evs.map((i) => `<li><time>${esc(when(i.startedFiring || i.firstSeen))}</time>${glyph(i.status === 'resolved' ? 'resolved' : SEV_GLYPH[i.severity] || 'warning', 16)}<div class="grow"><p class="title">${esc(i.title)}${resourceOf(i.labels) ? `<span class="res mono">${esc(resourceOf(i.labels))}</span>` : ''}</p><p class="sub">${esc(i.summary)}</p></div><span class="ev-state">${i.status === 'resolved' ? `Resolved after ${esc(span((i.resolution?.at || i.endsAt) - (i.startedFiring || i.firstSeen)))}` : i.status === 'acknowledged' ? 'Acknowledged' : 'Still firing'}</span></li>`).join('')
+        : `<li class="ev-empty">${empty('ok', 'No alerts started in this range', 'Choose a longer range to look further back.')}</li>`);
       gapNote(h.gaps || []);
       const withCpu = P.filter((p) => p.cpuMax != null);
       const peak = withCpu.reduce((a, p) => (p.cpuMax > a.cpuMax ? p : a), withCpu[0]);
@@ -140,7 +141,8 @@ function sourceNote(h) {
   const el = $('#tr-source');
   if (!el) return;
   let text = '';
-  if (h?.unavailable) text = h.unavailable;
+  if (S.historyError) text = `The history could not be loaded: ${S.historyError.replace(/\.$/, '')}. ${h ? 'These are the last readings that were. ' : ''}Lookout for i tries again on the next update.`;
+  else if (h?.unavailable) text = h.unavailable;
   else if (h && LONG(S.range)) {
     const step = span(h.step);
     text = h.source === 'demo' ? `Simulated, as Prometheus would return it. Each point is the average over ${step}; Peak is the highest reading in it.`
@@ -176,7 +178,7 @@ function renderCapacity(d) {
     $('#cap-caveat').textContent = f && f.slope > 0.005
       ? `Growing about ${f.slope.toFixed(2)} points a day over the last ${span(f.spanMs)} (fit confidence ${Math.round(f.r2 * 100)}%). A straight-line estimate from recent history, not a guarantee \u2014 real storage growth is lumpy.`
       : `The system ASP is holding steady over the last ${span(h.range)}. No threshold is approaching at this rate.`;
-    $('#cap-thresholds').innerHTML = `<ul class="cap-list">${CAP.map((th) => {
+    patch($('#cap-thresholds'), `<ul class="cap-list">${CAP.map((th) => {
       const r = f?.thresholds[th] || {};
       // Colour only a line that has been crossed; a future one reads as plain data.
       const over = s.aspUsedPct >= th || r.reached;
@@ -186,14 +188,14 @@ function renderCapacity(d) {
       else if (!r.days || !isFinite(r.days)) txt = 'not at this rate';
       else { txt = r.days < 1 ? `in ${Math.round(r.days * 24)} h` : `~${Math.round(r.days)} days`; when = `<small>${esc(new Date(Date.now() + r.days * 864e5).toLocaleDateString([], { month: 'short', day: 'numeric' }))}</small>`; }
       return `<li><span class="cap-th" style="--c:${col}">${th}%</span><span class="cap-when">${esc(txt)}</span>${when}</li>`;
-    }).join('')}</ul>`;
+    }).join('')}</ul>`);
   } else {
     $('#cap-caveat').textContent = 'Gathering history\u2026';
   }
   const units = [...d.disks].sort((a, b) => b.pctUsed - a.pctUsed);
   const over = units.filter((u) => u.pctUsed >= THRESHOLDS.disk[0]).length;
   $('#cap-disk-n').textContent = over ? `${over} over ${THRESHOLDS.disk[0]}%` : `All under ${THRESHOLDS.disk[0]}%`;
-  $('#cap-disks').innerHTML = `<div class="scroll"><table class="stack"><thead><tr><th>Unit</th><th>Resource</th><th class="num">Capacity</th><th>Used</th><th class="num">Free</th></tr></thead><tbody>${units.map((u) => { const ul = level(u.pctUsed, THRESHOLDS.disk); return `<tr><td>${esc(u.unit)}</td><td class="mono">${esc(u.resource)}</td><td class="num">${esc(gb(u.capacityGB))}</td><td><div class="bar-cell">${meter(u.pctUsed, ul === 'ok' ? '' : ul)}<span class="num">${esc(pct(u.pctUsed))}</span></div></td><td class="num">${esc(gb(u.capacityGB * (1 - u.pctUsed / 100)))}</td></tr>`; }).join('')}</tbody></table></div>`;
+  patch($('#cap-disks'), `<div class="scroll"><table class="stack"><thead><tr><th>Unit</th><th>Resource</th><th class="num">Capacity</th><th>Used</th><th class="num">Free</th></tr></thead><tbody>${units.map((u) => { const ul = level(u.pctUsed, THRESHOLDS.disk); return `<tr><td>${esc(u.unit)}</td><td class="mono">${esc(u.resource)}</td><td class="num">${esc(gb(u.capacityGB))}</td><td><div class="bar-cell">${meter(u.pctUsed, ul === 'ok' ? '' : ul)}<span class="num">${esc(pct(u.pctUsed))}</span></div></td><td class="num">${esc(gb(u.capacityGB * (1 - u.pctUsed / 100)))}</td></tr>`; }).join('')}</tbody></table></div>`);
 }
 
 // The same fit and the same "steady" line as Capacity planning, so the two pages never disagree.

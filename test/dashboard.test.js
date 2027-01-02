@@ -46,6 +46,19 @@ test('groupBlocked folds a job in MSGW into the inquiry it waits on', () => {
   assert.equal(out[1].labels.job, '9/A/OTHER');
 });
 
+test('groupBlocked folds a severe message into its own open inquiry, and only then', () => {
+  const inquiry = alert('IBMiInquiryWaiting', 'critical', { key: 'q', labels: { job: '1/A/X', msgid: 'CPA5305' } });
+  const severe = (msgid, extra) => alert('IBMiSevereMessage', 'warning', { labels: { msgid }, value: 1, ...extra });
+  const job = alert('IBMiJobInMSGW', 'warning', { labels: { job: '1/A/X' } });
+  const out = groupBlocked([inquiry, job, severe('CPA5305'), severe('CPF0907')]);
+  assert.deepEqual(out.map((a) => a.name), ['IBMiInquiryWaiting', 'IBMiSevereMessage']);
+  assert.deepEqual(out[0]._also.map((a) => a.name), ['IBMiJobInMSGW', 'IBMiSevereMessage']);
+  assert.equal(out[1].labels.msgid, 'CPF0907', 'a severe message nobody is asked about stays');
+  // Sent more often than it is waiting: the earlier ones are news of their own.
+  assert.equal(groupBlocked([inquiry, severe('CPA5305', { value: 3 })]).length, 2);
+  assert.equal(groupBlocked([inquiry, severe('CPA5305', { value: undefined, summary: 'x Sent 3 times in the last 2 hours.' })]).length, 2);
+});
+
 test('every alert opens the page where it is investigated', () => {
   assert.deepEqual(alertTarget({ name: 'IBMiJobInMSGW', labels: { job: '123/QPGMR/NIGHTLY' } }), { href: '#jobs?q=NIGHTLY', label: 'Open job' });
   assert.equal(alertTarget({ name: 'IBMiInquiryWaiting' }).href, '#messages');

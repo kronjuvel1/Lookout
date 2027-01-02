@@ -70,7 +70,7 @@ export function jobTable(jobs, compact = false) {
   const max = Math.max(1, ...jobs.map((j) => j.cpuPct || 0));
   const rows = jobs.map((j) => {
     const cell = {
-      name: `<div class="jobname"><span class="mono">${esc(j.name)}</span><span class="mono">${esc(j.number)}/${esc(j.user)}</span></div>`,
+      name: `<button type="button" class="row-open jobname" data-insp="job:${esc(jobId(j))}" aria-haspopup="dialog"><span class="mono">${esc(j.name)}</span><span class="mono">${esc(j.number)}/${esc(j.user)}</span></button>`,
       subsystem: esc(j.subsystem || '—'),
       type: esc(JOB_TYPES[j.type] || j.type),
       function: `<span class="mono">${esc(j.function || '—')}</span>`,
@@ -99,7 +99,7 @@ export function alertRow(a, compact = false) {
     const inc = S.incById?.get(a.key);
     const status = inc?.acknowledged ? `<span class="tag ack" title="Acknowledged by ${esc(inc.ack?.by || 'someone')}, ${esc(ago(inc.ack?.at))}">Acknowledged</span>` : '';
     const since = a.state === 'firing' && (a.startsAt || a.since) ? `<span class="since" title="Condition first seen ${esc(dayTime(a.since))}">since ${esc(hm(a.startsAt || a.since))}</span>` : '';
-    return `<li class="sev-${esc(a.severity)}">${glyph(st)}<div class="grow"><p class="title"><a href="#alerts?open=${encodeURIComponent(a.key)}">${esc(alertTitle(a))}</a>${status}</p><p class="sub">${sub}</p>${blocked}</div><div class="end"><span class="dur">${esc(when.replace(/^for /, 'Firing for ')).replace(/^\w/, (c) => c.toUpperCase())}</span>${since}<a class="next" href="${go.href}">${esc(go.label)}${icon('chevron', 14)}</a></div></li>`;
+    return `<li class="sev-${esc(a.severity)}" data-row="${esc(a.key)}">${glyph(st)}<div class="grow"><p class="title"><a href="#alerts?open=${encodeURIComponent(a.key)}">${esc(alertTitle(a))}</a>${status}</p><p class="sub">${sub}</p>${blocked}</div><div class="end"><span class="dur">${esc(when.replace(/^for /, 'Firing for ')).replace(/^\w/, (c) => c.toUpperCase())}</span>${since}<a class="next" href="${go.href}">${esc(go.label)}${icon('chevron', 14)}</a></div></li>`;
   }
   const labels = Object.entries(a.labels || {}).map(([k, v]) => `<span class="chip">${esc(k)}=${esc(v)}</span>`).join('');
   const steps = RUNBOOKS[a.name];
@@ -107,9 +107,10 @@ export function alertRow(a, compact = false) {
     ['Severity', a.severity === 'critical' ? 'Critical' : 'Warning'],
     ['Condition first seen', dayTime(a.since)],
     a.startsAt ? ['Started firing', dayTime(a.startsAt)] : ['Fires after', span(a.forMs || 0)],
+    a._also?.length ? ['Also firing', a._also.map((x) => alertTitle(x)).join(', ')] : null,
     a.endsAt ? ['Resolved', `${dayTime(a.endsAt)}, after ${span(a.endsAt - (a.startsAt || a.since))}`] : null,
   ].filter(Boolean);
-  return `<li><details data-key="${esc(a.key)}" ${S.openAlerts.has(a.key) ? 'open' : ''}>
+  return `<li data-row="${esc(a.key)}"><details data-key="${esc(a.key)}" ${S.openAlerts.has(a.key) ? 'open' : ''}>
     <summary>${glyph(st)}<div><p class="alert-name">${esc(alertTitle(a))}${resourceOf(a.labels) ? `<span class="res mono">${esc(resourceOf(a.labels))}</span>` : ''}${S.incById?.get(a.key)?.acknowledged ? '<span class="tag ack">Acknowledged</span>' : ''}</p><p class="alert-sum">${esc(a.summary)}</p></div><span class="alert-when">${esc(when)}${a.state === 'firing' ? `<small>since ${esc(hm(a.startsAt || a.since))}</small>` : ''}</span><span class="chev">${icon('chevron', 16)}</span></summary>
     <div class="alert-body">
       ${steps ? `<div><h3>What to do</h3><ol>${steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol></div>` : ''}

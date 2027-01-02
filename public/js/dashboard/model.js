@@ -23,17 +23,26 @@ export function systemHealth(sys) {
   return { state: o.state, connected: true };
 }
 
-// Pairs each IBMiJobInMSGW alert with the inquiry its job is waiting on, if that inquiry is in the list.
+// How many times a message alert saw its message: its value, or the count in its text (from Alertmanager).
+const timesSent = (a) => a.value ?? Number(/Sent (\d+) times/.exec(a.summary || '')?.[1] || 1);
+
+// One row per problem. An inquiry also sets off "job in MSGW" for the job that waits on it, and "severe
+// operator message" for its own text; both fold into the inquiry, which keeps them in _also (and the job
+// in _blocks). A severe message sent more often than it is waiting for a reply stays its own row.
 export function groupBlocked(list) {
-  const inq = new Map(list.filter((a) => a.name === 'IBMiInquiryWaiting' && a.labels?.job).map((a) => [a.labels.job, a]));
-  const out = [];
-  for (const a of list) {
-    const host = a.name === 'IBMiJobInMSGW' && inq.get(a.labels?.job);
-    if (host) continue;
-    if (a.name === 'IBMiInquiryWaiting') {
-      const m = list.find((x) => x.name === 'IBMiJobInMSGW' && x.labels?.job === a.labels?.job);
-      out.push(m ? { ...a, _blocks: m } : a);
-    } else out.push(a);
-  }
-  return out;
+  const inquiries = list.filter((a) => a.name === 'IBMiInquiryWaiting');
+  const hostOf = (a) => {
+    if (a.name === 'IBMiJobInMSGW') return a.labels?.job && inquiries.find((i) => i.labels?.job === a.labels.job);
+    if (a.name !== 'IBMiSevereMessage' || !a.labels?.msgid) return null;
+    const same = inquiries.filter((i) => i.labels?.msgid === a.labels.msgid);
+    return same.length >= timesSent(a) ? same[0] : null;
+  };
+  const folded = new Map();
+  for (const a of list) { const h = hostOf(a); if (h) folded.set(h, [...(folded.get(h) || []), a]); }
+  return list.filter((a) => !hostOf(a)).map((a) => {
+    const also = folded.get(a);
+    if (!also) return a;
+    const job = also.find((x) => x.name === 'IBMiJobInMSGW');
+    return { ...a, _also: also, ...(job ? { _blocks: job } : {}) };
+  });
 }

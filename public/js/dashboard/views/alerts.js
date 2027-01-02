@@ -1,9 +1,10 @@
 // Alerts and Incidents.
 import { $, icon } from '../../util.js';
+import { patch } from '../patch.js';
 import { render } from '../../app.js';
 import { renderIncidentList } from '../incident-ui.js';
 import { renderNotifyCard, wireNotifyCard } from '../notify-ui.js';
-import { alertRow, empty, segmented } from '../shared.js';
+import { alertRow, empty, groupBlocked, segmented } from '../shared.js';
 import { S } from '../state.js';
 
 export const views = {
@@ -24,11 +25,13 @@ export const views = {
     },
     update(d) {
       renderNotifyCard($('#al-notify'), d.integrations?.notify);
-      const a = d.alerts;
-      $('#al-tabs').innerHTML = segmented('al-seg', [['firing', `Firing ${a.firing.length}`], ['pending', `Pending ${a.pending.length}`], ['resolved', `Resolved ${a.resolved.length}`]], S.alertTab, 'Alert state');
+      const a = { ...d.alerts, firing: groupBlocked(d.alerts.firing) };
+      // A link to an alert that is folded into another opens the one it is folded into.
+      for (const x of a.firing) for (const f of x._also || []) if (S.openAlerts.delete(f.key)) S.openAlerts.add(x.key);
+      patch($('#al-tabs'), segmented('al-seg', [['firing', `Firing ${a.firing.length}`], ['pending', `Pending ${a.pending.length}`], ['resolved', `Resolved ${a.resolved.length}`]], S.alertTab, 'Alert state'));
       const list = a[S.alertTab];
       const none = { firing: ['ok', 'Nothing is firing', 'Every rule is within its limits.'], pending: ['ok', 'Nothing pending', 'No condition is waiting out its duration.'], resolved: ['info', 'No resolved alerts', 'Alerts that fired and recovered in the last 24 hours appear here.'] }[S.alertTab];
-      $('#al-list').innerHTML = list.length ? `<ul class="alert-list">${list.map((x) => alertRow(x)).join('')}</ul>` : empty(...none);
+      patch($('#al-list'), list.length ? `<ul class="alert-list">${list.map((x) => alertRow(x)).join('')}</ul>` : empty(...none));
     },
   },
 
@@ -61,9 +64,9 @@ export const views = {
         acknowledged: inc.filter((i) => i.status === 'acknowledged').length,
         resolved: inc.filter((i) => i.status === 'resolved').length,
       };
-      $('#inc-status').innerHTML = segmented('inc-status-seg', [['all', `All ${c.all}`], ['open', `Open ${c.open}`], ['acknowledged', `Ack ${c.acknowledged}`], ['resolved', `Resolved ${c.resolved}`]], S.incFilter.status, 'Incident status');
-      $('#inc-when').innerHTML = segmented('inc-when-seg', [['all', 'Any time'], ['24h', '24 h'], ['7d', '7 days']], S.incFilter.when, 'Started');
-      $('#inc-sev').innerHTML = segmented('inc-sev-seg', [['all', 'All severities'], ['critical', 'Critical'], ['warning', 'Warning'], ['informational', 'Info']], S.incFilter.sev, 'Severity');
+      patch($('#inc-status'), segmented('inc-status-seg', [['all', `All ${c.all}`], ['open', `Open ${c.open}`], ['acknowledged', `Ack ${c.acknowledged}`], ['resolved', `Resolved ${c.resolved}`]], S.incFilter.status, 'Incident status'));
+      patch($('#inc-when'), segmented('inc-when-seg', [['all', 'Any time'], ['24h', '24 h'], ['7d', '7 days']], S.incFilter.when, 'Started'));
+      patch($('#inc-sev'), segmented('inc-sev-seg', [['all', 'All severities'], ['critical', 'Critical'], ['warning', 'Warning'], ['informational', 'Info']], S.incFilter.sev, 'Severity'));
       renderIncidentList();
     },
   },

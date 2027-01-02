@@ -297,7 +297,7 @@ td.crit { color: var(--red-text); font-weight: 600; }
   .s3 { grid-column: span 12; }
   .chart { height: 200px; }
   .msg { grid-template-columns: 20px minmax(0, 1fr) auto; }
-  .msg .id { grid-column: 2; }
+  .msg .id { grid-column: 2; justify-self: start; }
   .msg p, .msg .meta { grid-column: 2 / -1; }
   .alert-list details > summary { grid-template-columns: 22px minmax(0, 1fr) 16px; }
   .alert-when { grid-column: 2; text-align: left; }

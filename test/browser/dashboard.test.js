@@ -211,6 +211,116 @@ describe('live header', () => {
   });
 });
 
+// What someone is doing on the page has to survive its refreshes, and a failure has to look like one.
+describe('refreshes and failures', () => {
+  let site;
+  before(async () => { site = await startServer(); });
+  after(() => site.stop());
+  const page0 = async () => { const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } }); return ctx.newPage(); };
+  /** Wait until the page has redrawn from at least two newer readings. */
+  const refreshes = async (page) => { for (let i = 0; i < 2; i++) { const a = await page.textContent('#updated'); await page.waitForFunction((t) => document.querySelector('#updated').textContent !== t, a, { timeout: 8000 }); } };
+  const active = (page) => page.evaluate(() => { const e = /** @type {HTMLElement} */ (document.activeElement); return `${e.tagName} ${e.dataset.insp || e.dataset.action || e.parentElement?.dataset.key || e.textContent.slice(0, 40)}`; });
+
+  for (const [view, sel] of [['overview', '#ov-alerts a'], ['overview', '#ov-blockers button'], ['alerts', '#al-list summary'], ['jobs', '#job-table .row-open'], ['messages', '#msg-w [data-insp]'], ['incidents', '#inc-list .inc-top']]) {
+    test(`keyboard focus survives a refresh: #${view} ${sel}`, async () => {
+      const { page, errors, close } = await open(site.base, `/app#${view}`);
+      try {
+        await page.locator(sel).first().focus();
+        const a = await active(page);
+        await refreshes(page);
+        assert.equal(await active(page), a);
+        assert.deepEqual(errors, []);
+      } finally { await close(); }
+    });
+  }
+
+  test('a note being typed survives a refresh and a failed save, then is saved', async () => {
+    const { page, errors, close } = await open(site.base, '/app#incidents');
+    try {
+      await page.locator('.inc-top').first().click();
+      await page.locator('[data-action=note]').first().click();
+      await page.keyboard.type('Called the shift lead');
+      await refreshes(page);
+      assert.equal(await page.inputValue('#inc-field-note'), 'Called the shift lead');
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'inc-field-note');
+      await page.route('**/api/incidents', (r) => (r.request().method() === 'POST' ? r.fulfill({ status: 500, json: { error: 'disk full' } }) : r.continue()));
+      await page.click('.inc-form [type=submit]');
+      await page.waitForSelector('#banner:not([hidden])');
+      assert.match(await page.textContent('#banner'), /not saved/);
+      assert.equal(await page.inputValue('#inc-field-note'), 'Called the shift lead', 'nothing typed is lost');
+      await page.unroute('**/api/incidents');
+      await page.click('.inc-form [type=submit]');
+      await page.waitForSelector('.inc-form', { state: 'detached' });
+      assert.match(await page.textContent('.inc-notes'), /Called the shift lead/);
+      assert.match(await active(page), /note$/, 'focus is back on Add note');
+      assert.deepEqual(errors, []);
+    } finally { await close(); }
+  });
+
+  for (const [what, answer] of /** @type {[string, (r: any) => any][]} */ ([
+    ['no answer', (r) => r.abort()],
+    ['a proxy error page', (r) => r.fulfill({ status: 502, contentType: 'text/html', body: '<h1>Bad gateway</h1>' })],
+    ['a sign-in page', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<h1>Sign in</h1>' })],
+  ])) {
+    test(`a first request that gets ${what} is a failure, never the demo, and recovers`, async () => {
+      const page = await page0();
+      try {
+        await page.route('**/api/snapshot', answer);
+        await page.goto(`${site.base}/app#overview`);
+        await page.waitForSelector('#banner:not([hidden])');
+        assert.equal(await page.locator('#view > *').count(), 0, 'no simulated data');
+        assert.match(await page.innerText('#waiting'), /No reading yet/);
+        assert.equal(await page.textContent('#crumb-sys'), '');
+        await page.unroute('**/api/snapshot');
+        await page.waitForSelector('#ov-alerts', { timeout: 10000 });
+        assert.equal(await page.isVisible('#banner'), false);
+        assert.equal(await page.isVisible('#waiting'), false);
+      } finally { await page.context().close(); }
+    });
+  }
+
+  test('a failed history request is reported in Trends, not as a lost connection', async () => {
+    const page = await page0();
+    try {
+      await page.route('**/api/history**', (r) => r.fulfill({ status: 500, json: { error: 'history failed' } }));
+      await page.goto(`${site.base}/app#trends`);
+      await page.waitForFunction(() => /could not be loaded/.test(document.querySelector('#tr-source')?.textContent || ''));
+      assert.equal(await page.isVisible('#banner'), false);
+      assert.notEqual(await page.textContent('#source-pill'), 'Offline');
+    } finally { await page.context().close(); }
+  });
+
+  test('following an alert moves focus to it, other pages to their title, and Skip to content stays on the page', async () => {
+    const { page, errors, close } = await open(site.base, '/app#overview');
+    try {
+      await page.locator('#ov-alerts a').first().press('Enter');
+      await page.waitForFunction(() => document.activeElement?.matches('#al-list details[open] > summary'));
+      await page.locator('#nav a[href="#jobs"]').press('Enter');
+      await page.waitForFunction(() => document.activeElement?.id === 'title' && document.activeElement.textContent === 'Active jobs');
+      await page.locator('.skip-link').press('Enter');
+      assert.equal(await page.evaluate(() => `${location.hash} ${document.activeElement.id}`), '#jobs content');
+      await page.locator('#job-table .row-open').first().press('Enter');
+      await page.waitForSelector('#inspector:not([hidden])');
+      await refreshes(page);
+      await page.keyboard.press('Escape');
+      assert.match(await active(page), /^BUTTON job:/, 'closing the panel returns to the row');
+      assert.deepEqual(errors, []);
+    } finally { await close(); }
+  });
+
+  test('the counts on Overview, in the menu and on Alerts are the rows listed', async () => {
+    const { page, close } = await open(site.base, '/app#overview');
+    try {
+      const rows = await page.locator('#ov-alerts li').count();
+      assert.equal(await page.textContent('[data-ov-sev=all]'), `All ${rows}`);
+      assert.equal(await page.textContent('#nav a[data-k=alerts] .count'), String(rows));
+      await page.click('#nav a[href="#alerts"]');
+      await page.waitForSelector('#al-list details');
+      assert.equal(await page.locator('#al-list details').count(), rows);
+    } finally { await close(); }
+  });
+});
+
 describe('after an upgrade', () => {
   let srv;
   before(async () => { srv = await startServer(); });
